@@ -1,0 +1,27 @@
+id: delete-record-breakdown-entry-policy
+type: policy
+description: >
+  A data collector removes a single breakdown entry (damages, losses,
+  disruption, or non-economic losses) from a disaster record.
+businessGoal: obsolete or mistaken breakdown entries can be removed from a disaster record
+context: country-office
+actor: data-collector
+activatedBy: [record.breakdown.entry.deletion.requested]
+emits: delete.record.breakdown.entry
+processes: [disaster-record]
+
+preconditions:
+  - id: entry-in-same-tenant
+    description: The entry must belong to a disaster record of the user's country account
+    reads: [record.breakdown.entry.exists, disaster.record.country.account]
+
+  - id: noneco-record-editable-for-role
+    description: >
+      Non-economic-losses entries only: the parent record is not
+      waiting-for-validation, validated or published, and the user's role may
+      edit it. Damages, losses and disruption deletes have no such check.
+    reads: [record.breakdown.entry.type, disaster.record.approval.status, actor.permissions]
+
+  - id: collector-confirms-deletion
+    description: The collector's explicit intent to delete this entry
+    reads: [record.breakdown.entry.exists]

@@ -1,0 +1,20 @@
+id: delete-all-human-effects-policy
+type: policy
+description: >
+  A data collector deletes all human-effects data (every table plus
+  category presence) for a disaster record.
+businessGoal: a disaster record's human-effects data can be reset entirely without deleting the record
+context: country-office
+actor: data-collector
+activatedBy: [human.effects.delete.all.requested]
+emits: delete.all.human.effects
+processes: [disaster-record]
+
+preconditions:
+  - id: record-in-same-tenant
+    description: The disaster record must belong to the user's country account
+    reads: [disaster.record.country.account]
+
+  - id: collector-confirms-delete-all
+    description: The collector's explicit intent to delete all human-effects data for the record
+    reads: [human.effects.entry.exists]

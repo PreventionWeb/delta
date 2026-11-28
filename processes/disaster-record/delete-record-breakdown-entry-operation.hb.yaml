@@ -1,0 +1,33 @@
+id: delete-record-breakdown-entry-operation
+type: operation
+description: >
+  Delete one breakdown entry by id. Damages, losses and disruption deletes
+  check tenant ownership through the parent record and then delete the
+  row; their attachment files are deleted after the row. Non-economic
+  losses are checked by their route (tenant, record ownership, record
+  lock). No disaster event cost recalculation runs, even for damages and
+  disruption entries that fed the event totals.
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [delete.record.breakdown.entry]
+processes: [disaster-record]
+
+constraints:
+  - id: entry-in-same-tenant
+    description: Re-checked at execution time — same rule as the paired policy
+    reads: [record.breakdown.entry.exists, disaster.record.country.account]
+
+  - id: noneco-record-editable-for-role
+    description: Re-checked at execution time for non-economic losses only — same rule as the paired policy
+    reads: [record.breakdown.entry.type, disaster.record.approval.status, actor.permissions]
+
+unconditionalOutcome:
+  kind: record.breakdown.entry.deleted
+  description: The breakdown entry is removed
+  effects:
+    - point: record.breakdown.entry.exists
+      description: Set to false for this entry
+    - point: record.breakdown.entry.attachments
+      description: Damages, losses and disruption only — the entry's attachment files are deleted from disk after the row
+
+conditionalOutcomes: []

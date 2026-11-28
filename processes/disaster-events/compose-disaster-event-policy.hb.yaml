@@ -1,0 +1,35 @@
+id: compose-disaster-event-policy
+type: policy
+description: >
+  A data collector creates or edits a disaster event in one form: its fields
+  (incl. legacy hazardous-event and parent-disaster-event references),
+  affected areas and spatial footprint, declarations, responses,
+  assessments, attachments and links, and optionally links it to
+  hazardous events and other disaster events (causal chain) and to
+  disaster records.
+businessGoal: disaster events accurately represent their real-world causal relationships without forming an inconsistent graph
+context: country-office
+actor: data-collector
+activatedBy: [disaster.event.save.requested]
+emits: compose.disaster.event
+processes: [disaster-events]
+
+preconditions:
+  - id: hazardous-event-in-same-tenant
+    description: >
+      Any selected hazardous event (legacy reference or triggering/triggered
+      causal link) must belong to the same country account. No equivalent
+      check exists for selected disaster events (DE-to-DE links) or the
+      legacy parent disaster event reference.
+    reads: [disaster.event.hazardous.event.country.account]
+
+  - id: record-editable-for-role
+    description: >
+      The event is not waiting-for-validation, validated or published, and
+      the user's role may edit it. Enforced only by the edit page (the form is
+      not shown); the save itself does not re-check it.
+    reads: [disaster.event.approval.status, actor.permissions]
+
+  - id: collector-judges-record-ready
+    description: The collector's judgment that the event's fields and links reflect reality
+    reads: [disaster.event.fields]

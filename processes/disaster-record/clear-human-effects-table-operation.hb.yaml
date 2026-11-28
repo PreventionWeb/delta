@@ -1,0 +1,27 @@
+id: clear-human-effects-table-operation
+type: operation
+description: >
+  In one transaction: verify the record belongs to the tenant, reset the
+  table's total-group value, and delete all of the record's rows in that
+  table. Category presence is left unchanged. No record approval lock is
+  applied (see behaviour-gaps G15).
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [clear.human.effects.table]
+processes: [disaster-record]
+
+constraints:
+  - id: record-in-same-tenant
+    description: Re-checked at execution time — same rule as the paired policy (404 otherwise)
+    reads: [disaster.record.country.account]
+
+unconditionalOutcome:
+  kind: human.effects.table.cleared
+  description: The selected human-effects table is empty for this record
+  effects:
+    - point: human.effects.entry.exists
+      description: Set to false for all of this record's rows in the selected table
+    - point: human.effects.total.group
+      description: The selected table's total-group value for this record is reset to null
+
+conditionalOutcomes: []

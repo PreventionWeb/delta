@@ -1,0 +1,25 @@
+id: delete-sector-relation-policy
+type: policy
+description: >
+  A data collector removes a sector from a disaster record (the "Delete"
+  link in the record's sector table), intending to drop that sector's
+  impact from this record.
+businessGoal: a sector wrongly attributed to a disaster record can be removed from it
+context: country-office
+actor: data-collector
+activatedBy: [sector.relation.deletion.requested]
+emits: delete.sector.relation
+processes: [disaster-record]
+
+preconditions:
+  - id: relation-belongs-to-record-in-tenant
+    description: The sector relation must belong to this disaster record, and the record to the user's country account
+    reads: [sector.relation.exists, disaster.record.country.account]
+
+  - id: record-editable-for-role
+    description: The parent record is not waiting-for-validation, validated or published, and the user's role may edit it
+    reads: [disaster.record.approval.status, actor.permissions]
+
+  - id: collector-confirms-deletion
+    description: The collector's intent to remove this sector from the record (no confirmation step — a plain link)
+    reads: [sector.relation.exists]

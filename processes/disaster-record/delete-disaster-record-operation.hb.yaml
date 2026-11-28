@@ -1,0 +1,45 @@
+id: delete-disaster-record-operation
+type: operation
+description: >
+  Delete the record and, unlike disaster-event deletion, fully cascade:
+  all non-economic losses, damages, losses, disruptions, sector relations,
+  and human-effects data (entries, category presence, custom config usage)
+  for this record are deleted before the record itself. Breakdown, sector
+  and validation rows go in one transaction, but human-effects data is
+  deleted outside it (a failure can leave it partially removed). Deleting
+  does not recalculate the linked disaster event's costs. The only
+  dependent block is the approval rule below.
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [delete.disaster.record]
+processes: [disaster-record]
+
+constraints:
+  - id: record-exists
+    description: Re-checked at execution time — same rule as the paired policy
+    reads: [disaster.record.exists]
+
+  - id: not-last-approved-record-of-approved-event
+    description: Re-checked at execution time — same rule as the paired policy
+    reads: [disaster.record.approval.status, disaster.record.linked.to.disaster.event, disaster.event.approval.status, disaster.event.other.approved.disaster.record.exists]
+
+unconditionalOutcome:
+  kind: disaster.record.deleted
+  description: The record and all of its dependent breakdown and human-effects data are permanently removed
+  effects:
+    - point: disaster.record.exists
+      description: Set to false
+    - point: record.breakdown.entry.exists
+      description: All damages, losses, disruption, and non-economic-losses rows for this record are deleted
+    - point: sector.relation.exists
+      description: All sector relations for this record are deleted
+    - point: human.effects.entry.exists
+      description: All disaggregated human-effects rows for this record are deleted
+    - point: human.effects.category.presence.exists
+      description: Cleared for this record
+    - point: validation.assignment.exists
+      description: Cleared for this entity
+    - point: validation.rejection.recorded
+      description: Cleared for this entity
+
+conditionalOutcomes: []

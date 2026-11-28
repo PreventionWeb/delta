@@ -1,0 +1,34 @@
+id: delete-all-human-effects-operation
+type: operation
+description: >
+  Clear every human-effects table for the record (same steps as
+  clear-human-effects-table, each table in its OWN transaction), then
+  delete the record's category presence outside any transaction. Not
+  atomic: a failure part-way leaves earlier tables cleared. A table that
+  fails with a validation/parse error does not stop the run (the loop
+  checks the HTTP response's ok flag, which is true for any 200), so later
+  tables and category presence are still deleted. Also used by
+  delete-disaster-record-operation. No record approval lock is applied
+  (see behaviour-gaps G15).
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [delete.all.human.effects]
+processes: [disaster-record]
+
+constraints:
+  - id: record-in-same-tenant
+    description: Re-checked at execution time (per table) — a wrong-tenant record aborts with 404 before anything is deleted
+    reads: [disaster.record.country.account]
+
+unconditionalOutcome:
+  kind: human.effects.all.deleted
+  description: All human-effects data for the record is removed
+  effects:
+    - point: human.effects.entry.exists
+      description: Set to false for all of this record's rows in every table
+    - point: human.effects.total.group
+      description: Every table's total-group value for this record is reset to null
+    - point: human.effects.category.presence.exists
+      description: Deleted for this record
+
+conditionalOutcomes: []

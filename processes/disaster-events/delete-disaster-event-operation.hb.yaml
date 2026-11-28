@@ -1,0 +1,56 @@
+id: delete-disaster-event-operation
+type: operation
+description: >
+  Delete the event and its validation history in one transaction. Unlike
+  hazardous-event deletion, this does not check for or block on dependents:
+  disaster records that referenced this event are unlinked (their
+  disasterEventId is cleared, tenant-scoped) rather than the deletion being
+  refused. There is no approval-status check — validated or published
+  events can be deleted. The disaster_event row is deleted and its child
+  rows cascade at the database level; the shared `event` supertype row is
+  NOT deleted and is left orphaned. After commit, the event's upload
+  directory is removed from disk. No cost recalculation runs (the event is
+  gone).
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [delete.disaster.event]
+processes: [disaster-events]
+
+constraints:
+  - id: event-exists
+    description: Re-checked at execution time — same rule as the paired policy
+    reads: [disaster.event.exists]
+
+  - id: not-legacy-parent-of-another-event
+    description: >
+      Database-enforced, not checked by the application: the legacy parent
+      self-reference (disaster_event.disaster_event_id) has no delete rule, so
+      deleting an event that another event names as its legacy parent is
+      rejected by the database, the transaction rolls back, and the user sees
+      a generic server error
+    reads: [disaster.event.legacy.parent]
+
+unconditionalOutcome:
+  kind: disaster.event.deleted
+  description: The event and its validation history are permanently removed
+  effects:
+    - point: disaster.event.exists
+      description: Set to false (the shared event supertype row remains)
+    - point: disaster.record.linked.to.disaster.event
+      description: Any disaster record that referenced this event has the link cleared, not deleted
+    - point: disaster.event.causality.exists
+      description: This event's causal links to other disaster/hazardous events are deleted (database cascade)
+    - point: disaster.event.sub.entities.synced
+      description: Declarations, responses and assessments (with their attachments and sector rows) are deleted by database cascade
+    - point: disaster.event.attachments
+      description: Attachment rows are deleted by cascade; the upload directory is removed from disk after commit
+    - point: disaster.event.links
+      description: Deleted by database cascade
+    - point: disaster.event.spatial.footprint
+      description: Division and geometry rows are deleted by database cascade
+    - point: validation.assignment.exists
+      description: Cleared for this entity
+    - point: validation.rejection.recorded
+      description: Cleared for this entity
+
+conditionalOutcomes: []

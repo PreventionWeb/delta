@@ -1,0 +1,76 @@
+id: compose-disaster-event-operation
+type: operation
+description: >
+  Persist the whole disaster event form in one transaction, in this order:
+  (1) tenant guard on every selected hazardous event; (2) event fields,
+  including the legacy hazardousEventId reference (tenant-checked) and the
+  legacy parent disasterEventId reference (not tenant-checked), plus the
+  spatial footprint merged with the footprints of the selected divisions;
+  (3) declarations, responses and assessments; the event's own attachments
+  (files moved/deleted on disk during the transaction, not undone on
+  rollback); links (replaced wholesale); hazardous-event causal links (no
+  cycle check, no temporal-order check); (4) disaster-event-to-disaster-event
+  causal links with a recursive cycle check in both directions — the
+  selected events are not tenant-checked; (5) disaster record links via the
+  record update path; (6) the approval workflow step.
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [compose.disaster.event]
+processes: [disaster-events]
+
+constraints:
+  - id: hazardous-event-in-same-tenant
+    description: Re-checked at execution time — same rule as the paired policy; runs before any write
+    reads: [disaster.event.hazardous.event.country.account]
+
+  - id: no-cycle-in-disaster-causality
+    description: >
+      The new/updated disaster-event-to-disaster-event causal links must not
+      create a cycle, checked in both the triggering and triggered
+      directions. CURRENT CODE: the failure is not atomic — steps 1-3 (event
+      fields, footprint, declarations, responses, assessments, attachments,
+      links, hazardous-event links) are already written and are committed;
+      only DE links, record links and the approval step are skipped. The
+      ancestor/descendant search is tenant-scoped, so a selected event from
+      another tenant is neither tenant-checked nor cycle-checked.
+    reads: [disaster.event.causality.graph]
+
+unconditionalOutcome:
+  kind: disaster.event.composed
+  description: The disaster event exists with its fields, sub-entities, attachments, and causal/record links synced
+  effects:
+    - point: disaster.event.exists
+      description: Created, or its fields updated
+    - point: disaster.event.legacy.parent
+      description: The legacy parent disaster event reference is set from the submitted value, without a tenant check
+    - point: disaster.event.spatial.footprint
+      description: Set to the submitted footprint merged with the geographic-level footprints of the selected divisions
+    - point: disaster.event.sub.entities.synced
+      description: Declarations, responses and assessments are synced to the submitted set (same persistence as their own compose/delete operations)
+    - point: disaster.event.attachments
+      description: Attachment rows are synced; removed files are deleted from disk and new files moved from temp storage during the transaction
+    - point: disaster.event.links
+      description: Replaced wholesale with the submitted links
+    - point: disaster.event.causality.exists
+      description: Triggering/triggered links to other disaster events are synced to match the submitted selection
+    - point: disaster.event.linked.to.hazardous.event
+      description: Triggering/triggered links to hazardous events are synced to match the submitted selection — read by hazardous-events' delete-hazardous-event-operation as its dependent-check
+    - point: disaster.record.linked.to.disaster.event
+      description: Disaster records are linked or unlinked to match the submitted selection
+
+conditionalOutcomes:
+  - condition:
+      description: >
+        At least one disaster record is selected or removed — every selected
+        record is re-saved through the disaster record update path on every
+        save (not only newly added ones), and each removed record is saved
+        with its event cleared
+      reads: [disaster.record.linked.to.disaster.event]
+    outcome:
+      kind: disaster.event.records.relinked
+      description: >
+        Records are linked/unlinked from the disaster event side (the second
+        writer of the record-to-event link). Each re-linked record's save triggers
+        the cost rollup for the record's new event only; a removed record has
+        no event, so its old event is not recalculated
+      effects: []

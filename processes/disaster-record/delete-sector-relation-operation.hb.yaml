@@ -1,0 +1,34 @@
+id: delete-sector-relation-operation
+type: operation
+description: >
+  CURRENT CODE (see behaviour-gaps G13/G14): runs in a GET loader. After
+  the guards, it deletes all damages, disruption and losses rows whose
+  sector matches this relation's sector — filtered by sector id only, so
+  rows of every disaster record in every tenant are deleted — then deletes
+  the relation. The four deletes are separate statements with no
+  transaction, and each error is logged and swallowed, so partial deletes
+  are possible. No disaster event cost recalculation runs.
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [delete.sector.relation]
+processes: [disaster-record]
+
+constraints:
+  - id: relation-belongs-to-record-in-tenant
+    description: Re-checked at execution time — same rule as the paired policy
+    reads: [sector.relation.exists, disaster.record.country.account]
+
+  - id: record-editable-for-role
+    description: Re-checked at execution time (route access guard) — same rule as the paired policy
+    reads: [disaster.record.approval.status, actor.permissions]
+
+unconditionalOutcome:
+  kind: sector.relation.deleted
+  description: The sector relation is removed, along with sector-wide breakdown rows
+  effects:
+    - point: sector.relation.exists
+      description: Set to false for this relation
+    - point: record.breakdown.entry.exists
+      description: Set to false for EVERY damages, disruption and losses row with this sector id — across all disaster records and all tenants, not just this record
+
+conditionalOutcomes: []

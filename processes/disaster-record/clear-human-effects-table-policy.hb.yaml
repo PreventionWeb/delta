@@ -1,0 +1,20 @@
+id: clear-human-effects-table-policy
+type: policy
+description: >
+  A data collector clears all data from one human-effects table (deaths,
+  injured, missing, affected, or displaced) for a disaster record.
+businessGoal: a wrongly entered human-effects category can be wiped and re-entered without deleting the record
+context: country-office
+actor: data-collector
+activatedBy: [human.effects.table.clear.requested]
+emits: clear.human.effects.table
+processes: [disaster-record]
+
+preconditions:
+  - id: record-in-same-tenant
+    description: The disaster record must belong to the user's country account
+    reads: [disaster.record.country.account]
+
+  - id: collector-confirms-clear
+    description: The collector's explicit intent to wipe this table's data for the record
+    reads: [human.effects.entry.exists]

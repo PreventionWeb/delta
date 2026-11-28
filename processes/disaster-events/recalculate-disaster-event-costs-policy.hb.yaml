@@ -1,0 +1,22 @@
+id: recalculate-disaster-event-costs-policy
+type: policy
+description: >
+  Whenever a damages, disruption, or sector-relation entry is created or
+  updated, or an existing disaster record is updated (from the record form,
+  or re-linked from the disaster event form), check whether the
+  affected disaster record is linked to a disaster event — fully automated,
+  no human judgment involved. Not triggered by deletes of those entries, by
+  disaster record create/delete, or for the previous event when a record is
+  unlinked or moved. Losses and non-economic losses are not part of the
+  calculation.
+businessGoal: a disaster event's calculated repair, replacement, rehabilitation and recovery totals are refreshed from its linked records' damages, disruption and sector-relation data whenever that data is created or updated
+context: delta-platform
+actor: delta-platform-engine
+activatedBy: [damages.saved, disruption.saved, sector.relation.saved, disaster.record.saved, disaster.event.records.relinked]
+emits: recalculate.disaster.event.costs
+processes: [disaster-events]
+
+preconditions:
+  - id: record-linked-to-disaster-event
+    description: The saved disaster record must currently be linked to a disaster event — unlinked records have nothing to recalculate
+    reads: [disaster.record.linked.to.disaster.event]
