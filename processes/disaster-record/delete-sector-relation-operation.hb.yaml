@@ -1,7 +1,7 @@
 id: delete-sector-relation-operation
 type: operation
 description: >
-  CURRENT CODE (see behaviour-gaps G13/G14): runs in a GET loader. After
+  CURRENT CODE (see gaps G13/G14, must-fix security scope): runs in a GET loader. After
   the guards, it deletes all damages, disruption and losses rows whose
   sector matches this relation's sector — filtered by sector id only, so
   rows of every disaster record in every tenant are deleted — then deletes

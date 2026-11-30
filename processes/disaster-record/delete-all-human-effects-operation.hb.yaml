@@ -9,7 +9,7 @@ description: >
   checks the HTTP response's ok flag, which is true for any 200), so later
   tables and category presence are still deleted. Also used by
   delete-disaster-record-operation. No record approval lock is applied
-  (see behaviour-gaps G15).
+  (see gap G15, must-fix security scope).
 context: delta-platform
 actor: delta-platform-engine
 activatedBy: [delete.all.human.effects]

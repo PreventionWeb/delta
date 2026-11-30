@@ -149,8 +149,10 @@ processes:
       relation data is created or updated, or a disaster record is updated
       or re-linked (fully automated, no human judgment; not on deletes or
       for a record's previous event). Modelled as current code behaviour;
-      divergences from correct behaviour are listed in
-      _docs/refactoring-plan/disaster-events-records-behaviour-gaps.md.
+      divergences are tracked by gap ID (G1-G18): security gaps in the
+      "Must-fix security scope" of
+      _docs/refactoring-plan/disaster-events/disaster-events-records-bounded-context.md,
+      behaviour-change gaps in _docs/refactoring-plan/deferred-items-register.md.
     startsWith:
       [
         disaster.event.save.requested,

@@ -4,7 +4,7 @@ description: >
   In one transaction: verify the record belongs to the tenant, reset the
   table's total-group value, and delete all of the record's rows in that
   table. Category presence is left unchanged. No record approval lock is
-  applied (see behaviour-gaps G15).
+  applied (see gap G15, must-fix security scope).
 context: delta-platform
 actor: delta-platform-engine
 activatedBy: [clear.human.effects.table]
