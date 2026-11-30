@@ -397,8 +397,8 @@ Independent of Phase 0 — can proceed in parallel.
 
 Source: `draw.io` ER diagram, "Hazardous Event ER Diagram (Manage actual hazardous event not
 forecasted)" — versioned source and exported snapshot at
-[`_docs/database/hazardous-events/hazardous-events-er-diagram.drawio`](../database/hazardous-events/hazardous-events-er-diagram.drawio)
-/ [`.png`](../database/hazardous-events/hazardous-events-er-diagram.png) (relocated 2026-10-08
+[`_docs/database/hazardous-events/hazardous-events-er-diagram.drawio`](../../database/hazardous-events/hazardous-events-er-diagram.drawio)
+/ [`.png`](../../database/hazardous-events/hazardous-events-er-diagram.png) (relocated 2026-10-08
 from a gitignored `tmp/` working copy — the editable source is now committed, not just a
 rendered snapshot). Two
 sections of that diagram — "Monitoring and measurement" and "Forecast, monitoring and warning" —
@@ -2326,7 +2326,7 @@ cross-tenant `hazardous_event_causality` row today, so nothing is at risk in the
 answers all three questions below, but the actual sharing/access-control requirement is still
 undecided at the product level — pending stakeholder/business discussion. Rather than applying
 or archiving it, the full proposal is preserved at
-`_docs/refactoring-plan/proposed-solutions/2026-10-23-ca-he-causal-chain-access-control/` for
+`_docs/refactoring-plan/hazardous-events/proposed-solutions/2026-10-23-ca-he-causal-chain-access-control/` for
 that future discussion to start from. **Does not block the Phase 5 Gate below** (not in its
 blocking-item list) — treat Phase 5 as functionally complete without this. Don't implement the
 preserved proposal as-is without first re-confirming its design decisions against whatever the

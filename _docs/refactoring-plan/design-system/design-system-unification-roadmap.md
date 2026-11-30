@@ -4,7 +4,7 @@
 
 This document exists so the reasoning below isn't lost between sessions. It is **not** ready
 to execute. Revisit and plan out the concrete phases/intents after the Notices pilot
-(`_docs/refactoring-plan/notices-pilot-roadmap.md`) finishes.
+(`_docs/refactoring-plan/notices/notices-pilot-roadmap.md`) finishes.
 
 **Superseded by a DELTA-wide library decision, 2026-10-23:** PrimeReact's open-source edition no
 longer receives updates/maintenance, so this document's "Pass 1" plan (extract tokens, remap
