@@ -21,7 +21,7 @@ constraints:
 
   - id: not-last-approved-record-of-approved-event
     description: Re-checked at execution time — same rule as the paired policy
-    reads: [disaster.record.approval.status, disaster.record.linked.to.disaster.event, disaster.event.approval.status, disaster.event.other.approved.disaster.record.exists]
+    reads: [record.approval.status, disaster.record.linked.to.disaster.event]
 
 unconditionalOutcome:
   kind: disaster.record.deleted

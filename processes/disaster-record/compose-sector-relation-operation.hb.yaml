@@ -21,7 +21,7 @@ constraints:
 
   - id: record-editable-for-role
     description: Re-checked on save (route access guard) — same rule as the paired policy
-    reads: [disaster.record.approval.status, actor.permissions]
+    reads: [record.approval.status, actor.permissions]
 
 unconditionalOutcome:
   kind: sector.relation.composed

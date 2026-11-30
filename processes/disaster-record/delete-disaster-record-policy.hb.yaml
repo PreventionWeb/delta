@@ -18,7 +18,7 @@ preconditions:
       If this record is validated or published and linked to a disaster event
       that is itself validated or published, at least one other validated or
       published record (same tenant) must remain linked to that event.
-    reads: [disaster.record.approval.status, disaster.record.linked.to.disaster.event, disaster.event.approval.status, disaster.event.other.approved.disaster.record.exists]
+    reads: [record.approval.status, disaster.record.linked.to.disaster.event]
 
   - id: collector-confirms-deletion
     description: The collector's explicit intent to permanently delete this record and everything under it

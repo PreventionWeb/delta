@@ -21,7 +21,7 @@ constraints:
     description: >
       Re-checked at execution time — same rule as the paired policy. Enforced
       on both the validator status action and the collector's form save.
-    reads: [record.entity.type, disaster.event.approved.disaster.record.exists]
+    reads: [record.entity.type, record.approval.status, disaster.record.linked.to.disaster.event]
 
 unconditionalOutcome:
   kind: record.published

@@ -20,7 +20,7 @@ preconditions:
       Non-economic-losses entries only: the parent record is not
       waiting-for-validation, validated or published, and the user's role may
       edit it. Damages, losses and disruption deletes have no such check.
-    reads: [record.breakdown.entry.type, disaster.record.approval.status, actor.permissions]
+    reads: [record.breakdown.entry.type, record.approval.status, actor.permissions]
 
   - id: collector-confirms-deletion
     description: The collector's explicit intent to delete this entry

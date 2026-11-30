@@ -20,7 +20,7 @@ constraints:
 
   - id: record-editable-for-role
     description: Re-checked at execution time (route access guard) — same rule as the paired policy
-    reads: [disaster.record.approval.status, actor.permissions]
+    reads: [record.approval.status, actor.permissions]
 
 unconditionalOutcome:
   kind: sector.relation.deleted

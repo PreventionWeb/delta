@@ -23,7 +23,7 @@ preconditions:
       Non-economic-losses entries only: the parent record is not
       waiting-for-validation, validated or published, and the user's role may
       edit it. Damages, losses and disruption entries have no such check.
-    reads: [record.breakdown.entry.type, disaster.record.approval.status, actor.permissions]
+    reads: [record.breakdown.entry.type, record.approval.status, actor.permissions]
 
   - id: collector-judges-entry-ready
     description: The collector's judgment that this breakdown entry reflects reality

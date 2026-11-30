@@ -19,7 +19,7 @@ constraints:
 
   - id: noneco-record-editable-for-role
     description: Re-checked at execution time for non-economic losses only — same rule as the paired policy
-    reads: [record.breakdown.entry.type, disaster.record.approval.status, actor.permissions]
+    reads: [record.breakdown.entry.type, record.approval.status, actor.permissions]
 
 unconditionalOutcome:
   kind: record.breakdown.entry.deleted

@@ -22,7 +22,7 @@ preconditions:
 
   - id: record-editable-for-role
     description: The parent record is not waiting-for-validation, validated or published, and the user's role may edit it
-    reads: [disaster.record.approval.status, actor.permissions]
+    reads: [record.approval.status, actor.permissions]
 
   - id: collector-judges-relation-ready
     description: The collector's judgment that this sector-impact assessment reflects reality

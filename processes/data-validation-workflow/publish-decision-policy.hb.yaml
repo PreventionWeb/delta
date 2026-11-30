@@ -27,7 +27,7 @@ preconditions:
       Only when the record is a disaster event: at least one disaster record
       in the same tenant linked to it must already be validated or published.
       Hazardous events and disaster records are unaffected.
-    reads: [record.entity.type, disaster.event.approved.disaster.record.exists]
+    reads: [record.entity.type, record.approval.status, disaster.record.linked.to.disaster.event]
 
   - id: data-judged-ready-to-publish
     description: The validator's judgment that the data is accurate, complete, and ready for public visibility

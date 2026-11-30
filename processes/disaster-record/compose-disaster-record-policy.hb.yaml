@@ -26,7 +26,7 @@ preconditions:
       The record is not waiting-for-validation, validated or published, and
       the user's role may edit it. Enforced only by the edit page (the form is
       not shown); the save itself does not re-check it.
-    reads: [disaster.record.approval.status, actor.permissions]
+    reads: [record.approval.status, actor.permissions]
 
   - id: collector-judges-record-ready
     description: The collector's judgment that the record's fields reflect reality
