@@ -136,7 +136,7 @@
       cross-tenant detail view.
 - [ ] 8.4 Confirm and record (in this change's own notes, not the register) that `DEF-043` and
       `DEF-046` were explicitly considered and excluded, per design.md Risks.
-- [ ] 8.5 Mark `5n` complete in `_docs/refactoring-plan/hazardous-events-refactoring-roadmap.md`,
+- [ ] 8.5 Mark `5n` complete in `_docs/refactoring-plan/hazardous-events/hazardous-events-refactoring-roadmap.md`,
       including the scope-decision note from proposal.md.
 
 ## 9. Quality gates

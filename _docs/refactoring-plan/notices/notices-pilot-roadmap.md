@@ -603,7 +603,7 @@ schema source via `patchNestJsSwagger()`, so validation rules and API docs never
 - Controller maps `NoticeDto.titleJson[resolvedLocale] ?? titleJson["en"] ?? ""` before returning — a shared `resolveLocale()` utility in `app/shared/i18n/` must be introduced here
 - `Accept-Language` is a real HTTP list (`en-US,en;q=0.9`), not a single tag — parse accordingly, with primary-subtag folding (`en-US` → `en`)
 
-**Response shape (settled per [ADR-007](../decisions/ADR-007-success-response-shape.md) — do not re-open in spec):** every success response returns the resource or collection directly, no `{ success, data }` envelope; the error envelope from ADR-003 is unchanged and applies only to errors.
+**Response shape (settled per [ADR-007](../../decisions/ADR-007-success-response-shape.md) — do not re-open in spec):** every success response returns the resource or collection directly, no `{ success, data }` envelope; the error envelope from ADR-003 is unchanged and applies only to errors.
 
 **Files touched:**
 - `app/domains/notices/application/use-cases/UpdateNotice.ts` (new)
@@ -630,7 +630,7 @@ response; `POST /api/v2/notices` returns 201 + `NoticeDto`; invalid POST/PUT bod
 > **Note on auth:** The pilot auth guard reuses the existing session infrastructure.
 > Bearer token / JWT support for mobile clients is deferred to a future intent when the
 > mobile channel is scoped. A broader session/IdP revocation hardening effort is tracked
-> separately in [ADR-006](../decisions/ADR-006-session-revocation-and-idp-trust.md) and
+> separately in [ADR-006](../../decisions/ADR-006-session-revocation-and-idp-trust.md) and
 > `auth-session-hardening-roadmap.md` — independent of this intent, currently a draft.
 
 ---
@@ -732,8 +732,8 @@ Phase 5:             5a (route adapter) → 5b (ErrorBoundary)   [web channel]
 
 | ADR | Decision most relevant here |
 |-----|----------------------------|
-| [ADR-001](../decisions/ADR-001-multilingual-strategy.md) | `titleJson` / `bodyJson` JSONB for i18n; locale passed to use cases as `string` |
-| [ADR-002](../decisions/ADR-002-timezone-handling.md) | `publishedAt` uses `TIMESTAMPTZ`; `createdAt`/`updatedAt` use `TIMESTAMPTZ` |
-| [ADR-003](../decisions/ADR-003-error-handling-architecture.md) | `DomainError` hierarchy; `ErrorResponse` envelope; `ErrorBoundary` per domain |
-| [ADR-004](../decisions/ADR-004-logging-and-traceability.md) | `ILogger` port; `AsyncLocalStorage` request context; `traceId` in every log line |
-| [ADR-005](../decisions/ADR-005-currency-storage-and-conversion.md) | Not applicable to Notices — no monetary values |
+| [ADR-001](../../decisions/ADR-001-multilingual-strategy.md) | `titleJson` / `bodyJson` JSONB for i18n; locale passed to use cases as `string` |
+| [ADR-002](../../decisions/ADR-002-timezone-handling.md) | `publishedAt` uses `TIMESTAMPTZ`; `createdAt`/`updatedAt` use `TIMESTAMPTZ` |
+| [ADR-003](../../decisions/ADR-003-error-handling-architecture.md) | `DomainError` hierarchy; `ErrorResponse` envelope; `ErrorBoundary` per domain |
+| [ADR-004](../../decisions/ADR-004-logging-and-traceability.md) | `ILogger` port; `AsyncLocalStorage` request context; `traceId` in every log line |
+| [ADR-005](../../decisions/ADR-005-currency-storage-and-conversion.md) | Not applicable to Notices — no monetary values |
