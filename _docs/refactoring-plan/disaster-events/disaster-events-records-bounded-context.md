@@ -15,26 +15,38 @@ descriptions cite them):
 
 ## Decision
 
-One bounded context, **`app/domains/disaster-events/`** (per ADR-009 nesting), containing two aggregates:
+One bounded context, **`app/domains/disaster-events/`** (per ADR-009 nesting), built around two
+aggregate roots:
 
 - **`DisasterEvent`**: fields, hazardous-event and DE causality links (persisted via the existing
   `event-causality` context), spatial footprint, attachments, links.
-- **`DisasterRecord`**: fields, the link to its disaster event (DR owns it), and its children (breakdown
-  entries, sector relations, human effects).
+- **`DisasterRecord`**: fields and the link to its disaster event (DR owns it), spatial footprint.
+
+**Small aggregates (step 4, 2026-11-30):** each sub-entity that users and the API create, edit and delete
+on its own is its own aggregate in the same context, referencing its parent by id:
+
+- DisasterEvent's: assessments, declarations, responses.
+- DisasterRecord's: damages, losses, disruption, non-economic losses, sector relations, human effects.
+- Human-effects custom config is a per-tenant aggregate.
+
+The table-by-table map is in
+[disaster-events-er-diagram.md](../../database/disaster-events/disaster-events-er-diagram.md). No business
+rule needs a root and its children consistent in one transaction. The DE form's single save keeps its
+current behaviour by using one unit of work across several aggregates.
 
 Also inside the context:
 
 - The DE **cost totals** become a projection maintained in the same context from DR children.
 - The **cross-aggregate approval rules** become domain services in the context:
   - a disaster event can't be validated or published without an approved linked record;
-  - the last approved record of an approved event can't be deleted (and, after G17, unlinked).
+  - the last approved record of an approved event can't be deleted (and, if DEF-079 is approved,
+    unlinked).
 
   They plug into `validation-workflow`, which already lists `DE`/`DR` entity types.
 
-`event-causality` and `validation-workflow` stay separate contexts.
+- A shared **parent guard** checks that a child's parent is in the session tenant and not approval-locked.
 
-Left for step 4 (target schema / ER): whether assessments, declarations and responses are separate
-aggregates or `DisasterEvent` children, and where human-effects custom config (tenant-level) lives.
+`event-causality` and `validation-workflow` stay separate contexts.
 
 ## Why not two contexts
 
@@ -47,7 +59,7 @@ DE and DR depend on each other in both directions:
 
 Two contexts would need ports in both directions, which is a dependency cycle. The graph agrees:
 
-- DE core and DR core form **separate aggregate clusters**, so two aggregates.
+- DE core and DR core form **separate aggregate clusters**, so two aggregate roots.
 - They are joined by the cost-rollup decision cluster (`compose-disaster-event` +
   `compose-record-breakdown` + `recalculate-disaster-event-costs`) and by the shared approval cluster,
   so one consistency boundary.
@@ -81,7 +93,7 @@ or plumbing (no business decision, so not in the Herbrand model), also must-fix:
 
 The refactor delivers the current behaviour on restructured code, plus the security fixes from the gap
 list. Schema changes happen only if a security fix truly cannot be done in application code; none of the
-current security gaps needs one. Step 4 is therefore a mapping of the **current** tables onto the two
+current security gaps needs one. Step 4 is therefore a mapping of the **current** tables onto the
 aggregates, not a redesign.
 
 Deferred schema options (outside this refactor, decided 2026-11-30):
