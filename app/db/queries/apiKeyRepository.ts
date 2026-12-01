@@ -52,6 +52,13 @@ function getOrderBy(sort: ApiKeySortColumn, dir: ApiKeySortDirection) {
 	}
 }
 
+const SAFE_MANAGED_BY_USER_COLUMNS = {
+	id: true,
+	email: true,
+	firstName: true,
+	lastName: true,
+} as const;
+
 export const ApiKeyRepository = {
 	getById: (id: string) => {
 		if (!UUID_REGEX.test(id)) {
@@ -59,7 +66,20 @@ export const ApiKeyRepository = {
 		}
 		return dr.query.apiKeyTable.findFirst({
 			where: eq(apiKeyTable.id, id),
-			with: { managedByUser: true },
+			with: { managedByUser: { columns: SAFE_MANAGED_BY_USER_COLUMNS } },
+		});
+	},
+
+	getByIdAndCountryAccountsId: (id: string, countryAccountsId: string) => {
+		if (!UUID_REGEX.test(id)) {
+			return Promise.resolve(undefined);
+		}
+		return dr.query.apiKeyTable.findFirst({
+			where: and(
+				eq(apiKeyTable.id, id),
+				eq(apiKeyTable.countryAccountsId, countryAccountsId),
+			),
+			with: { managedByUser: { columns: SAFE_MANAGED_BY_USER_COLUMNS } },
 		});
 	},
 
@@ -67,7 +87,7 @@ export const ApiKeyRepository = {
 		return dr.query.apiKeyTable.findMany({
 			where: eq(apiKeyTable.countryAccountsId, countryAccountsId),
 			orderBy: [desc(apiKeyTable.name)],
-			with: { managedByUser: true },
+			with: { managedByUser: { columns: SAFE_MANAGED_BY_USER_COLUMNS } },
 		});
 	},
 

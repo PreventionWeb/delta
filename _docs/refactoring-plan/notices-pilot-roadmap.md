@@ -19,11 +19,11 @@ follows the same sequence.
 
 Work is split into three categories:
 
-| Symbol | Meaning |
-|--------|---------|
-| 🔷 **OpenSpec Intent** | Invoke `/opsx:propose "<text>"` to generate spec artifacts; implement via `/opsx:apply` |
-| ⬜ **Non-OpenSpec task** | Mechanical / unambiguous; create files or run commands directly |
-| 🏁 **Phase gate** | Explicit "done" criteria before the next phase begins |
+| Symbol                   | Meaning                                                                                 |
+| ------------------------ | --------------------------------------------------------------------------------------- |
+| 🔷 **OpenSpec Intent**   | Invoke `/opsx:propose "<text>"` to generate spec artifacts; implement via `/opsx:apply` |
+| ⬜ **Non-OpenSpec task** | Mechanical / unambiguous; create files or run commands directly                         |
+| 🏁 **Phase gate**        | Explicit "done" criteria before the next phase begins                                   |
 
 Each OpenSpec Intent lives on its own branch and its own PR to `dev`.
 Branch naming: `feature/ca-<intent-slug>`.
@@ -55,6 +55,7 @@ P1-12 depends on P1-10.
 **Branch:** `feature/ca-dual-layout-routes`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Create two layout route files — app/routes/$lang+/_authenticated.tsx (wraps with
 authLoaderWithPerm, redirects unauthenticated users) and app/routes/$lang+/_public.tsx
@@ -64,6 +65,7 @@ established; all other routes migrate in their own domain rewrites
 ```
 
 **Files touched:**
+
 - `app/routes/$lang+/_authenticated.tsx` (new)
 - `app/routes/$lang+/_public.tsx` (new)
 - 3–5 representative existing routes nested under the correct layout
@@ -92,6 +94,7 @@ end-to-end.
 **Branch:** `feature/ca-view-context-hook`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Convert ViewContext in app/frontend/context.ts from a class instantiated with
 new ViewContext() to a useViewContext() React hook, so it follows React hook rules
@@ -99,6 +102,7 @@ and can be tested in isolation without class instantiation
 ```
 
 **Files touched:**
+
 - `app/frontend/context.ts` (rewrite)
 - All route files calling `new ViewContext()` (search + replace)
 
@@ -116,6 +120,7 @@ the old pattern means an immediate second refactor.
 **Depends on:** P1-10
 
 **Intent for `/opsx:propose`:**
+
 ```
 Establish a typed PageProps<T> contract for page-level components so they receive
 loader data via props rather than calling useLoaderData() internally — pick
@@ -124,6 +129,7 @@ data: HazardousEventListLoaderData as a prop
 ```
 
 **Files touched:**
+
 - `app/frontend/events/hazardeventlist.tsx`
 - `app/routes/$lang+/hazardous-event+/_index.tsx`
 
@@ -139,6 +145,7 @@ it on one existing component makes it a known-good template.
 **Branch:** `feature/ca-session-memoization`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Memoize getUserFromSession() within a single request using AsyncLocalStorage so
 the session is read from the DB at most once per request regardless of how many
@@ -146,6 +153,7 @@ auth checks run in nested loaders or actions
 ```
 
 **Files touched:**
+
 - `app/utils/session.ts`
 - `app/utils/requestContext.server.ts` (new)
 
@@ -197,6 +205,7 @@ Commit message: `Refactor: scaffold Clean Architecture directory structure`
 **Branch:** `feature/ca-domain-error-hierarchy`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add shared domain error base class DomainError and concrete types (NotFoundError,
 ValidationError, AuthorizationError, ConflictError) in app/shared/errors/ — each
@@ -205,6 +214,7 @@ future domain implementations
 ```
 
 **Files touched:**
+
 - `app/shared/errors/DomainError.ts` (new)
 - `app/shared/errors/index.ts` (barrel export)
 
@@ -218,6 +228,7 @@ future domain implementations
 **Branch:** `feature/ca-ilogger-port`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add ILogger port interface in app/shared/logging/ILogger.ts with methods info,
 warn, error, debug (each accepting Record<string, unknown>) so use cases declare
@@ -226,6 +237,7 @@ NoOpLogger in app/shared/logging/NoOpLogger.ts as the test double.
 ```
 
 **Files touched:**
+
 - `app/shared/logging/ILogger.ts` (new)
 - `app/shared/logging/NoOpLogger.ts` (new)
 
@@ -261,6 +273,7 @@ Commit message: `Feature: add NestJS core dependencies`
 **Branch:** `feature/ca-nestjs-core-bootstrap`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Bootstrap NestFactory.createApplicationContext() in app/init.server.tsx with a
 CoreModule that provides the Drizzle dr singleton as a DI token DRIZZLE_CLIENT,
@@ -270,6 +283,7 @@ instance before NestJS bootstraps
 ```
 
 **Files touched:**
+
 - `app/init.server.tsx` (update — add async bootstrap, keep existing init order)
 - `app/infrastructure/CoreModule.ts` (new)
 - `app/infrastructure/DrizzleProvider.ts` (new)
@@ -330,6 +344,7 @@ Work through these intents in order. Each depends on the previous.
 **Branch:** `feature/ca-notices-schema-migration`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add noticesTable Drizzle schema in app/drizzle/schema/noticesTable.ts with columns:
 id UUID PK, countryAccountsId FK (tenant isolation), titleJson JSONB (i18n),
@@ -339,6 +354,7 @@ createdAt TIMESTAMPTZ, updatedAt TIMESTAMPTZ — then generate migration with ya
 ```
 
 **Files touched:**
+
 - `app/drizzle/schema/noticesTable.ts` (new)
 - `app/drizzle/migrations/<timestamp>_add_notices_table.sql` (generated)
 - `app/drizzle/migrations/meta/_journal.json` (updated by drizzle-kit)
@@ -358,6 +374,7 @@ constraints.
 **Branch:** `feature/ca-inotice-repository-port`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Define INoticeRepository port interface in
 app/domains/notices/application/ports/INoticeRepository.ts with methods:
@@ -369,6 +386,7 @@ this is the contract only; the Drizzle implementation comes in a separate intent
 ```
 
 **Files touched:**
+
 - `app/domains/notices/application/ports/INoticeRepository.ts` (new)
 
 **Test tier:** `yarn tsc` only — TypeScript interface.
@@ -380,6 +398,7 @@ this is the contract only; the Drizzle implementation comes in a separate intent
 **Branch:** `feature/ca-notice-entity`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Create Notice domain entity in app/domains/notices/domain/Notice.ts with private
 constructor and static create() factory — validates that titleJson has at least one
@@ -388,6 +407,7 @@ throws ValidationError on violation; entity has zero framework dependencies
 ```
 
 **Files touched:**
+
 - `app/domains/notices/domain/Notice.ts` (new)
 - `app/domains/notices/domain/Notice.test.ts` (new)
 
@@ -401,6 +421,7 @@ correctly on valid input. Zero DB dependency.
 **Branch:** `feature/ca-create-notice-use-case`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add CreateNoticeUseCase in app/domains/notices/application/use-cases/CreateNotice.ts
 that accepts CreateNoticeCommand { tenantId, titleJson, bodyJson, isPublished },
@@ -410,6 +431,7 @@ and INoticeRepository via constructor
 ```
 
 **Files touched:**
+
 - `app/domains/notices/application/use-cases/CreateNotice.ts` (new)
 - `app/domains/notices/application/dto/NoticeDto.ts` (new)
 - `app/domains/notices/application/use-cases/CreateNotice.test.ts` (new)
@@ -424,6 +446,7 @@ and INoticeRepository via constructor
 **Branch:** `feature/ca-list-notices-use-case`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add ListNoticesUseCase in app/domains/notices/application/use-cases/ListNotices.ts
 that accepts ListNoticesQuery { tenantId, locale, page, pageSize }, fetches from
@@ -432,6 +455,7 @@ the i18n JSON, and returns an empty array (not an error) when the tenant has no 
 ```
 
 **Files touched:**
+
 - `app/domains/notices/application/use-cases/ListNotices.ts` (new)
 - `app/domains/notices/application/use-cases/ListNotices.test.ts` (new)
 
@@ -444,6 +468,7 @@ the i18n JSON, and returns an empty array (not an error) when the tenant has no 
 **Branch:** `feature/ca-get-notice-by-id-use-case`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add GetNoticeByIdUseCase in app/domains/notices/application/use-cases/GetNoticeById.ts
 that accepts GetNoticeByIdQuery { id, tenantId, locale }, fetches via
@@ -452,6 +477,7 @@ notice belongs to a different tenant, and maps to NoticeDto
 ```
 
 **Files touched:**
+
 - `app/domains/notices/application/use-cases/GetNoticeById.ts` (new)
 - `app/domains/notices/application/use-cases/GetNoticeById.test.ts` (new)
 
@@ -465,6 +491,7 @@ notice belongs to a different tenant, and maps to NoticeDto
 **Branch:** `feature/ca-drizzle-notice-repository`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Implement DrizzleNoticeRepository in
 app/domains/notices/infrastructure/DrizzleNoticeRepository.ts fulfilling
@@ -474,6 +501,7 @@ to ConflictError; injects DRIZZLE_CLIENT token via NestJS DI
 ```
 
 **Files touched:**
+
 - `app/domains/notices/infrastructure/DrizzleNoticeRepository.ts` (new)
 - `tests/integration/domains/notices/DrizzleNoticeRepository.test.ts` (new)
 
@@ -487,6 +515,7 @@ created for tenant A is not visible from tenant B.
 **Branch:** `feature/ca-notices-module`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Create NoticesModule in app/domains/notices/infrastructure/NoticesModule.ts as a
 NestJS module that registers DrizzleNoticeRepository as the INoticeRepository provider
@@ -496,6 +525,7 @@ resolvable from the application context
 ```
 
 **Files touched:**
+
 - `app/domains/notices/infrastructure/NoticesModule.ts` (new)
 - `app/infrastructure/CoreModule.ts` (update — add `NoticesModule` to imports)
 - `tests/integration/domains/notices/NoticesModule.test.ts` (new)
@@ -519,6 +549,7 @@ for the Notices domain pass on `dev`.
 **Branch:** `feature/ca-notices-route-adapter`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add React Router route files app/routes/$lang+/notices+/_index.tsx and
 app/routes/$lang+/notices+/$id.tsx as thin adapters — loaders resolve use cases from
@@ -529,6 +560,7 @@ exceed 60 lines; no business logic in route files
 ```
 
 **Files touched:**
+
 - `app/routes/$lang+/notices+/_index.tsx` (new — list)
 - `app/routes/$lang+/notices+/$id.tsx` (new — single notice)
 
@@ -543,6 +575,7 @@ the rendered page.
 **Branch:** `feature/ca-notices-error-boundary`
 
 **Intent for `/opsx:propose`:**
+
 ```
 Add NoticeErrorBoundary in app/domains/notices/presentation/NoticeErrorBoundary.tsx
 that uses useRouteError() to extract the ErrorResponse shape, renders a user-friendly
@@ -551,6 +584,7 @@ ErrorBoundary from both notices route files per ADR-003
 ```
 
 **Files touched:**
+
 - `app/domains/notices/presentation/NoticeErrorBoundary.tsx` (new)
 - `app/routes/$lang+/notices+/_index.tsx` (update — add `export { ErrorBoundary }`)
 - `app/routes/$lang+/notices+/$id.tsx` (update — add `export { ErrorBoundary }`)
@@ -720,20 +754,20 @@ Phase 5:             5a (route adapter) → 5b (ErrorBoundary)   [web channel]
 
 ## Non-OpenSpec Tasks
 
-| Task | Branch | Action |
-|------|--------|--------|
-| 2a — Directory scaffold | `feature/ca-scaffold-and-deps` | Create `app/domains/`, `app/shared/`, `app/infrastructure/` with `.gitkeep` |
-| 3a — NestJS install | `feature/ca-scaffold-and-deps` | `yarn add @nestjs/core @nestjs/common reflect-metadata` + `yarn add -D @nestjs/testing` |
-| reflect-metadata import | `feature/ca-scaffold-and-deps` | Add `import 'reflect-metadata'` as first import in `app/entry.server.tsx` |
+| Task                    | Branch                         | Action                                                                                  |
+| ----------------------- | ------------------------------ | --------------------------------------------------------------------------------------- |
+| 2a — Directory scaffold | `feature/ca-scaffold-and-deps` | Create `app/domains/`, `app/shared/`, `app/infrastructure/` with `.gitkeep`             |
+| 3a — NestJS install     | `feature/ca-scaffold-and-deps` | `yarn add @nestjs/core @nestjs/common reflect-metadata` + `yarn add -D @nestjs/testing` |
+| reflect-metadata import | `feature/ca-scaffold-and-deps` | Add `import 'reflect-metadata'` as first import in `app/entry.server.tsx`               |
 
 ---
 
 ## Architectural Decisions Informing This Plan
 
-| ADR | Decision most relevant here |
-|-----|----------------------------|
-| [ADR-001](../decisions/ADR-001-multilingual-strategy.md) | `titleJson` / `bodyJson` JSONB for i18n; locale passed to use cases as `string` |
-| [ADR-002](../decisions/ADR-002-timezone-handling.md) | `publishedAt` uses `TIMESTAMPTZ`; `createdAt`/`updatedAt` use `TIMESTAMPTZ` |
-| [ADR-003](../decisions/ADR-003-error-handling-architecture.md) | `DomainError` hierarchy; `ErrorResponse` envelope; `ErrorBoundary` per domain |
-| [ADR-004](../decisions/ADR-004-logging-and-traceability.md) | `ILogger` port; `AsyncLocalStorage` request context; `traceId` in every log line |
-| [ADR-005](../decisions/ADR-005-currency-storage-and-conversion.md) | Not applicable to Notices — no monetary values |
+| ADR                                                                | Decision most relevant here                                                      |
+| ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| [ADR-001](../decisions/ADR-001-multilingual-strategy.md)           | `titleJson` / `bodyJson` JSONB for i18n; locale passed to use cases as `string`  |
+| [ADR-002](../decisions/ADR-002-timezone-handling.md)               | `publishedAt` uses `TIMESTAMPTZ`; `createdAt`/`updatedAt` use `TIMESTAMPTZ`      |
+| [ADR-003](../decisions/ADR-003-error-handling-architecture.md)     | `DomainError` hierarchy; `ErrorResponse` envelope; `ErrorBoundary` per domain    |
+| [ADR-004](../decisions/ADR-004-logging-and-traceability.md)        | `ILogger` port; `AsyncLocalStorage` request context; `traceId` in every log line |
+| [ADR-005](../decisions/ADR-005-currency-storage-and-conversion.md) | Not applicable to Notices — no monetary values                                   |

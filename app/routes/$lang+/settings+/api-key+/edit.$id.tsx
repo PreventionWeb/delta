@@ -14,9 +14,14 @@ import {
 export const loader = authLoaderWithPerm("EditAPIKeys", async (args) => {
 	const { request, params } = args;
 	const countryAccountsId = await getCountryAccountsIdFromSession(request);
-	const item = params.id ? await ApiKeyRepository.getById(params.id) : null;
-
-	if (!item || item.countryAccountsId !== countryAccountsId) {
+	if (!params.id || !countryAccountsId) {
+		throw new Response("Not Found", { status: 404 });
+	}
+	const item = await ApiKeyRepository.getByIdAndCountryAccountsId(
+		params.id,
+		countryAccountsId,
+	);
+	if (!item) {
 		throw new Response("Not Found", { status: 404 });
 	}
 
