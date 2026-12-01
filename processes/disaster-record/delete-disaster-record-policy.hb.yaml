@@ -20,6 +20,15 @@ preconditions:
       published record (same tenant) must remain linked to that event.
     reads: [record.approval.status, disaster.record.linked.to.disaster.event]
 
+  - id: actor-may-delete-at-status
+    description: >
+      INTENDED RULE, NOT YET ENFORCED IN CODE (gap G24, must-fix security
+      scope): admin and data-validator may delete in any status;
+      data-collector only draft or needs-revision; API keys use the
+      status-only form (roadmap decision 11). Today the route only checks
+      EditData.
+    reads: [actor.permissions, record.approval.status]
+
   - id: collector-confirms-deletion
     description: The collector's explicit intent to permanently delete this record and everything under it
     reads: [disaster.record.exists]

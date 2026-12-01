@@ -6,7 +6,11 @@ description: >
   affected areas and spatial footprint, declarations, responses,
   assessments, attachments and links, and optionally links it to
   hazardous events and other disaster events (causal chain) and to
-  disaster records.
+  disaster records. CURRENT CODE (gap G23, must-fix security scope):
+  approvalStatus is a plain editable field in the form, API and CSV field
+  definitions, so a save can set any approval status directly, bypassing
+  the data-validation-workflow decisions (runtime confirmation pending in
+  roadmap track 0g).
 businessGoal: disaster events accurately represent their real-world causal relationships without forming an inconsistent graph
 context: country-office
 actor: data-collector

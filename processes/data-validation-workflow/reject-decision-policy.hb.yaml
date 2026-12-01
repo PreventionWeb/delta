@@ -14,7 +14,7 @@ processes: [data-validation-workflow]
 preconditions:
   - id: actor-holds-validate-permission
     description: >
-      INTENDED RULE, NOT YET ENFORCED IN CODE: same gap noted on
+      INTENDED RULE, NOT YET ENFORCED IN CODE (gap G22, must-fix security scope): same gap noted on
       validate-decision-policy.
     reads: [actor.permissions]
 

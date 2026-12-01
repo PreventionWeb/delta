@@ -1,6 +1,10 @@
 id: compose-disaster-record-policy
 type: policy
-description: A data collector creates or edits a disaster record, optionally linking it to a disaster event.
+description: >
+  A data collector creates or edits a disaster record, optionally linking it to a disaster event.
+  CURRENT CODE (gap G23, must-fix security scope): approvalStatus is a plain editable field in the
+  form, API and CSV field definitions, so a save can set any approval status directly, bypassing
+  the data-validation-workflow decisions (runtime confirmation pending in roadmap track 0g).
 businessGoal: disaster records carry an internally consistent hazard classification, timeline, and tenant-scoped links
 context: country-office
 actor: data-collector

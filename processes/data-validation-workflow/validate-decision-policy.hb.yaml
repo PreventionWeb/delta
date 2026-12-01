@@ -14,7 +14,7 @@ processes: [data-validation-workflow]
 preconditions:
   - id: actor-holds-validate-permission
     description: >
-      INTENDED RULE, NOT YET ENFORCED IN CODE: the acting user must hold the
+      INTENDED RULE, NOT YET ENFORCED IN CODE (gap G22, must-fix security scope): the acting user must hold the
       ValidateData permission. Today the route only checks the generic
       EditData permission, so any data-collector could technically trigger
       this action server-side.
