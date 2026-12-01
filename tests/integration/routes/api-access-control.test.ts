@@ -148,23 +148,27 @@ describe("API access control and loader projections", () => {
 		expect(thrownEdit).toBeInstanceOf(Response);
 		expect((thrownEdit as Response).status).toBe(404);
 
-		// Same-tenant API key edit loader returns only { id, name } (no secret/managedByUser)
+		// Same-tenant API key edit loader serializes no key data at all: on dev the
+		// edit UI is a modal on the list route, so the loader only redirects there.
 		const sameAdminCookie = await buildSessionCookie({
 			userId: admin.id,
 			tenantId,
 			role: "admin",
 			skipMembership: true,
 		});
-		const editData = (await apiKeyEditLoader(
+		const editResult = (await apiKeyEditLoader(
 			makeLoaderArgs(
 				`http://localhost:3000/en/settings/api-key/edit/${keyRow.id}`,
 				{ id: keyRow.id },
 				sameAdminCookie,
 			),
-		)) as any;
-		expect(editData.item).toEqual({ id: keyRow.id, name: "Key 1" });
-		expect(editData.item.secret).toBeUndefined();
-		expect(editData.item.managedByUser).toBeUndefined();
+		)) as Response;
+		expect(editResult).toBeInstanceOf(Response);
+		expect(editResult.status).toBe(302);
+		expect(editResult.headers.get("Location")).toBe("/en/settings/api-key/");
+		const editBody = await editResult.text();
+		expect(editBody).not.toContain(keyRow.secret);
+		expect(editBody).not.toContain("managedByUser");
 
 		// API key delete loader requires EditAPIKeys auth even without session (not public)
 		let thrownDelete: unknown;
