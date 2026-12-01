@@ -2699,7 +2699,9 @@ invalid X-Auth header and ForbiddenException (403) for insufficient role permiss
 
 **Branch:** `feature/ca-hazardous-events-rest-controller`
 
-**Depends on:** 5g (`HazardousEventsModule` wired into DI), 6e (`ApiKeyAuthGuard`)
+**Depends on:** 5g (`HazardousEventsModule` wired into DI), 6e (`ApiKeyAuthGuard`), 6n (before
+`PUT /:id` ships: the use case must enforce the edit lock itself; `DELETE /:id` with an API key
+uses the status-only delete rule decided 2026-12-01, see 6n)
 
 **Checkpoint before `GET /:id` ships (`DEF-031`):** `GetHazardousEventByIdUseCase` throws
 `NotFoundError` for any event with no `WorkflowInstance` row. Every event created before this
@@ -3200,6 +3202,65 @@ edit and delete together; today it runs just before (6l design.md known limitati
 **Test tier:** PGlite integration for the route action (each transition, permission-denied,
 invalid-status); presentation tests for the action UI; Playwright E2E for a validate/publish
 and a return; Gate 9 visual parity against legacy's detail view.
+
+---
+
+### 🔷 6n — Status-only edit lock enforced inside `UpdateHazardousEventUseCase`
+
+**Branch:** `feature/ca-he-use-case-edit-lock` (proposed; not yet created)
+
+**Added 2026-12-01 by user decision, from the DE/DR roadmap's 3c research.** Scheduled after the
+DE/DR planning is done and **before DE/DR refactoring starts**. Must also land before 6f ships
+`PUT /:id`.
+
+**Why:** the approval lock is enforced only by its callers, not by the use case. The callers of
+`isStatusAwareEditBlocked` are the `he-preview` edit route (via `requireStatusAwareEditPermission`)
+and the CSV import (`importRowPolicy.ts`). `UpdateHazardousEventUseCase` does not check it, so a new
+entry point bypasses the lock unless it remembers to add the check. 6f's REST controller is that
+entry point: it calls the use case with an API key, and the current rule
+(`isStatusAwareEditBlocked(role, status)`) needs a role that API keys don't have.
+
+**Research basis:** the DE/DR roadmap's 3c section (2026-11-30). Tenant ownership is checked where
+the resource is loaded. Role permission (`EditData`) stays at the edge. The approval lock is a
+state rule, so it lives in the domain and is answered the same way for every caller. The split
+gives the same result as today because only data-collector, data-validator and admin hold
+`EditData`, and for them the current rule is "status not locked".
+
+**Intent for `/opsx:propose`:**
+
+```
+Split HE's edit lock into its two concerns and enforce the state part inside the use case.
+(1) In validation-workflow's domain, next to WorkflowInstance (the owner of Status), add a pure
+status-only rule: SUBMITTED, APPROVED and PUBLISHED are edit-locked; anything else, or no workflow
+instance, is not. No role input. (2) UpdateHazardousEventUseCase loads the workflow status for the
+event (inside its existing transaction, so this also closes the edit half of 6l design.md's known
+limitation: the check runs just before the transaction today) and throws AuthorizationError when
+locked, for every caller. (3) application/editPolicy.ts isStatusAwareEditBlocked keeps its
+signature for the list page and the CSV import but delegates its status part to the new domain
+rule; its role part (data-viewer) stays, and the EditData gate stays at the route edge. Web route,
+list page and CSV import behaviour unchanged. Parity test: for every role x Status,
+roleHasPermission(role, "EditData") && !locked(status) equals the current
+isStatusAwareEditBlocked result negated, for every role that holds EditData.
+```
+
+**Out of scope — delete:** `isStatusAwareDeleteBlocked` is role-dependent by design (admin and
+data-validator may delete in any status; data-collector only DRAFT / REVISION_REQUESTED /
+REJECTED), so it cannot become status-only for web users. **API-key deletes (decided 2026-12-01,
+shared with the DE/DR roadmap's decision 11):** an API key has no role, so 6f's `DELETE /:id`
+refuses anything not in DRAFT / REVISION_REQUESTED / REJECTED. Tell 6f's owner before 6f ships
+delete.
+
+**Files touched (expected, confirm at propose time):**
+
+- `app/domains/validation-workflow/domain/` — status-only lock rule + test (new)
+- `app/domains/hazardous-events/application/use-cases/UpdateHazardousEvent.ts` (+ test)
+- `app/domains/hazardous-events/application/editPolicy.ts` (delegate the status part)
+
+**Test tier:** unit (domain rule, parity table, use case refusing a locked event with a fake
+repository); PGlite integration (use case inside a real transaction); existing `he-preview` edit
+route and CSV import tests stay green unchanged.
+
+**Coordinate with:** 6f's owner (another team member).
 
 ---
 
