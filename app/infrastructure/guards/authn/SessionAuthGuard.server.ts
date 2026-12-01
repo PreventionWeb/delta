@@ -1,4 +1,5 @@
 import {
+	ForbiddenException,
 	Inject,
 	Injectable,
 	Optional,
@@ -39,7 +40,18 @@ export class SessionAuthGuard implements CanActivate {
 			getUserRoleFromSession(fetchRequest),
 		]);
 
-		if (!userSession || typeof tenantId !== "string" || tenantId.length === 0) {
+		// A session that still owes its TOTP step is not authenticated yet
+		// (parity with the v0.3.3 notices guard).
+		const totpPending =
+			Boolean(userSession?.user.totpEnabled) &&
+			!userSession?.session.totpAuthed;
+
+		if (
+			!userSession ||
+			typeof tenantId !== "string" ||
+			tenantId.length === 0 ||
+			totpPending
+		) {
 			const lang = I18nContext.current(context)?.lang;
 			throw new UnauthorizedException(
 				this.i18n?.t("common.error.authentication_required", { lang }) ??
@@ -47,9 +59,15 @@ export class SessionAuthGuard implements CanActivate {
 			);
 		}
 
+		// getUserRoleFromSession() only resolves a role for a membership in an
+		// ACTIVE country account, so no role means no (active) membership.
+		if (!userRole) {
+			throw new ForbiddenException("Access denied.");
+		}
+
 		req.tenantId = tenantId;
 		req.userId = userSession.user.id;
-		req.role = (userRole as RoleId) ?? undefined;
+		req.role = userRole as RoleId;
 
 		// Mutate the live ALS store (not just the Express request) so PinoLogger's
 		// contextMixin() can attribute tenantId/userId per ADR-004.
