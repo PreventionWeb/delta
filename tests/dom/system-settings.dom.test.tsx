@@ -128,7 +128,7 @@ describe("SystemSettingsPage", () => {
 		cleanup();
 	});
 
-	it("renders 4 setting groups with Intl.DisplayNames language, raw DB Type/Currency, and SMTP rows", () => {
+	it("renders 4 setting groups with Intl.DisplayNames language and currency, raw DB Type, and SMTP rows", () => {
 		render(<SystemSettingsPage />);
 
 		expect(
@@ -144,7 +144,7 @@ describe("SystemSettingsPage", () => {
 		expect(headings).toEqual(["Instance", "Country", "Email", "Software"]);
 
 		expect(screen.getByText("DGPC Haiti")).toBeTruthy();
-		expect(screen.getByText("French")).toBeTruthy();
+		expect(screen.getByText("French (fr)")).toBeTruthy();
 		expect(screen.getByText("https://delta.undrr.org/haiti")).toBeTruthy();
 		expect(screen.getByText("Name shown in authenticator apps")).toBeTruthy();
 		expect(screen.getByText("DELTA Resilience Haiti")).toBeTruthy();
@@ -156,7 +156,7 @@ describe("SystemSettingsPage", () => {
 		).toBeTruthy();
 		expect(screen.getByText("Haiti")).toBeTruthy();
 		expect(screen.getByText("Official")).toBeTruthy();
-		expect(screen.getByText("HTG")).toBeTruthy();
+		expect(screen.getByText("HTG, Haitian Gourde")).toBeTruthy();
 
 		expect(
 			screen.getByText(

@@ -16,6 +16,7 @@ import {
 	type SystemSettingsActionResult,
 } from "~/frontend/systemSettingsAction";
 import type { loader } from "~/routes/$lang+/settings+/system";
+import { getCurrencyName } from "~/utils/currency";
 
 interface SettingRow {
 	label: string;
@@ -31,7 +32,7 @@ function formatLanguageDisplayName(
 		const formatter = new Intl.DisplayNames([displayLocale], {
 			type: "language",
 		});
-		const name = formatter.of(code);
+		const name = formatter.of(code) + " (" + code + ")";
 		if (!name) return code;
 		return name.charAt(0).toUpperCase() + name.slice(1);
 	} catch {
@@ -280,7 +281,17 @@ export default function SystemSettingsPage() {
 		},
 		{
 			label: ctx.t({ code: "common.currency", msg: "Currency" }),
-			value: settings?.currencyCode || "-",
+			value: settings?.currencyCode
+				? (() => {
+						const currencyName = getCurrencyName(
+							settings.currencyCode,
+							ctx.lang,
+						);
+						return currencyName
+							? `${settings.currencyCode}, ${currencyName}`
+							: settings.currencyCode;
+					})()
+				: "-",
 		},
 	];
 
