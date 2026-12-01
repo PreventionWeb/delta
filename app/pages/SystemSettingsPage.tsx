@@ -16,6 +16,7 @@ import {
 	type SystemSettingsActionResult,
 } from "~/frontend/systemSettingsAction";
 import type { loader } from "~/routes/$lang+/settings+/system";
+import { getCurrencyName } from "~/utils/currency";
 
 interface SettingRow {
 	label: string;
@@ -280,7 +281,17 @@ export default function SystemSettingsPage() {
 		},
 		{
 			label: ctx.t({ code: "common.currency", msg: "Currency" }),
-			value: settings?.currencyCode || "-",
+			value: settings?.currencyCode
+				? (() => {
+						const currencyName = getCurrencyName(
+							settings.currencyCode,
+							ctx.lang,
+						);
+						return currencyName
+							? `${settings.currencyCode}, ${currencyName}`
+							: settings.currencyCode;
+					})()
+				: "-",
 		},
 	];
 
