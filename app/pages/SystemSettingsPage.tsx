@@ -31,7 +31,7 @@ function formatLanguageDisplayName(
 		const formatter = new Intl.DisplayNames([displayLocale], {
 			type: "language",
 		});
-		const name = formatter.of(code);
+		const name = formatter.of(code) + " (" + code + ")";
 		if (!name) return code;
 		return name.charAt(0).toUpperCase() + name.slice(1);
 	} catch {
