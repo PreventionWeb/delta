@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { LoaderFunctionArgs } from "react-router";
 import { dr } from "~/db.server";
 import { divisionTable } from "../../../db/testSchema/divisionTable";
+import { instanceSystemSettingsTable } from "../../../db/testSchema/instanceSystemSettingsTable";
 import type { InsertDivision } from "../../../db/testSchema/divisionTable";
 import { seedCountryAccount } from "../../../db/models/hazardousEventTestHelpers";
 
@@ -62,11 +63,18 @@ async function seedDivision(
 	return division;
 }
 
-function mockSessionForTenant(tenantId: string) {
+// Since v0.3.3 authLoaderPublicOrWithPerm decides public access from the LIVE
+// instance_system_settings row of an ACTIVE tenant, not the session-cached flag,
+// so the tenant's public setting is seeded in the database as well.
+async function mockSessionForTenant(tenantId: string) {
 	mockGetCountryAccountsIdFromSession.mockResolvedValue(tenantId);
 	mockGetCountrySettingsFromSession.mockResolvedValue({
 		approvedRecordsArePublic: true,
 	} as never);
+	await dr.insert(instanceSystemSettingsTable).values({
+		countryAccountsId: tenantId,
+		approvedRecordsArePublic: true,
+	});
 }
 
 function makeArgs(id: string | undefined): LoaderFunctionArgs {
@@ -87,7 +95,7 @@ describe("GET /api/geojson/:id loader", () => {
 	it("returns the division's geojson and resolved display name when the requesting session belongs to the same tenant", async () => {
 		const tenantA = await seedCountryAccount();
 		const division = await seedDivision(tenantA);
-		mockSessionForTenant(tenantA);
+		await mockSessionForTenant(tenantA);
 
 		const response = await loader(makeArgs(division.id));
 
@@ -100,7 +108,7 @@ describe("GET /api/geojson/:id loader", () => {
 		const tenantA = await seedCountryAccount();
 		const division = await seedDivision(tenantA);
 		const tenantB = await seedCountryAccount();
-		mockSessionForTenant(tenantB);
+		await mockSessionForTenant(tenantB);
 
 		let thrown: unknown;
 		try {
@@ -111,5 +119,6 @@ describe("GET /api/geojson/:id loader", () => {
 
 		expect(thrown).toBeInstanceOf(Response);
 		expect((thrown as Response).status).toBe(404);
+		expect(await (thrown as Response).text()).not.toContain(division.name.en);
 	});
 });
