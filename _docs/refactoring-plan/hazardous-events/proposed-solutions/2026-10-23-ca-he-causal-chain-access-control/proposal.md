@@ -150,7 +150,7 @@ reviewer prefers the expanded one before `/opsx:apply` proceeds.
 - `tests/integration/domains/hazardous-events/GrantHazardousEventShare.test.ts` — new
 - `tests/integration/domains/hazardous-events/RevokeHazardousEventShare.test.ts` — new
 - `_docs/refactoring-plan/deferred-items-register.md` — modified (see above)
-- `_docs/refactoring-plan/hazardous-events-refactoring-roadmap.md` — modified: mark `5n` complete
+- `_docs/refactoring-plan/hazardous-events/hazardous-events-refactoring-roadmap.md` — modified: mark `5n` complete
   with the scope-decision note
 
 **DB migration:** Yes — one additive `CREATE TABLE IF NOT EXISTS hazardous_event_share` plus its

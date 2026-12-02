@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Implements [ADR-006](../decisions/ADR-006-session-revocation-and-idp-trust.md): close the two
+Implements [ADR-006](../../decisions/ADR-006-session-revocation-and-idp-trust.md): close the two
 session-revocation gaps in DELTA's login flow (no suspension concept in `userTable`, no
 re-validation against the identity provider after initial login), and do it behind an
 `IIdentityProvider` port so a future move to Keycloak — or a per-tenant mix of Azure AD B2C,
@@ -225,9 +225,9 @@ Phase 3:  1b + 2a ──► 3a (refresh-token re-validation) ──► 3b (confi
 | 3b | Configurable session timeouts | `feature/auth-configurable-timeouts` | Unit |
 
 ## References
-- [ADR-006](../decisions/ADR-006-session-revocation-and-idp-trust.md) — the decision this
+- [ADR-006](../../decisions/ADR-006-session-revocation-and-idp-trust.md) — the decision this
   roadmap implements
-- [ADR-004](../decisions/ADR-004-logging-and-traceability.md) — `ILogger` port precedent for
+- [ADR-004](../../decisions/ADR-004-logging-and-traceability.md) — `ILogger` port precedent for
   the `IIdentityProvider` port's shape
-- [Notices Pilot Roadmap](notices-pilot-roadmap.md) — independent; 5c's bearer-token issuance
+- [Notices Pilot Roadmap](../notices/notices-pilot-roadmap.md) — independent; 5c's bearer-token issuance
   is unaffected by this roadmap

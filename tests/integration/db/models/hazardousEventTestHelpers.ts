@@ -1,6 +1,6 @@
 // Shared seed helpers for the Hazardous Events Phase 0 characterization test suites
 // (0a hazardousEventCoreCrud.test.ts, 0b hazardousEventCausalChain.test.ts, ...).
-// See _docs/refactoring-plan/hazardous-events-refactoring-roadmap.md.
+// See _docs/refactoring-plan/hazardous-events/hazardous-events-refactoring-roadmap.md.
 import { randomUUID } from "crypto";
 import { dr } from "~/db.server";
 import { countriesTable } from "../testSchema/countriesTable";
