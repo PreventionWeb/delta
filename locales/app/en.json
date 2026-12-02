@@ -220,6 +220,11 @@
     "description": "File: app/routes/$lang+/admin+/login.tsx:382"
   },
   {
+    "id": "admin.config_incomplete_contact_admin",
+    "translation": "System configuration is incomplete or invalid. Please check server logs and contact your system administrator.",
+    "description": "File: app/routes/$lang+/admin+/login.tsx:391"
+  },
+  {
     "id": "admin.update_env_file",
     "translation": "Please update your .env file with the correct values before proceeding.",
     "description": "File: app/routes/$lang+/admin+/login.tsx:410"

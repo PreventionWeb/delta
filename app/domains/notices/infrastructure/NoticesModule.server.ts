@@ -29,6 +29,7 @@ import {
 	ApiKeyAuthGuard,
 	SessionAuthGuard,
 	ApiKeyOrSessionAuthGuard,
+	PermissionsGuard,
 } from "~/infrastructure/guards";
 import { DrizzleNoticeRepository } from "./DrizzleNoticeRepository.server";
 import { NOTICE_REPOSITORY } from "./NoticeRepositoryToken";
@@ -81,6 +82,7 @@ import type { INoticeRepository } from "~/domains/notices/application/ports/INot
 		ApiKeyAuthGuard,
 		SessionAuthGuard,
 		ApiKeyOrSessionAuthGuard,
+		PermissionsGuard,
 		RequestContextMiddleware,
 	],
 	// Export the use cases so they are resolvable from consuming modules (e.g. CoreModule).

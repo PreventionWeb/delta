@@ -18,6 +18,7 @@ import {
 	ApiBadRequestResponse,
 	ApiBody,
 	ApiCreatedResponse,
+	ApiForbiddenResponse,
 	ApiNotFoundResponse,
 	ApiOkResponse,
 	ApiQuery,
@@ -33,6 +34,8 @@ import { UpdateNoticeUseCase } from "~/domains/notices/application/use-cases/Upd
 import { DeleteNoticeUseCase } from "~/domains/notices/application/use-cases/DeleteNotice";
 import {
 	ApiKeyOrSessionAuthGuard,
+	PermissionsGuard,
+	RequirePermission,
 	type AuthenticatedRequest,
 } from "~/infrastructure/guards";
 import {
@@ -55,9 +58,14 @@ const ZodBodyValidationPipe = createZodValidationPipe({
 });
 
 @Controller("notices")
-@UseGuards(ApiKeyOrSessionAuthGuard)
+// Authentication first, then RBAC. Parity with v0.3.3: every notice route
+// (reads included) requires ManageCountrySettings. For X-Auth callers the role
+// is the key manager's current role in the key's tenant (ApiKeyAuthGuard).
+@UseGuards(ApiKeyOrSessionAuthGuard, PermissionsGuard)
+@RequirePermission("ManageCountrySettings")
 @ApiSecurity("x-auth")
 @ApiUnauthorizedResponse({ description: "Authentication required." })
+@ApiForbiddenResponse({ description: "Admin access required." })
 export class NoticesController {
 	constructor(
 		@Inject(CreateNoticeUseCase)

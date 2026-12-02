@@ -14,9 +14,14 @@ import {
 export const loader = authLoaderWithPerm("EditAPIKeys", async (args) => {
 	const { request, params } = args;
 	const countryAccountsId = await getCountryAccountsIdFromSession(request);
-	const item = params.id ? await ApiKeyRepository.getById(params.id) : null;
-
-	if (!item || item.countryAccountsId !== countryAccountsId) {
+	if (!params.id || !countryAccountsId) {
+		throw new Response("Not Found", { status: 404 });
+	}
+	const item = await ApiKeyRepository.getByIdAndCountryAccountsId(
+		params.id,
+		countryAccountsId,
+	);
+	if (!item) {
 		throw new Response("Not Found", { status: 404 });
 	}
 
@@ -61,8 +66,16 @@ export const action = authActionWithPerm("EditAPIKeys", async (actionArgs) => {
 		return { ok: false, error: msg };
 	}
 
-	const existing = await ApiKeyRepository.getById(params.id);
-	if (!existing || existing.countryAccountsId !== countryAccountsId) {
+	if (!countryAccountsId) {
+		throw new Response("Not Found", { status: 404 });
+	}
+	// Tenant-scoped read (defense in depth): a key outside the caller's tenant
+	// is never loaded, rather than loaded and compared afterwards.
+	const existing = await ApiKeyRepository.getByIdAndCountryAccountsId(
+		params.id,
+		countryAccountsId,
+	);
+	if (!existing) {
 		throw new Response("Not Found", { status: 404 });
 	}
 
