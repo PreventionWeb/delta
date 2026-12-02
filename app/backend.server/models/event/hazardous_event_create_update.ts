@@ -388,13 +388,25 @@ export async function hazardousEventUpdate(
 			}
 
 			// 3. Update the hazardous event
+			const {
+				countryAccountsId: _ignoredCountryAccountsId,
+				...updateValues
+			} = fields;
 			const [updatedHazardousEvent] = await tx
 				.update(hazardousEventTable)
 				.set({
-					...fields,
+					...updateValues,
 					updatedAt: sql`CURRENT_TIMESTAMP`,
 				})
-				.where(eq(hazardousEventTable.id, id))
+				.where(
+					and(
+						eq(hazardousEventTable.id, id),
+						eq(
+							hazardousEventTable.countryAccountsId,
+							fields.countryAccountsId!,
+						),
+					),
+				)
 				.returning();
 
 			const updatedByUserId = fields.updatedByUserId;
@@ -417,7 +429,7 @@ export async function hazardousEventUpdate(
 					id,
 					fields.attachments,
 					"hazardous-event",
-					fields.countryAccountsId,
+					oldRecord.countryAccountsId,
 				);
 			}
 
@@ -611,13 +623,22 @@ export async function hazardousEventUpdateByIdAndCountryAccountsId(
 			}
 
 			// 3. Update the hazardous event
+			const {
+				countryAccountsId: _ignoredCountryAccountsId,
+				...updateValues
+			} = fields;
 			await tx
 				.update(hazardousEventTable)
 				.set({
-					...fields,
+					...updateValues,
 					updatedAt: sql`CURRENT_TIMESTAMP`,
 				})
-				.where(eq(hazardousEventTable.id, id))
+				.where(
+					and(
+						eq(hazardousEventTable.id, id),
+						eq(hazardousEventTable.countryAccountsId, countryAccountsId),
+					),
+				)
 				.returning();
 
 			// 5. Process attachments
