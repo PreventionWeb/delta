@@ -1,4 +1,5 @@
 import {
+	ForbiddenException,
 	Inject,
 	Injectable,
 	Optional,
@@ -10,6 +11,10 @@ import { and, eq } from "drizzle-orm";
 import { I18nContext, I18nService } from "nestjs-i18n";
 import { type Dr } from "~/db.server";
 import { apiKeyTable } from "~/drizzle/schema/apiKeyTable";
+import {
+	countryAccountsTable,
+	countryAccountStatuses,
+} from "~/drizzle/schema/countryAccountsTable";
 import { userCountryAccountsTable } from "~/drizzle/schema/userCountryAccountsTable";
 import { DRIZZLE_CLIENT } from "~/infrastructure/DrizzleProvider.server";
 import {
@@ -58,6 +63,21 @@ export class ApiKeyAuthGuard implements CanActivate {
 			key.managedByUserId.length === 0
 		) {
 			this.throwUnauthorized(context);
+		}
+
+		// Keys of a suspended/inactive country account must not authenticate
+		// (parity with v0.3.3 apiAuth(), which returns 403 in this case).
+		const [countryAccount] = await this.db
+			.select({ status: countryAccountsTable.status })
+			.from(countryAccountsTable)
+			.where(eq(countryAccountsTable.id, key.countryAccountsId))
+			.limit(1);
+
+		if (
+			!countryAccount ||
+			countryAccount.status !== countryAccountStatuses.ACTIVE
+		) {
+			throw new ForbiddenException("Forbidden");
 		}
 
 		req.tenantId = key.countryAccountsId;

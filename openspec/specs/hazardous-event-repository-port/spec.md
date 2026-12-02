@@ -11,8 +11,9 @@ explicit tenant-scoping contract on every method that reads, writes, or deletes 
 ### Requirement: IHazardousEventRepository interface compiles as a valid, framework-free TypeScript port
 
 The file `app/domains/hazardous-events/application/ports/IHazardousEventRepository.ts` MUST export
-an interface named `IHazardousEventRepository`. It MUST declare exactly the eleven methods
-described below with the exact signatures shown (the original ten plus `countAll`). The file MUST
+an interface named `IHazardousEventRepository`. It MUST declare exactly the thirteen methods
+described below with the exact signatures shown (the original ten plus `countAll`,
+`findIdByApiImportId` and `findExportRows`). The file MUST
 NOT import from any Drizzle, NestJS, or Remix module, **except** `app/db.server.ts`'s exported
 `Tx` type, imported as
 `import type { Tx } from "~/db.server"` — a type-only import, erased at compile time, so this
@@ -917,3 +918,175 @@ propagate `ValidationError` unmodified, exactly as `findById` does, not resolve 
 - **WHEN** `findByIdForUpdate(id, tenantId, tx)` is called
 - **THEN** the call MUST reject with `ValidationError`
 - **AND** it MUST NOT reject with `NotFoundError`
+
+### Requirement: Read-by-id methods treat a malformed id as not found
+
+`findById`, `findByIdForUpdate` and `delete` SHALL treat an `id` that is not a well-formed UUID
+(hyphenated 8-4-4-4-12 hexadecimal, any letter case) exactly like an id that matches no row in the
+tenant, and SHALL decide this before sending any query: `findById` and `findByIdForUpdate` SHALL
+reject with `NotFoundError`, and `delete` SHALL resolve normally without deleting anything (its
+existing no-throw-on-no-match contract, requirement "delete is tenant-scoped"). Because no query
+is sent, a caller's open transaction SHALL stay usable. No raw driver error, SQL text or SQLSTATE
+SHALL cross the port for this case. A Postgres `22P02` for a well-formed `id` (for example a
+malformed `tenantId`) and any other driver failure SHALL propagate unchanged. Write-path mapping (`insert`/`update`, where `22P02` means malformed
+column data and maps to `ValidationError`) is unchanged.
+
+#### Scenario: findById with a malformed id
+
+- **WHEN** `findById("not-a-uuid", tenantId)` is called
+- **THEN** it SHALL reject with `NotFoundError`
+- **AND** the rejection SHALL NOT be a driver error and SHALL NOT carry SQL text in its message
+
+#### Scenario: findByIdForUpdate with a malformed id inside a transaction
+
+- **GIVEN** an open transaction `tx`
+- **WHEN** `findByIdForUpdate("not-a-uuid", tenantId, tx)` is called
+- **THEN** it SHALL reject with `NotFoundError`
+- **AND** a following query on the same `tx` SHALL succeed
+
+#### Scenario: findById with a malformed id inside a transaction leaves it usable
+
+- **GIVEN** an open transaction `tx`
+- **WHEN** `findById("not-a-uuid", tenantId, tx)` rejects with `NotFoundError`
+- **THEN** a following `findById` of an existing event on the same `tx` SHALL resolve it
+
+#### Scenario: An uppercase id still resolves
+
+- **WHEN** `findById` is called with an existing event's id written in uppercase
+- **THEN** it SHALL resolve that event
+
+#### Scenario: A malformed tenantId is not reported as not found
+
+- **WHEN** `findById(<well-formed uuid>, "not-a-uuid")` or `delete(<existing id>, "not-a-uuid")` is called
+- **THEN** it SHALL reject with the driver's `22P02` error, not `NotFoundError`
+- **AND** nothing SHALL be deleted
+
+#### Scenario: delete with a malformed id
+
+- **GIVEN** a tenant with existing hazardous events
+- **WHEN** `delete("not-a-uuid", tenantId)` is called
+- **THEN** it SHALL resolve normally, the same as for a well-formed id with no matching row
+- **AND** every existing hazardous event, `event_relationship` and `event` row SHALL remain
+
+#### Scenario: Malformed id and missing id behave the same
+
+- **WHEN** `findById` is called once with `"not-a-uuid"` and once with a well-formed UUID that matches no row in the tenant
+- **THEN** both calls SHALL reject with `NotFoundError` with the same `code`
+
+#### Scenario: A different driver failure still propagates
+
+- **WHEN** `findById` is called with a well-formed id and the database query fails with any driver error
+- **THEN** the original error SHALL propagate unchanged, not as `NotFoundError`
+
+#### Scenario: Concurrent malformed lookups
+
+- **WHEN** `findById("bad-1", tenantId)` and `findById("bad-2", tenantId)` run at the same time
+- **THEN** each SHALL reject with its own `NotFoundError` and neither SHALL leave a connection or transaction in an aborted state for later queries
+
+### Requirement: findIdByApiImportId is tenant-scoped
+
+`IHazardousEventRepository.findIdByApiImportId(apiImportId: string, tenantId: string, tx?: Tx):
+Promise<string | null>` SHALL return the id of the event in `tenantId` whose `api_import_id`
+equals `apiImportId`, or `null` when there is none. It MUST NOT return a row with the same
+`api_import_id` in another tenant, or a row with a null `country_accounts_id`. When `tx` is
+given, the read MUST use it. An empty `apiImportId` SHALL resolve `null` and MUST NOT match rows
+whose `api_import_id` is empty. On the CA path, this replaces the legacy
+`hazardousEventIdByImportId`, which has no tenant filter (0e bug 3).
+
+#### Scenario: Match in the tenant
+
+- **GIVEN** an event in T1 with `api_import_id = "A1"`
+- **WHEN** `findIdByApiImportId("A1", T1)` is called
+- **THEN** it resolves with that event's id
+
+#### Scenario: Same id in another tenant is not visible
+
+- **GIVEN** an event in T2 with `api_import_id = "A1"` and none in T1
+- **WHEN** `findIdByApiImportId("A1", T1)` is called
+- **THEN** it resolves `null`
+
+#### Scenario: A null-tenant legacy row is not visible
+
+- **GIVEN** a legacy row with `api_import_id = "A1"` and `country_accounts_id = NULL`
+- **WHEN** `findIdByApiImportId("A1", T1)` is called
+- **THEN** it resolves `null`
+
+#### Scenario: Uncommitted insert in the same transaction is visible
+
+- **GIVEN** a transaction `tx` in which an event with `api_import_id = "A1"` was inserted for T1
+- **WHEN** `findIdByApiImportId("A1", T1, tx)` is called before commit
+- **THEN** it resolves with that event's id
+- **AND** the same call without `tx`, made from another connection at that moment, resolves
+  `null`
+
+### Requirement: findExportRows returns a tenant-scoped projection without rehydrating the entity
+
+`IHazardousEventRepository.findExportRows(tenantId: string, tx?: Tx): Promise<HazardousEventExportRow[]>`
+SHALL return one plain projection object per event in `tenantId`, ordered by `id` ascending,
+with no role or status filter (OD-9). Each object SHALL carry:
+
+- the event's columns;
+- the WorkflowInstance status and attribution pairs, or `null`;
+- the taxonomy `source_ref_id` of its specific hazard, cluster and type, or `null`;
+- the CA cause id, or `null` (the lowest cause id when migrated data holds several, so each
+  event is still exactly one row);
+- the number of CA cause links of the event (`causeCount`), so the import can refuse a `parent`
+  change that would replace several causes;
+- the event's current CA spatial observation (latest by observation time), as its observation
+  time, its geometries in GeoJSON and its division ids, or `null` when the event has none;
+- the event's CA attachment rows, each with type, title, URL, tag, file key and file type;
+- for each of those, the legacy fallback value:
+  - the stored `approvalStatus` and attribution columns;
+  - the `hip_*` columns;
+  - the `event_relationship` parent;
+  - the legacy footprint geometries (GeoJSON) and division ids;
+  - the legacy `attachments` jsonb.
+
+It MUST NOT construct a `HazardousEvent` entity, so a row that would fail rehydration (for
+example, one with a null `specific_hazard_id`) is still returned. It SHALL read with a single
+statement, or inside one read transaction, so the result is a consistent snapshot.
+`HazardousEventExportRow` MUST be a plain type declared in the application layer, not a Drizzle
+row type. When `tx` is given, the read MUST run on it, so the import's unchanged check (NOD-4)
+compares inside its own transaction without a second connection (NOD-12). Every footprint and
+attachment value MUST belong to an event of `tenantId`.
+
+#### Scenario: A row that findAll skips is returned
+
+- **GIVEN** an event in T1 with `specific_hazard_id = NULL`
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** the event is in the result with `specificHazardId: null`
+- **AND** `findAll(T1, ...)` still skips it, unchanged
+
+#### Scenario: Tenant scope and order
+
+- **GIVEN** events in T1 and T2
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** it returns only T1 events, sorted by `id` ascending
+
+#### Scenario: Legacy fallback values are carried for an unmigrated row
+
+- **GIVEN** an event in T1 with no WorkflowInstance, legacy `approvalStatus = "published"`, an
+  `event_relationship` parent P, one legacy geometry row and a legacy `attachments` jsonb
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** its projection has `workflowStatus: null` and carries the legacy status, P, the
+  geometry and the jsonb as fallback values
+
+#### Scenario: The current observation is the latest by observation time
+
+- **GIVEN** an event in T1 with two spatial observations, the later-dated one inserted first
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** the projection's current observation is the later-dated one, with its geometries and
+  division ids
+
+#### Scenario: Attachments of the event are carried
+
+- **GIVEN** an event in T1 with one Link and one File attachment
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** its projection lists both, with the Link's URL and the File's key and type
+
+#### Scenario: Concurrent export reads during a write
+
+- **GIVEN** an open, uncommitted transaction that has inserted an event in T1
+- **WHEN** `findExportRows(T1)` runs at the same time on another connection
+- **THEN** it does not return the uncommitted event
+- **AND** it returns every committed event

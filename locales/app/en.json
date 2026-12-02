@@ -220,6 +220,11 @@
     "description": "File: app/routes/$lang+/admin+/login.tsx:382"
   },
   {
+    "id": "admin.config_incomplete_contact_admin",
+    "translation": "System configuration is incomplete or invalid. Please check server logs and contact your system administrator.",
+    "description": "File: app/routes/$lang+/admin+/login.tsx:391"
+  },
+  {
     "id": "admin.update_env_file",
     "translation": "Please update your .env file with the correct values before proceeding.",
     "description": "File: app/routes/$lang+/admin+/login.tsx:410"
@@ -1300,9 +1305,14 @@
     "description": "File: app/frontend/api_key.tsx:153"
   },
   {
-    "id": "api_keys.add_new",
-    "translation": "Add new API key",
-    "description": "File: app/routes/$lang+/settings+/api-key+/_layout.tsx:110"
+    "id": "api_keys.add_api_key",
+    "translation": "Add API key",
+    "description": "File: app/pages/ApiKeysPage.tsx:358"
+  },
+  {
+    "id": "api_keys.api_key_created",
+    "translation": "API key created",
+    "description": "File: app/pages/ApiKeysPage.tsx:704"
   },
   {
     "id": "api_keys.api_keys",
@@ -1330,9 +1340,54 @@
     "description": "File: app/frontend/api_key.tsx:115"
   },
   {
+    "id": "api_keys.copy_key",
+    "translation": "Copy key",
+    "description": "File: app/pages/ApiKeysPage.tsx:364"
+  },
+  {
+    "id": "api_keys.copy_key_for",
+    "translation": "Copy key for {name}",
+    "description": "File: app/pages/ApiKeysPage.tsx:481"
+  },
+  {
+    "id": "api_keys.create_key",
+    "translation": "Create key",
+    "description": "File: app/pages/ApiKeysPage.tsx:606"
+  },
+  {
+    "id": "api_keys.created",
+    "translation": "Created",
+    "description": "File: app/pages/ApiKeysPage.tsx:345"
+  },
+  {
     "id": "api_keys.created_at",
     "translation": "Created at",
     "description": "File: app/frontend/api_key.tsx:236"
+  },
+  {
+    "id": "api_keys.delete_api_key",
+    "translation": "Delete API key",
+    "description": "File: app/pages/ApiKeysPage.tsx:759"
+  },
+  {
+    "id": "api_keys.delete_key",
+    "translation": "Delete key",
+    "description": "File: app/pages/ApiKeysPage.tsx:778"
+  },
+  {
+    "id": "api_keys.delete_key_for",
+    "translation": "Delete {name}",
+    "description": "File: app/pages/ApiKeysPage.tsx:538"
+  },
+  {
+    "id": "api_keys.delete_key_tooltip",
+    "translation": "Delete key",
+    "description": "File: app/pages/ApiKeysPage.tsx:531"
+  },
+  {
+    "id": "api_keys.delete_warning",
+    "translation": "will be deleted. Applications that use this key will stop working straight away. This cannot be undone.",
+    "description": "File: app/pages/ApiKeysPage.tsx:787"
   },
   {
     "id": "api_keys.disabled_reason",
@@ -1345,9 +1400,24 @@
     "description": "File: app/frontend/api_key.tsx:194"
   },
   {
+    "id": "api_keys.duplicate_name",
+    "translation": "A key with this name already exists.",
+    "description": "File: app/pages/ApiKeysPage.tsx:261"
+  },
+  {
     "id": "api_keys.edit",
     "translation": "Edit API key",
     "description": "File: app/frontend/api_key.tsx:152"
+  },
+  {
+    "id": "api_keys.empty_state",
+    "translation": "No API keys yet. Add one when another application needs access to this site's data.",
+    "description": "File: app/pages/ApiKeysPage.tsx:456"
+  },
+  {
+    "id": "api_keys.enter_name",
+    "translation": "Enter a name.",
+    "description": "File: app/pages/ApiKeysPage.tsx:249"
   },
   {
     "id": "api_keys.inactive_user",
@@ -1355,9 +1425,9 @@
     "description": "File: app/frontend/api_key.tsx:202"
   },
   {
-    "id": "api_keys.key_name",
-    "translation": "Key Name",
-    "description": "File: app/routes/$lang+/settings+/api-key+/_layout.tsx:135"
+    "id": "api_keys.key",
+    "translation": "Key",
+    "description": "File: app/pages/ApiKeysPage.tsx:335"
   },
   {
     "id": "api_keys.managed_by",
@@ -1370,9 +1440,54 @@
     "description": "File: app/frontend/api_key.tsx:53"
   },
   {
+    "id": "api_keys.name_help",
+    "translation": "Name the key after the application that will use it.",
+    "description": "File: app/pages/ApiKeysPage.tsx:632"
+  },
+  {
     "id": "api_keys.no_users_available",
     "translation": "No users are available for assignment. Please add users in the Access Management section first.",
     "description": "File: app/frontend/api_key.tsx:135"
+  },
+  {
+    "id": "api_keys.noun_keys",
+    "translation": "keys",
+    "description": "File: app/pages/ApiKeysPage.tsx:561"
+  },
+  {
+    "id": "api_keys.pagination_showing",
+    "translation": "Showing {from}-{to} of {total} keys",
+    "description": "File: app/pages/ApiKeysPage.tsx:380"
+  },
+  {
+    "id": "api_keys.pagination_showing_empty",
+    "translation": "Showing 0 of 0 keys",
+    "description": "File: app/pages/ApiKeysPage.tsx:376"
+  },
+  {
+    "id": "api_keys.ready_to_use_body",
+    "translation": "Copy the key and add it to the application that needs it.",
+    "description": "File: app/pages/ApiKeysPage.tsx:727"
+  },
+  {
+    "id": "api_keys.ready_to_use_title",
+    "translation": "{name} is ready to use",
+    "description": "File: app/pages/ApiKeysPage.tsx:719"
+  },
+  {
+    "id": "api_keys.rename_api_key",
+    "translation": "Rename API key",
+    "description": "File: app/pages/ApiKeysPage.tsx:645"
+  },
+  {
+    "id": "api_keys.rename_key_for",
+    "translation": "Rename {name}",
+    "description": "File: app/pages/ApiKeysPage.tsx:518"
+  },
+  {
+    "id": "api_keys.rename_key_tooltip",
+    "translation": "Rename key",
+    "description": "File: app/pages/ApiKeysPage.tsx:511"
   },
   {
     "id": "api_keys.secret",
@@ -1385,9 +1500,29 @@
     "description": "File: app/frontend/api_key.tsx:102"
   },
   {
-    "id": "api_keys.session_secret",
-    "translation": "Session Secret",
-    "description": "File: app/routes/$lang+/settings+/api-key+/_layout.tsx:155"
+    "id": "api_keys.subtitle",
+    "translation": "Keys that let other applications read and send data for this site.",
+    "description": "File: app/pages/ApiKeysPage.tsx:423"
+  },
+  {
+    "id": "api_keys.toast_copied",
+    "translation": "Key copied.",
+    "description": "File: app/pages/ApiKeysPage.tsx:229"
+  },
+  {
+    "id": "api_keys.toast_copy_failed",
+    "translation": "Could not copy key.",
+    "description": "File: app/pages/ApiKeysPage.tsx:237"
+  },
+  {
+    "id": "api_keys.toast_deleted",
+    "translation": "{name} was deleted.",
+    "description": "File: app/pages/ApiKeysPage.tsx:162"
+  },
+  {
+    "id": "api_keys.toast_saved",
+    "translation": "Changes saved.",
+    "description": "File: app/pages/ApiKeysPage.tsx:153"
   },
   {
     "id": "approval_status.draft",
@@ -1747,12 +1882,7 @@
   {
     "id": "common.country",
     "translation": "Country",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:255"
-  },
-  {
-    "id": "common.country_instance",
-    "translation": "Country instance",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:249"
+    "description": "File: app/pages/SystemSettingsPage.tsx:274"
   },
   {
     "id": "common.country_type",
@@ -1787,7 +1917,7 @@
   {
     "id": "common.currency",
     "translation": "Currency",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:277"
+    "description": "File: app/pages/SystemSettingsPage.tsx:282"
   },
   {
     "id": "common.damages",
@@ -1837,7 +1967,7 @@
   {
     "id": "common.delete",
     "translation": "Delete",
-    "description": "File: app/pages/OrganizationManagementPage.tsx:143"
+    "description": "File: app/components/ContentRepeater/index.tsx:1683"
   },
   {
     "id": "common.deleting",
@@ -1847,7 +1977,7 @@
   {
     "id": "common.description",
     "translation": "Description",
-    "description": "File: app/backend.server/models/losses.ts:394"
+    "description": "File: app/pages/SectorsPage.tsx:195"
   },
   {
     "id": "common.disabled",
@@ -1875,9 +2005,14 @@
     "description": "File: app/components/ContentRepeater/controls/mapper/index.tsx:577"
   },
   {
+    "id": "common.done",
+    "translation": "Done",
+    "description": "File: app/pages/ApiKeysPage.tsx:711"
+  },
+  {
     "id": "common.edit",
     "translation": "Edit",
-    "description": "File: app/pages/OrganizationManagementPage.tsx:131"
+    "description": "File: app/pages/SystemSettingsPage.tsx:359"
   },
   {
     "id": "common.edit_item",
@@ -2005,11 +2140,6 @@
     "description": "File: app/routes/$lang+/user+/select-instance.tsx:224"
   },
   {
-    "id": "common.grouping",
-    "translation": "Grouping",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:297"
-  },
-  {
     "id": "common.id",
     "translation": "ID",
     "description": "File: app/frontend/asset-content-picker-config.tsx:25"
@@ -2023,6 +2153,11 @@
     "id": "common.inactive",
     "translation": "Inactive",
     "description": "File: app/routes/$lang+/admin+/country-accounts+/_layout.tsx:131"
+  },
+  {
+    "id": "common.invalid_action",
+    "translation": "Invalid action",
+    "description": "File: app/services/organizationService.ts:211"
   },
   {
     "id": "common.invalid_action_provided",
@@ -2047,7 +2182,7 @@
   {
     "id": "common.language",
     "translation": "Language",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:273"
+    "description": "File: app/pages/SystemSettingsPage.tsx:253"
   },
   {
     "id": "common.last_name",
@@ -2058,6 +2193,11 @@
     "id": "common.legacy_data",
     "translation": "Legacy data",
     "description": "File: app/frontend/disaster-record/form.tsx:157"
+  },
+  {
+    "id": "common.level",
+    "translation": "Level",
+    "description": "File: app/pages/SectorsPage.tsx:192"
   },
   {
     "id": "common.link",
@@ -2097,12 +2237,17 @@
   {
     "id": "common.managed_by",
     "translation": "Managed by",
-    "description": "File: app/routes/$lang+/settings+/api-key+/_layout.tsx:145"
+    "description": "File: app/pages/ApiKeysPage.tsx:340"
   },
   {
     "id": "common.map_coordinates_geographic_level",
     "translation": "Map coordinates / Geographic level",
     "description": "File: app/frontend/spatialFootprintFormView.tsx:296"
+  },
+  {
+    "id": "common.missing_id",
+    "translation": "Missing ID",
+    "description": "File: app/routes/$lang+/settings+/api-key+/delete.$id.tsx:40"
   },
   {
     "id": "common.missing_required_fields",
@@ -2185,16 +2330,6 @@
     "description": "File: app/frontend/api_key.tsx:24"
   },
   {
-    "id": "common.name_already_exists",
-    "translation": "An organization with this name already exists",
-    "description": "File: app/services/organizationService.ts:83"
-  },
-  {
-    "id": "common.name_required",
-    "translation": "Name is required",
-    "description": "File: app/services/organizationService.ts:68"
-  },
-  {
     "id": "common.names",
     "translation": "Names",
     "description": "File: app/routes/$lang+/settings+/geography+/$id.tsx:196"
@@ -2222,7 +2357,7 @@
   {
     "id": "common.no",
     "translation": "No",
-    "description": "File: app/frontend/components/delete-dialog.tsx:63"
+    "description": "File: app/pages/SystemSettingsPage.tsx:313"
   },
   {
     "id": "common.no_data",
@@ -2350,6 +2485,11 @@
     "description": "File: app/frontend/pagination/view.tsx:82"
   },
   {
+    "id": "common.pagination_page",
+    "translation": "Page {page} of {totalPages}",
+    "description": "File: app/pages/ApiKeysPage.tsx:387"
+  },
+  {
     "id": "common.pagination.current_page",
     "translation": "Current page, page {page_number}",
     "description": "Announcement of current page in pagination, {page_number} will be replaced with the actual page number File: app/frontend/pagination/view.tsx:121"
@@ -2373,11 +2513,6 @@
     "id": "common.pagination.previous_page",
     "translation": "Previous page",
     "description": "File: app/frontend/pagination/view.tsx:94"
-  },
-  {
-    "id": "common.parent",
-    "translation": "Parent",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:315"
   },
   {
     "id": "common.parent_id",
@@ -2462,7 +2597,7 @@
   {
     "id": "common.required_information",
     "translation": "Required information",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:417"
+    "description": "Indicates required information on login form File: app/routes/$lang+/user+/accept-invite.tsx:224"
   },
   {
     "id": "common.required_parens",
@@ -2547,7 +2682,7 @@
   {
     "id": "common.search",
     "translation": "Search",
-    "description": "File: app/pages/OrganizationManagementPage.tsx:167"
+    "description": "File: app/frontend/components/list-page-filters.tsx:23"
   },
   {
     "id": "common.search_placeholder_dotdotdot",
@@ -2563,11 +2698,6 @@
     "id": "common.sector",
     "translation": "Sector",
     "description": "File: app/frontend/asset.tsx:48"
-  },
-  {
-    "id": "common.sector_name",
-    "translation": "Sector Name",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:289"
   },
   {
     "id": "common.sectors",
@@ -2660,11 +2790,6 @@
     "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:1221"
   },
   {
-    "id": "common.success",
-    "translation": "Success",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:198"
-  },
-  {
     "id": "common.successfully_saved",
     "translation": "Successfully saved",
     "description": "File: app/services/validationWorkflowRejectionService.ts:79"
@@ -2737,12 +2862,17 @@
   {
     "id": "common.type",
     "translation": "Type",
-    "description": "File: app/backend.server/models/losses.ts:356"
+    "description": "File: app/pages/SystemSettingsPage.tsx:278"
   },
   {
     "id": "common.unexpected_error",
     "translation": "Unexpected error",
     "description": "File: app/pages/AccessManagementPage.tsx:200"
+  },
+  {
+    "id": "common.unknown_error",
+    "translation": "Unknown error",
+    "description": "File: app/services/organizationService.ts:258"
   },
   {
     "id": "common.unknown_server_error",
@@ -2887,7 +3017,7 @@
   {
     "id": "common.yes",
     "translation": "Yes",
-    "description": "File: app/frontend/components/delete-dialog.tsx:61"
+    "description": "File: app/pages/SystemSettingsPage.tsx:312"
   },
   {
     "id": "content_repeater.btn_clear",
@@ -6102,7 +6232,7 @@
   {
     "id": "meta.access_management",
     "translation": "Access management",
-    "description": "File: app/routes/$lang+/settings+/access-mgmnt+/_layout.tsx:68"
+    "description": "File: app/routes/$lang+/settings+/access-mgmnt+/_layout.tsx:70"
   },
   {
     "id": "meta.change_password",
@@ -6196,8 +6326,8 @@
   },
   {
     "id": "meta.system_settings",
-    "translation": "System Settings",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:129"
+    "translation": "System settings",
+    "description": "File: app/routes/$lang+/settings+/system.tsx:120"
   },
   {
     "id": "meta.technical_specifications",
@@ -6452,32 +6582,157 @@
   {
     "id": "organization_added",
     "translation": "Organization added",
-    "description": "File: app/routes/$lang+/settings+/organizations+/new.tsx:30"
+    "description": "File: app/routes/$lang+/settings+/organizations+/new.tsx:52"
   },
   {
     "id": "organization.delete_blocked_by_dependencies",
     "translation": "This organization cannot be deleted because it is still being used by one or more records. Remove those assignments first.",
-    "description": "File: app/services/organizationService.ts:191"
-  },
-  {
-    "id": "organizations",
-    "translation": "Organizations",
-    "description": "File: app/pages/OrganizationManagementPage.tsx:175"
+    "description": "File: app/services/organizationService.ts:238"
   },
   {
     "id": "organizations.add",
     "translation": "Add organization",
-    "description": "File: app/routes/$lang+/settings+/organizations+/new.tsx:48"
+    "description": "File: app/pages/OrganizationManagementPage.tsx:355"
   },
   {
-    "id": "organizations.add_new",
-    "translation": "Add new organization",
-    "description": "File: app/pages/OrganizationManagementPage.tsx:184"
+    "id": "organizations.clear_search",
+    "translation": "Clear search",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:488"
+  },
+  {
+    "id": "organizations.delete",
+    "translation": "Delete organization",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:542"
+  },
+  {
+    "id": "organizations.delete_for",
+    "translation": "Delete {name}",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:549"
+  },
+  {
+    "id": "organizations.delete_warning",
+    "translation": "will be deleted. This cannot be undone.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:770"
+  },
+  {
+    "id": "organizations.duplicate_name",
+    "translation": "An organization with this name already exists.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:264"
   },
   {
     "id": "organizations.edit",
     "translation": "Edit organization",
-    "description": "File: app/routes/$lang+/settings+/organizations+/edit.$id.tsx:73"
+    "description": "File: app/pages/OrganizationManagementPage.tsx:522"
+  },
+  {
+    "id": "organizations.edit_for",
+    "translation": "Edit {name}",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:529"
+  },
+  {
+    "id": "organizations.empty_search",
+    "translation": "No organizations match \"{search}\".",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:479"
+  },
+  {
+    "id": "organizations.empty_state",
+    "translation": "No organizations yet.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:496"
+  },
+  {
+    "id": "organizations.enter_name",
+    "translation": "Enter a name.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:252"
+  },
+  {
+    "id": "organizations.id_required",
+    "translation": "Organization id is required",
+    "description": "File: app/services/organizationService.ts:127"
+  },
+  {
+    "id": "organizations.in_use_body",
+    "translation": "has {users}. Move them to another organization in Access management, then delete it.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:757"
+  },
+  {
+    "id": "organizations.in_use_title",
+    "translation": "This organization is in use",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:712"
+  },
+  {
+    "id": "organizations.n_users",
+    "translation": "{count} users",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:399"
+  },
+  {
+    "id": "organizations.noun",
+    "translation": "organizations",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:572"
+  },
+  {
+    "id": "organizations.one_user",
+    "translation": "1 user",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:398"
+  },
+  {
+    "id": "organizations.pagination_showing",
+    "translation": "Showing {from}-{to} of {total} organizations",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:380"
+  },
+  {
+    "id": "organizations.pagination_showing_empty",
+    "translation": "Showing 0 of 0 organizations",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:376"
+  },
+  {
+    "id": "organizations.search_by_name",
+    "translation": "Search by name",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:365"
+  },
+  {
+    "id": "organizations.subtitle",
+    "translation": "The organizations people on this site belong to.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:433"
+  },
+  {
+    "id": "organizations.title",
+    "translation": "Organizations",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:351"
+  },
+  {
+    "id": "organizations.toast_added",
+    "translation": "{name} was added.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:118"
+  },
+  {
+    "id": "organizations.toast_deleted",
+    "translation": "{name} was deleted.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:139"
+  },
+  {
+    "id": "organizations.toast_saved",
+    "translation": "Changes saved.",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:130"
+  },
+  {
+    "id": "organizations.unable_to_create",
+    "translation": "Unable to create organization",
+    "description": "File: app/services/organizationService.ts:110"
+  },
+  {
+    "id": "organizations.unable_to_delete",
+    "translation": "Unable to delete organization",
+    "description": "File: app/services/organizationService.ts:199"
+  },
+  {
+    "id": "organizations.unable_to_update",
+    "translation": "Unable to update organization",
+    "description": "File: app/services/organizationService.ts:167"
+  },
+  {
+    "id": "organizations.users",
+    "translation": "Users",
+    "description": "File: app/pages/OrganizationManagementPage.tsx:339"
   },
   {
     "id": "page_not_found",
@@ -6677,7 +6932,7 @@
   {
     "id": "sectors.category",
     "translation": "Category",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:35"
+    "description": "File: app/pages/SectorsPage.tsx:108"
   },
   {
     "id": "sectors.id",
@@ -6702,7 +6957,7 @@
   {
     "id": "sectors.sector",
     "translation": "Sector",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:31"
+    "description": "File: app/pages/SectorsPage.tsx:104"
   },
   {
     "id": "sectors.select_sector",
@@ -6717,12 +6972,12 @@
   {
     "id": "sectors.sub_sector",
     "translation": "Sub-sector",
-    "description": "File: app/frontend/components/DisasterRecordsFilter.tsx:326"
+    "description": "File: app/pages/SectorsPage.tsx:106"
   },
   {
     "id": "sectors.type",
     "translation": "Type",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:29"
+    "description": "File: app/pages/SectorsPage.tsx:102"
   },
   {
     "id": "session.expired_message",
@@ -6958,79 +7213,184 @@
     "description": "File: app/pages/AccessManagementPage.tsx:730"
   },
   {
-    "id": "settings.sectors.table_view",
-    "translation": "Table view",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:270"
+    "id": "settings.sectors.collapse_all",
+    "translation": "Collapse all",
+    "description": "File: app/pages/SectorsPage.tsx:172"
   },
   {
-    "id": "settings.sectors.tree_view",
-    "translation": "Tree View",
-    "description": "File: app/routes/$lang+/settings+/sectors.tsx:212"
+    "id": "settings.sectors.count_plural",
+    "translation": "{count} sectors",
+    "description": "File: app/pages/SectorsPage.tsx:50"
   },
   {
-    "id": "settings.system.2fa_totp_issuer_name",
-    "translation": "2FA/TOTP Issuer Name",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:312"
+    "id": "settings.sectors.count_search_plural",
+    "translation": "{count} sectors match your search",
+    "description": "File: app/pages/SectorsPage.tsx:33"
+  },
+  {
+    "id": "settings.sectors.count_search_singular",
+    "translation": "{count} sector matches your search",
+    "description": "File: app/pages/SectorsPage.tsx:26"
+  },
+  {
+    "id": "settings.sectors.count_singular",
+    "translation": "{count} sector",
+    "description": "File: app/pages/SectorsPage.tsx:43"
+  },
+  {
+    "id": "settings.sectors.empty_catalog",
+    "translation": "No sectors available.",
+    "description": "File: app/pages/SectorsPage.tsx:122"
+  },
+  {
+    "id": "settings.sectors.empty_search",
+    "translation": "No sectors match \"{query}\".",
+    "description": "File: app/pages/SectorsPage.tsx:115"
+  },
+  {
+    "id": "settings.sectors.expand_all",
+    "translation": "Expand all",
+    "description": "File: app/pages/SectorsPage.tsx:161"
+  },
+  {
+    "id": "settings.sectors.search_placeholder",
+    "translation": "Search sectors",
+    "description": "File: app/pages/SectorsPage.tsx:93"
+  },
+  {
+    "id": "settings.sectors.subtitle",
+    "translation": "The sectors used to classify losses and damages. The list is the same for every country and cannot be changed here.",
+    "description": "File: app/pages/SectorsPage.tsx:137"
   },
   {
     "id": "settings.system.application_url",
     "translation": "Application URL",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:304"
+    "description": "File: app/pages/SystemSettingsPage.tsx:257"
+  },
+  {
+    "id": "settings.system.authenticator_name",
+    "translation": "Name shown in authenticator apps",
+    "description": "File: app/pages/SystemSettingsPage.tsx:264"
+  },
+  {
+    "id": "settings.system.changes_next_signin",
+    "translation": "Changes apply the next time you sign in.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:487"
   },
   {
     "id": "settings.system.delta_resilience_software_application_version",
     "translation": "DELTA Resilience version",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:345"
+    "description": "File: app/pages/SystemSettingsPage.tsx:321"
   },
   {
-    "id": "settings.system.edit_settings",
-    "translation": "Edit Settings",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:233"
+    "id": "settings.system.edit_instance_settings",
+    "translation": "Edit instance settings",
+    "description": "File: app/pages/SystemSettingsPage.tsx:403"
+  },
+  {
+    "id": "settings.system.error_instance_name_max_length",
+    "translation": "Instance name must be {max} characters or fewer.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:202"
+  },
+  {
+    "id": "settings.system.error_instance_name_required",
+    "translation": "Enter an instance name.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:197"
+  },
+  {
+    "id": "settings.system.error_language_required",
+    "translation": "Select a language.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:212"
+  },
+  {
+    "id": "settings.system.group_country",
+    "translation": "Country",
+    "description": "File: app/pages/SystemSettingsPage.tsx:366"
+  },
+  {
+    "id": "settings.system.group_country_subtitle",
+    "translation": "Set when the instance was created. Contact UNDRR to change it.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:370"
+  },
+  {
+    "id": "settings.system.group_email",
+    "translation": "Email",
+    "description": "File: app/pages/SystemSettingsPage.tsx:378"
+  },
+  {
+    "id": "settings.system.group_email_subtitle",
+    "translation": "Set on the server. How DELTA sends invitations and password emails.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:382"
+  },
+  {
+    "id": "settings.system.group_instance",
+    "translation": "Instance",
+    "description": "File: app/pages/SystemSettingsPage.tsx:352"
   },
   {
     "id": "settings.system.host",
     "translation": "Host",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:369"
-  },
-  {
-    "id": "settings.system.instance_configuration",
-    "translation": "Instance configuration",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:294"
+    "description": "File: app/pages/SystemSettingsPage.tsx:295"
   },
   {
     "id": "settings.system.instance_name",
-    "translation": "Instance Name",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:300"
+    "translation": "Instance name",
+    "description": "File: app/pages/SystemSettingsPage.tsx:246"
+  },
+  {
+    "id": "settings.system.instance_name_help",
+    "translation": "Shown in the site selector and in emails.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:456"
+  },
+  {
+    "id": "settings.system.language_help",
+    "translation": "The default language for everyone on this instance.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:479"
+  },
+  {
+    "id": "settings.system.not_set",
+    "translation": "Not set",
+    "description": "File: app/pages/SystemSettingsPage.tsx:239"
   },
   {
     "id": "settings.system.port",
     "translation": "Port",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:373"
+    "description": "File: app/pages/SystemSettingsPage.tsx:299"
   },
   {
-    "id": "settings.system.secure",
-    "translation": "Secure",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:377"
+    "id": "settings.system.save_failed",
+    "translation": "Could not save settings. Please try again.",
+    "description": "File: app/routes/$lang+/settings+/system.tsx:102"
+  },
+  {
+    "id": "settings.system.secure_connection",
+    "translation": "Secure connection",
+    "description": "File: app/pages/SystemSettingsPage.tsx:307"
+  },
+  {
+    "id": "settings.system.select_language",
+    "translation": "Select a language",
+    "description": "File: app/pages/SystemSettingsPage.tsx:475"
   },
   {
     "id": "settings.system.software",
     "translation": "Software",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:340"
+    "description": "File: app/pages/SystemSettingsPage.tsx:390"
   },
   {
-    "id": "settings.system.system_email_routing_configuration",
-    "translation": "Email routing",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:358"
+    "id": "settings.system.subtitle",
+    "translation": "How this instance of DELTA Resilience is set up.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:343"
+  },
+  {
+    "id": "settings.system.toast_saved",
+    "translation": "Settings saved. They apply the next time you sign in.",
+    "description": "File: app/pages/SystemSettingsPage.tsx:150"
   },
   {
     "id": "settings.system.transport",
     "translation": "Transport",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:364"
-  },
-  {
-    "id": "settings.system.updated_successfully",
-    "translation": "System settings updated successfully. Changes will take effect after you login again.",
-    "description": "File: app/routes/$lang+/settings+/system.tsx:199"
+    "description": "File: app/pages/SystemSettingsPage.tsx:289"
   },
   {
     "id": "sign_in",
@@ -7650,132 +8010,137 @@
   {
     "id": "user.permission.activate_country_account.label",
     "translation": "Activate country account",
-    "description": "File: app/frontend/user/roles.ts:238"
+    "description": "File: app/frontend/user/roles.ts:247"
   },
   {
     "id": "user.permission.add_country_account.label",
     "translation": "Add country account",
-    "description": "File: app/frontend/user/roles.ts:310"
+    "description": "File: app/frontend/user/roles.ts:319"
   },
   {
     "id": "user.permission.add_fictitious_country.label",
     "translation": "Add fictitious country",
-    "description": "File: app/frontend/user/roles.ts:262"
+    "description": "File: app/frontend/user/roles.ts:271"
   },
   {
     "id": "user.permission.clone_country_account.label",
     "translation": "Clone country account",
-    "description": "File: app/frontend/user/roles.ts:294"
+    "description": "File: app/frontend/user/roles.ts:303"
   },
   {
     "id": "user.permission.delete_country_account.label",
     "translation": "Delete country account",
-    "description": "File: app/frontend/user/roles.ts:286"
+    "description": "File: app/frontend/user/roles.ts:295"
   },
   {
     "id": "user.permission.delete_disaster_event.label",
     "translation": "Delete disaster event",
-    "description": "File: app/frontend/user/roles.ts:165"
+    "description": "File: app/frontend/user/roles.ts:166"
   },
   {
     "id": "user.permission.delete_fictitious_country.label",
     "translation": "Delete fictitious country",
-    "description": "File: app/frontend/user/roles.ts:278"
+    "description": "File: app/frontend/user/roles.ts:287"
   },
   {
     "id": "user.permission.delete_validated_data.label",
     "translation": "Delete validated data records",
-    "description": "File: app/frontend/user/roles.ts:213"
+    "description": "File: app/frontend/user/roles.ts:214"
   },
   {
     "id": "user.permission.disaster_event_list.label",
     "translation": "Disaster event list",
-    "description": "File: app/frontend/user/roles.ts:157"
+    "description": "File: app/frontend/user/roles.ts:158"
   },
   {
     "id": "user.permission.edit_api_keys.label",
     "translation": "Edit API Keys",
-    "description": "File: app/frontend/user/roles.ts:141"
+    "description": "File: app/frontend/user/roles.ts:142"
   },
   {
     "id": "user.permission.edit_country_account.label",
     "translation": "Edit country account",
-    "description": "File: app/frontend/user/roles.ts:318"
+    "description": "File: app/frontend/user/roles.ts:327"
   },
   {
     "id": "user.permission.edit_data.label",
     "translation": "Edit data",
-    "description": "File: app/frontend/user/roles.ts:181"
+    "description": "File: app/frontend/user/roles.ts:182"
   },
   {
     "id": "user.permission.edit_disaster_event.label",
     "translation": "Edit disaster event",
-    "description": "File: app/frontend/user/roles.ts:173"
+    "description": "File: app/frontend/user/roles.ts:174"
   },
   {
     "id": "user.permission.edit_fictitious_country.label",
     "translation": "Edit fictitious country",
-    "description": "File: app/frontend/user/roles.ts:270"
+    "description": "File: app/frontend/user/roles.ts:279"
   },
   {
     "id": "user.permission.edit_human_effects_custom_dsg.label",
     "translation": "Edit custom disaggregations for human effects",
-    "description": "File: app/frontend/user/roles.ts:197"
+    "description": "File: app/frontend/user/roles.ts:198"
   },
   {
     "id": "user.permission.edit_users.label",
     "translation": "Edit other user details",
-    "description": "File: app/frontend/user/roles.ts:125"
+    "description": "File: app/frontend/user/roles.ts:126"
   },
   {
     "id": "user.permission.invite_users.label",
     "translation": "Invite users",
-    "description": "File: app/frontend/user/roles.ts:133"
+    "description": "File: app/frontend/user/roles.ts:134"
   },
   {
     "id": "user.permission.manage_country_settings.label",
     "translation": "Manage country settings",
-    "description": "File: app/frontend/user/roles.ts:221"
+    "description": "File: app/frontend/user/roles.ts:222"
   },
   {
     "id": "user.permission.manage_organizations.label",
     "translation": "Manage organizations",
-    "description": "File: app/frontend/user/roles.ts:229"
+    "description": "File: app/frontend/user/roles.ts:230"
+  },
+  {
+    "id": "user.permission.manage_sector_settings.label",
+    "translation": "Manage sector settings",
+    "description": "File: app/frontend/user/roles.ts:238"
   },
   {
     "id": "user.permission.modify_country_account.label",
     "translation": "Modify country account",
-    "description": "File: app/frontend/user/roles.ts:246"
+    "description": "File: app/frontend/user/roles.ts:255"
   },
   {
     "id": "user.permission.validate_data.label",
     "translation": "Validate data records",
-    "description": "File: app/frontend/user/roles.ts:205"
+    "description": "File: app/frontend/user/roles.ts:206"
   },
   {
     "id": "user.permission.view_api_docs.label",
     "translation": "View API Docs",
-    "description": "File: app/frontend/user/roles.ts:189"
+    "description": "File: app/frontend/user/roles.ts:190"
   },
   {
     "id": "user.permission.view_country_accounts.label",
     "translation": "View country accounts",
-    "description": "File: app/frontend/user/roles.ts:302"
+    "description": "File: app/frontend/user/roles.ts:311"
   },
   {
     "id": "user.permission.view_data.label",
     "translation": "View data",
-    "description": "File: app/frontend/user/roles.ts:149"
+    "description": "File: app/frontend/user/roles.ts:150"
   },
   {
     "id": "user.permission.view_fictitious_countries.label",
     "translation": "View fictitious countries",
-    "description": "File: app/frontend/user/roles.ts:254"
+    "description": "File: app/frontend/user/roles.ts:263"
   },
   {
     "id": "user.permission.view_users.label",
     "translation": "View users",
-    "description": "File: app/frontend/user/roles.ts:117"
+    "description": "File: app/frontend/user/roles.ts:118"
   },
   {
     "id": "user.role.admin.desc",

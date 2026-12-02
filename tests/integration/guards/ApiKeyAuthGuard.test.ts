@@ -20,6 +20,11 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { dr } from "~/db.server";
 import { apiKeyTable } from "~/drizzle/schema/apiKeyTable";
 import { userCountryAccountsTable } from "~/drizzle/schema/userCountryAccountsTable";
+import {
+	countryAccountsTable,
+	countryAccountStatuses,
+} from "~/drizzle/schema/countryAccountsTable";
+import { eq } from "drizzle-orm";
 import { getRequestContext } from "~/utils/requestContext.server";
 import { RequestContextMiddleware } from "~/infrastructure/RequestContextMiddleware.server";
 import { DrizzleProvider } from "~/infrastructure/DrizzleProvider.server";
@@ -150,5 +155,20 @@ describe("ApiKeyAuthGuard", () => {
 		const res = await request.get("/api-key-guard-test/").set("X-Auth", secret);
 
 		expect(res.status).toBe(401);
+	});
+
+	it("rejects an API key whose country account is inactive (suspended) with 403", async () => {
+		const tenantId = await insertTenant();
+		const userId = await insertUser();
+		const secret = await insertApiKey({ userId, tenantId });
+		await dr
+			.update(countryAccountsTable)
+			.set({ status: countryAccountStatuses.INACTIVE })
+			.where(eq(countryAccountsTable.id, tenantId));
+
+		const res = await request.get("/api-key-guard-test/").set("X-Auth", secret);
+
+		expect(res.status).toBe(403);
+		expect(res.body.tenantId).toBeUndefined();
 	});
 });

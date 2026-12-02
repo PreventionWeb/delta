@@ -62,6 +62,8 @@
 		"create_title": "Ajouter un événement dangereux",
 		"edit_title": "Modifier l'événement dangereux",
 		"partial_transition_failed": "Événement enregistré ; la soumission demandée n'a pas pu être effectuée. Veuillez réessayer.",
+		"attachments_invalid_url": "Les liens des pièces jointes doivent commencer par http:// ou https://.",
+		"attachments_invalid_tag": "Les étiquettes des pièces jointes ne sont pas valides. Supprimez-les et ajoutez-les de nouveau.",
 		"close": "Fermer",
 		"spatial_footprint": {
 			"add_action": "Ajouter",
@@ -270,5 +272,131 @@
 		},
 		"edit": "Modifier",
 		"back_to_list": "Retour aux événements dangereux"
+	},
+	"delete": {
+		"label": "Supprimer",
+		"dialog": {
+			"title": "Êtes-vous sûr de vouloir supprimer cet enregistrement ?",
+			"message": "Ces données ne peuvent pas être récupérées après avoir été supprimées.",
+			"cancel": "Ne pas supprimer",
+			"confirm": "Supprimer définitivement",
+			"close": "Fermer"
+		},
+		"toast": {
+			"close": "Fermer"
+		},
+		"success": "Enregistrement supprimé",
+		"not_found": "Enregistrement introuvable ou accès refusé",
+		"forbidden": "Vous n'avez pas l'autorisation de supprimer cet enregistrement.",
+		"blocked": {
+			"disaster_event": "Impossible de supprimer l'événement dangereux car il est lié à un ou plusieurs événements catastrophiques. Veuillez d'abord supprimer les événements de catastrophe associés.",
+			"caused_by": "Supprimer d'abord les événements causés par cet événement",
+			"event_causality": "Impossible de supprimer l'événement dangereux car il est lié à un ou plusieurs événements catastrophiques en tant que cause ou effet. Supprimez d'abord ces liens.",
+			"causal_chain": "Impossible de supprimer l'événement dangereux car il est lié à un autre événement dangereux en tant que cause ou effet. Supprimez d'abord ce lien.",
+			"generic": "Cet enregistrement ne peut pas être supprimé."
+		}
+	},
+	"error": {
+		"not_found": {
+			"title": "Événement dangereux introuvable",
+			"body": "L'enregistrement n'existe pas ou vous n'y avez pas accès."
+		},
+		"forbidden": {
+			"title": "Accès refusé",
+			"body": "Vous n'avez pas l'autorisation d'effectuer cette action."
+		},
+		"invalid_request": {
+			"title": "La demande n'a pas pu être traitée",
+			"body": "Vérifiez les informations saisies et réessayez."
+		},
+		"conflict": {
+			"title": "L'enregistrement n'a pas pu être enregistré",
+			"body": "Il a été modifié ou est lié à d'autres enregistrements. Rechargez la page et réessayez."
+		},
+		"unexpected": {
+			"title": "Une erreur s'est produite",
+			"body": "Une erreur inattendue s'est produite. Veuillez réessayer plus tard."
+		},
+		"trace": {
+			"label": "Référence de l'erreur",
+			"copy": "Copier la référence de l'erreur",
+			"copied": "Référence de l'erreur copiée"
+		}
+	},
+	"csv": {
+		"title": "Importation CSV des événements dangereux",
+		"file_label": "Téléversement du fichier",
+		"mode_label": "Type",
+		"mode": {
+			"create": "Créer",
+			"update": "Mettre à jour",
+			"upsert": "Créer ou mettre à jour"
+		},
+		"submit": "Importer",
+		"submitting": "Importation…",
+		"back": "Retour aux événements dangereux",
+		"success": "{{created}}, {{updated}}, {{unchanged}}.",
+		"success_parts": {
+			"created_one": "{{count}} événement créé",
+			"created_other": "{{count}} événements créés",
+			"updated_one": "{{count}} mis à jour",
+			"updated_other": "{{count}} mis à jour",
+			"unchanged_one": "{{count}} inchangé",
+			"unchanged_other": "{{count}} inchangés"
+		},
+		"failure_summary_one": "Le fichier n'a pas été importé. Corrigez {{count}} problème et téléversez-le à nouveau.",
+		"failure_summary_other": "Le fichier n'a pas été importé. Corrigez {{count}} problèmes et téléversez-le à nouveau.",
+		"more_errors_one": "…et {{count}} autre problème.",
+		"more_errors_other": "…et {{count}} autres problèmes.",
+		"ignored_columns": "Colonnes non importées : {{columns}}",
+		"location": {
+			"line": "Ligne {{line}}",
+			"line_column": "Ligne {{line}}, colonne {{column}}",
+			"file": "Fichier",
+			"column": "Colonne {{column}}"
+		},
+		"value": "Valeur : {{value}}",
+		"error_item": "{{location}} : {{message}}",
+		"templates": {
+			"title": "Fichiers d'exemple",
+			"create": "Créer",
+			"update": "Mettre à jour",
+			"upsert": "Créer ou mettre à jour"
+		},
+		"error": {
+			"unknown_column": "Cette colonne n'est pas reconnue.",
+			"duplicate_column": "Cette colonne apparaît plusieurs fois.",
+			"missing_required_column": "Cette colonne obligatoire est absente.",
+			"invalid_mode": "Choisissez un type d'importation valide.",
+			"no_data": "Le fichier contient un en-tête mais aucune ligne de données.",
+			"file_too_large": "Le fichier dépasse 10 Mo.",
+			"invalid_encoding": "Le fichier n'est pas un texte UTF-8 valide. Enregistrez-le au format CSV UTF-8 et réessayez.",
+			"malformed_csv": "Le fichier n'est pas un CSV valide. Vérifiez qu'aucune ligne n'a un nombre de champs incorrect ou un guillemet non fermé.",
+			"missing_file": "Choisissez un fichier CSV à téléverser.",
+			"required": "Cette valeur est obligatoire.",
+			"invalid_date": "Saisissez une date au format AAAA, AAAA-MM ou AAAA-MM-JJ.",
+			"invalid_enum": "Cette valeur ne fait pas partie des valeurs autorisées.",
+			"invalid_id": "Cet identifiant n'est pas valide.",
+			"duplicate_key": "Cette clé apparaît sur une ligne précédente du fichier.",
+			"not_found": "Aucun enregistrement correspondant n'a été trouvé.",
+			"conflict": "Cela entre en conflit avec un enregistrement existant.",
+			"not_editable": "Cet événement ne peut pas être modifié dans son statut de flux de travail actuel.",
+			"not_migrated": "Cet événement n'a pas encore été migré et ne peut pas être mis à jour.",
+			"concurrent_modification": "Cet événement a été modifié par quelqu'un d'autre. Téléversez à nouveau le fichier.",
+			"api_import_id_immutable": "L'identifiant d'importation API d'un événement existant ne peut pas être modifié.",
+			"hip_mismatch": "L'aléa, le groupe et le type ne correspondent pas.",
+			"specific_hazard_required": "Un aléa spécifique est obligatoire.",
+			"status_not_permitted": "Seul un administrateur peut importer ce statut d'approbation.",
+			"status_change_not_supported": "Ce changement de statut d'approbation n'est pas pris en charge.",
+			"cause_after_effect": "L'événement parent ne doit pas commencer après cet événement.",
+			"parent_multiple_causes": "Cet événement a plusieurs causes. Modifiez ses causes dans l'application, pas dans le fichier.",
+			"invalid_character": "Cette valeur contient un caractère nul, qui ne peut pas être enregistré. Supprimez-le et réessayez.",
+			"invalid_spatial_footprint": "Cette empreinte spatiale n'est pas valide. Saisissez un tableau JSON d'éléments de coordonnées cartographiques et de niveau géographique.",
+			"invalid_division": "Cette division n'existe pas dans votre instance nationale.",
+			"invalid_attachments": "Ces pièces jointes ne sont pas valides. Saisissez un tableau JSON d'éléments de lien et de fichier.",
+			"invalid_attachment_url": "Les liens des pièces jointes doivent commencer par http:// ou https://.",
+			"file_reference_not_supported": "Un fichier ne peut être conservé que si cet événement le possède déjà. Téléversez les nouveaux fichiers dans l'application.",
+			"validation": "Cette ligne n'est pas valide."
+		}
 	}
 }

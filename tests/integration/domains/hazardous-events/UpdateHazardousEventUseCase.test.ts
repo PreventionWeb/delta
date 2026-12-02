@@ -3,10 +3,20 @@ import { randomUUID } from "crypto";
 import * as fs from "fs/promises";
 import * as os from "os";
 import * as path from "path";
-import { eq } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dr } from "~/db.server";
+import { eq, TransactionRollbackError } from "drizzle-orm";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
+import { dr, type Tx } from "~/db.server";
 import { auditLogsTable } from "~/drizzle/schema/auditLogsTable";
+import { eventTable } from "~/drizzle/schema/eventTable";
+import { hazardousEventTable } from "~/drizzle/schema/hazardousEventTable";
 import { DrizzleTransactionRunner } from "~/infrastructure/DrizzleTransactionRunner.server";
 import { DrizzleHazardousEventRepository } from "~/domains/hazardous-events/infrastructure/DrizzleHazardousEventRepository.server";
 import { DrizzleCausalChainRepository } from "~/domains/hazardous-events/infrastructure/DrizzleCausalChainRepository.server";
@@ -23,7 +33,7 @@ import {
 import { UpdateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/UpdateHazardousEvent";
 import { LocalDiskAttachmentStorageAdapter } from "~/domains/shared/attachments/infrastructure/LocalDiskAttachmentStorageAdapter.server";
 import { DrizzleAuditLogAdapter } from "~/domains/shared/audit-log/infrastructure/DrizzleAuditLogAdapter.server";
-import { ConflictError } from "~/shared/errors";
+import { ConflictError, NotFoundError, ValidationError } from "~/shared/errors";
 import type { ILogger } from "~/shared/logging/ILogger";
 import {
 	seedCountryAccount,
@@ -437,6 +447,58 @@ describe("UpdateHazardousEventUseCase against real adapters (DEF-026 rollback pr
 	});
 });
 
+describe("UpdateHazardousEventUseCase with a malformed causeId (6b)", () => {
+	it("rejects with the same error class as an unknown well-formed causeId and changes nothing", async () => {
+		const tenantId = (await seedCountryAccount()) as string;
+		const specificHazardId = await seedSpecificHazard();
+		const effectId = randomUUID();
+		const uploadRoot = await fs.mkdtemp(
+			path.join(os.tmpdir(), "delta-update-he-test-"),
+		);
+		const harness = createHarness(uploadRoot);
+		await harness.hazardousEventRepository.insert(
+			HazardousEvent.create(
+				baseEventProps(effectId, tenantId, specificHazardId),
+				new Set(),
+				new Set(),
+			),
+		);
+		await harness.workflowRepository.insert(
+			WorkflowInstance.createDraft({
+				id: randomUUID(),
+				entityId: effectId,
+				entityType: "HE",
+				now: new Date("2026-01-01T00:00:00Z"),
+			}),
+		);
+		const actingUserId = await seedUser();
+		const updateWithCause = (causeId: string) =>
+			harness.useCase
+				.execute({
+					id: effectId,
+					tenantId,
+					actingUserId,
+					description: "attempted new description",
+					causeId,
+				})
+				.catch((e: unknown) => e);
+
+		const malformed = await updateWithCause("not-a-uuid");
+		const unknown = await updateWithCause(randomUUID());
+
+		expect(unknown).toBeInstanceOf(NotFoundError);
+		expect(malformed).toBeInstanceOf(NotFoundError);
+		const found = await harness.hazardousEventRepository.findById(
+			effectId,
+			tenantId,
+		);
+		expect(found.description).toBe("original description");
+		expect(await auditRowsFor(effectId)).toHaveLength(0);
+
+		await fs.rm(uploadRoot, { recursive: true, force: true });
+	});
+});
+
 // specs/shared-audit-log-port, specs/update-hazardous-event -- a successful update writes
 // exactly one correctly-shaped audit_logs row (ca-shared-audit-log).
 describe("UpdateHazardousEventUseCase audit log write (ca-shared-audit-log)", () => {
@@ -727,5 +789,333 @@ describe("UpdateHazardousEventUseCase attachment promote/delete wiring (design.m
 		expect(deleteSpy).not.toHaveBeenCalled();
 		expect(promoteSpy).not.toHaveBeenCalled();
 		await expect(fs.stat(permanentPath)).resolves.toBeDefined();
+	});
+});
+
+// ---------------------------------------------------------------------------
+// ca-he-csv-migration tasks.md 3.2 -- specs/update-hazardous-event (optional caller tx).
+// ---------------------------------------------------------------------------
+/** Rolls back `fn`'s caller transaction, swallowing only Drizzle's own rollback signal. */
+async function runAndRollBack(fn: (outer: Tx) => Promise<void>): Promise<void> {
+	try {
+		await dr.transaction(async (outer) => {
+			await fn(outer);
+			outer.rollback();
+		});
+	} catch (err) {
+		if (!(err instanceof TransactionRollbackError)) {
+			throw err;
+		}
+	}
+}
+
+describe("UpdateHazardousEventUseCase with a caller transaction (ca-he-csv-migration)", () => {
+	const seededUpdatedAt = new Date("2026-01-02T00:00:00Z");
+	let uploadRoot: string;
+	let tenantId: string;
+	let specificHazardId: string;
+	let actingUserId: string;
+
+	beforeAll(async () => {
+		// Warms PGlite and the adapter modules once, outside any per-test timeout.
+		tenantId = (await seedCountryAccount()) as string;
+		specificHazardId = await seedSpecificHazard();
+		actingUserId = await seedUser();
+	}, 60_000);
+
+	beforeEach(async () => {
+		uploadRoot = await fs.mkdtemp(
+			path.join(os.tmpdir(), "delta-update-he-tx-test-"),
+		);
+	});
+
+	afterEach(async () => {
+		await fs.rm(uploadRoot, { recursive: true, force: true });
+	});
+
+	async function seedCommittedEvent(
+		harness: ReturnType<typeof createHarness>,
+	): Promise<string> {
+		const id = randomUUID();
+		await harness.hazardousEventRepository.insert(
+			HazardousEvent.create(
+				baseEventProps(id, tenantId, specificHazardId, {
+					updatedAt: seededUpdatedAt,
+				}),
+				new Set(),
+				new Set(),
+			),
+		);
+		await harness.workflowRepository.insert(
+			WorkflowInstance.createDraft({
+				id: randomUUID(),
+				entityId: id,
+				entityType: "HE",
+				now: new Date("2026-01-01T00:00:00Z"),
+			}),
+		);
+		return id;
+	}
+
+	async function storedRow(id: string) {
+		const [row] = await dr
+			.select()
+			.from(hazardousEventTable)
+			.where(eq(hazardousEventTable.id, id));
+		return row;
+	}
+
+	it("Scenario: An update inside a caller transaction is undone by the caller's rollback -- description and updated_at unchanged, no new audit row", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = await seedCommittedEvent(harness);
+
+		await runAndRollBack(async (outer) => {
+			await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				description: "new",
+				tx: outer,
+			});
+			// Proves the write happened on `outer` before the rollback.
+			const [inTx] = await outer
+				.select({ description: hazardousEventTable.description })
+				.from(hazardousEventTable)
+				.where(eq(hazardousEventTable.id, id));
+			expect(inTx.description).toBe("new");
+		});
+
+		const row = await storedRow(id);
+		expect(row.description).toBe("original description");
+		expect(row.updatedAt?.getTime()).toBe(seededUpdatedAt.getTime());
+		expect(await auditRowsFor(id)).toHaveLength(0);
+	});
+
+	// Spec example "2025-13-45" is accepted by the entity, so startDate > endDate is used instead.
+	it("Scenario: A rejected update throws inside the caller transaction -- ValidationError, and outer is still usable for further statements", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = await seedCommittedEvent(harness);
+		const followUpId = randomUUID();
+
+		await dr.transaction(async (outer) => {
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId,
+					actingUserId,
+					startDate: "2026-06-01",
+					endDate: "2026-01-01",
+					tx: outer,
+				}),
+			).rejects.toBeInstanceOf(ValidationError);
+			await outer.insert(eventTable).values({ id: followUpId });
+		});
+
+		expect(
+			await dr.select().from(eventTable).where(eq(eventTable.id, followUpId)),
+		).toHaveLength(1);
+		expect((await storedRow(id)).startDate).toBe("2026-01-01");
+		expect(await auditRowsFor(id)).toHaveLength(0);
+	});
+
+	it("Requirement (NOD-12): an event inserted earlier in the same caller transaction is visible to an update with that tx", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = randomUUID();
+
+		await dr.transaction(async (outer) => {
+			await harness.hazardousEventRepository.insert(
+				HazardousEvent.create(
+					baseEventProps(id, tenantId, specificHazardId),
+					new Set(),
+					new Set(),
+				),
+				outer,
+			);
+			const result = await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				description: "updated in the same tx",
+				tx: outer,
+			});
+			expect(result.description).toBe("updated in the same tx");
+		});
+
+		expect((await storedRow(id)).description).toBe("updated in the same tx");
+	});
+
+	it("Requirement: one hazardous_event.updated log line when a caller transaction is given", async () => {
+		const logger = new RecordingLogger();
+		const harness = createHarness(uploadRoot, logger);
+		const id = await seedCommittedEvent(harness);
+
+		await runAndRollBack(async (outer) => {
+			await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				description: "new",
+				tx: outer,
+			});
+		});
+
+		const updatedLogs = logger.infoCalls.filter(
+			(c) => c.msg === "hazardous_event.updated",
+		);
+		expect(updatedLogs).toHaveLength(1);
+		expect(updatedLogs[0]).toMatchObject({ hazardousEventId: id });
+	});
+});
+
+// ---------------------------------------------------------------------------
+// ca-he-csv-spatial-attachments tasks.md 6.1 -- specs/update-hazardous-event (deferred deletion, D7).
+// ---------------------------------------------------------------------------
+describe("UpdateHazardousEventUseCase returns removed files to a caller transaction (6d-2, D7)", () => {
+	let uploadRoot: string;
+	let tenantId: string;
+	let specificHazardId: string;
+	let actingUserId: string;
+
+	beforeAll(async () => {
+		tenantId = (await seedCountryAccount()) as string;
+		specificHazardId = await seedSpecificHazard();
+		actingUserId = await seedUser();
+	}, 60_000);
+
+	beforeEach(async () => {
+		uploadRoot = await fs.mkdtemp(
+			path.join(os.tmpdir(), "delta-update-he-deferred-"),
+		);
+	});
+
+	afterEach(async () => {
+		await fs.rm(uploadRoot, { recursive: true, force: true });
+	});
+
+	/** An event holding one genuinely promoted File-type attachment K. */
+	async function seedEventWithFile(harness: ReturnType<typeof createHarness>) {
+		const id = randomUUID();
+		const staged = await harness.attachmentStoragePort.stage(tenantId, {
+			name: "kept-or-removed.pdf",
+			content: Buffer.from("k"),
+		});
+		const { fileKey, fileSize } = await harness.attachmentStoragePort.promote(
+			{ tenantId, ownerType: "hazardous-event", ownerId: id },
+			staged,
+		);
+		await harness.hazardousEventRepository.insert(
+			HazardousEvent.create(
+				baseEventProps(id, tenantId, specificHazardId, {
+					attachments: [
+						fileAttachment({
+							fileKey,
+							fileName: "kept-or-removed.pdf",
+							fileType: "application/pdf",
+							fileSize,
+						}),
+					],
+				}),
+				new Set(),
+				new Set(),
+			),
+		);
+		const filePath = permanentFilePath(uploadRoot, tenantId, id, fileKey);
+		await expect(fs.stat(filePath)).resolves.toBeDefined();
+		return { id, fileKey, filePath };
+	}
+
+	it("Scenario: Removed files are returned, not deleted, under a caller transaction -- and a rollback leaves K listed and on disk", async () => {
+		const harness = createHarness(uploadRoot);
+		const { id, fileKey, filePath } = await seedEventWithFile(harness);
+		const deleteSpy = vi.spyOn(harness.attachmentStoragePort, "delete");
+		let returned: readonly string[] | undefined;
+
+		await runAndRollBack(async (outer) => {
+			const result = await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				attachments: [],
+				tx: outer,
+			});
+			returned = result.fileKeysToDelete;
+		});
+
+		expect(returned).toEqual([fileKey]);
+		expect(deleteSpy).not.toHaveBeenCalled();
+		const found = await harness.hazardousEventRepository.findById(id, tenantId);
+		expect(found.attachments.map((a) => a.fileKey)).toEqual([fileKey]);
+		await expect(fs.stat(filePath)).resolves.toBeDefined();
+	});
+
+	it("returns K when the caller commits, still without deleting it", async () => {
+		const harness = createHarness(uploadRoot);
+		const { id, fileKey, filePath } = await seedEventWithFile(harness);
+		const deleteSpy = vi.spyOn(harness.attachmentStoragePort, "delete");
+		let returned: readonly string[] | undefined;
+
+		await dr.transaction(async (outer) => {
+			const result = await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				attachments: [],
+				tx: outer,
+			});
+			returned = result.fileKeysToDelete;
+		});
+
+		expect(returned).toEqual([fileKey]);
+		expect(deleteSpy).not.toHaveBeenCalled();
+		const found = await harness.hazardousEventRepository.findById(id, tenantId);
+		expect(found.attachments).toHaveLength(0);
+		await expect(fs.stat(filePath)).resolves.toBeDefined();
+	});
+
+	it("returns no keys under a caller transaction when the file is kept", async () => {
+		const harness = createHarness(uploadRoot);
+		const { id, fileKey } = await seedEventWithFile(harness);
+		let returned: readonly string[] | undefined;
+
+		await runAndRollBack(async (outer) => {
+			const result = await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				attachments: [
+					{
+						kind: "existingFile",
+						id: "",
+						title: "Renamed",
+						tag: null,
+						fileKey,
+					},
+				],
+				tx: outer,
+			});
+			returned = result.fileKeysToDelete;
+		});
+
+		expect(returned).toEqual([]);
+	});
+
+	it("Scenario: Without a caller transaction removed files are still deleted, and fileKeysToDelete is []", async () => {
+		const harness = createHarness(uploadRoot);
+		const { id, fileKey, filePath } = await seedEventWithFile(harness);
+		const deleteSpy = vi.spyOn(harness.attachmentStoragePort, "delete");
+
+		const result = await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId,
+			attachments: [],
+		});
+
+		expect(result.fileKeysToDelete).toEqual([]);
+		expect(deleteSpy).toHaveBeenCalledWith(
+			{ tenantId, ownerType: "hazardous-event", ownerId: id },
+			fileKey,
+		);
+		await expect(fs.stat(filePath)).rejects.toThrow();
 	});
 });

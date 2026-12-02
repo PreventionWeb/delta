@@ -2,8 +2,8 @@ import "../setup";
 import { randomUUID } from "crypto";
 import * as os from "os";
 import * as path from "path";
-import { describe, it, expect, vi } from "vitest";
-import { and, eq, sql } from "drizzle-orm";
+import { beforeAll, describe, it, expect, vi } from "vitest";
+import { and, eq, sql, TransactionRollbackError } from "drizzle-orm";
 import { dr } from "~/db.server";
 import type { Tx } from "~/db.server";
 import { getPinoLogger } from "~/infrastructure/logging/PinoLogger.server";
@@ -12,6 +12,8 @@ import { disasterEventTable } from "~/drizzle/schema/disasterEventTable";
 import { hazardousEventTable } from "~/drizzle/schema/hazardousEventTable";
 import { eventRelationshipTable } from "~/drizzle/schema/eventRelationshipTable";
 import { divisionTable } from "~/drizzle/schema/divisionTable";
+import { hazardousEventGeomTable } from "~/drizzle/schema/hazardousEventGeomTable";
+import { hazardousEventDivisionTable } from "~/drizzle/schema/hazardousEventDivisionTable";
 import { hazardousEventHazardDriverTable } from "~/domains/hazardous-events/infrastructure/hazardousEventHazardDriverTable";
 import { hazardousEventAttachmentTable } from "~/domains/hazardous-events/infrastructure/hazardousEventAttachmentTable";
 import { hazardousEventFieldValueTable } from "~/domains/hazardous-events/infrastructure/hazardousEventFieldValueTable";
@@ -23,6 +25,10 @@ import { hazardDriverTable } from "~/domains/hazardous-events/infrastructure/haz
 import { hazardTypeFieldDefinitionTable } from "~/domains/hazardous-events/infrastructure/hazardTypeFieldDefinitionTable";
 import { hazardTypeCustomFieldDefinitionTable } from "~/domains/hazardous-events/infrastructure/hazardTypeCustomFieldDefinitionTable";
 import { DrizzleHazardousEventRepository } from "~/domains/hazardous-events/infrastructure/DrizzleHazardousEventRepository.server";
+import {
+	API_IMPORT_ID_CONFLICT,
+	OUTGOING_EVENT_RELATIONSHIP_CONFLICT,
+} from "~/domains/hazardous-events/application/ports/IHazardousEventRepository";
 import type { SpatialObservationRecord } from "~/domains/hazardous-events/application/ports/IHazardousEventRepository";
 import { DrizzleWorkflowRepository } from "~/domains/validation-workflow/infrastructure/DrizzleWorkflowRepository.server";
 import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
@@ -31,6 +37,7 @@ import { DrizzleHazardTaxonomyRepository } from "~/domains/hazardous-events/infr
 import { DrizzleCausalChainRepository } from "~/domains/hazardous-events/infrastructure/DrizzleCausalChainRepository.server";
 import { DrizzleHipCrosswalkAdapter } from "~/domains/hazardous-events/infrastructure/DrizzleHipCrosswalkAdapter.server";
 import { DrizzleTransactionRunner } from "~/infrastructure/DrizzleTransactionRunner.server";
+import { pgErrorCode } from "~/infrastructure/pgErrorCode.server";
 import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
 import { hipsVersionTable } from "~/domains/hazardous-events/infrastructure/hipsVersionTable";
 import { hazardTypeTable } from "~/domains/hazardous-events/infrastructure/hazardTypeTable";
@@ -51,6 +58,7 @@ import {
 } from "~/shared/errors";
 import {
 	seedCountryAccount,
+	seedHipChain,
 	seedSpecificHazard,
 	seedUser,
 } from "../models/hazardousEventTestHelpers";
@@ -478,6 +486,104 @@ describe("DrizzleHazardousEventRepository", () => {
 			await expect(repo.findById(id, tenantId)).rejects.toThrow(
 				ValidationError,
 			);
+		});
+
+		it("rejects with NotFoundError, not a driver error, for a malformed id", async () => {
+			const tenantId = (await seedCountryAccount()) as string;
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const err = await repo
+				.findById("not-a-uuid", tenantId)
+				.catch((e: unknown) => e);
+
+			expect(err).toBeInstanceOf(NotFoundError);
+			expect((err as Error).message).not.toMatch(/select|query/i);
+		});
+
+		it("gives a malformed id and a missing id the same NotFoundError code", async () => {
+			const tenantId = (await seedCountryAccount()) as string;
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const malformed = await repo
+				.findById("not-a-uuid", tenantId)
+				.catch((e: unknown) => e);
+			const missing = await repo
+				.findById(randomUUID(), tenantId)
+				.catch((e: unknown) => e);
+
+			expect(malformed).toBeInstanceOf(NotFoundError);
+			expect(missing).toBeInstanceOf(NotFoundError);
+			expect((malformed as NotFoundError).code).toBe(
+				(missing as NotFoundError).code,
+			);
+		});
+
+		it("rejects a malformed id without querying, so a caller's tx stays usable", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const found = await dr.transaction(async (tx) => {
+				await expect(repo.findById("not-a-uuid", tenantId, tx)).rejects.toThrow(
+					NotFoundError,
+				);
+				return repo.findById(id, tenantId, tx);
+			});
+
+			expect(found.id).toBe(id);
+		});
+
+		it("still resolves an existing id written in uppercase", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const found = await repo.findById(id.toUpperCase(), tenantId);
+
+			expect(found.id).toBe(id);
+		});
+
+		it("surfaces a malformed tenantId as the driver error, not NotFoundError", async () => {
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const err = await repo
+				.findById(randomUUID(), "not-a-uuid")
+				.catch((e: unknown) => e);
+
+			expect(err).not.toBeInstanceOf(NotFoundError);
+			expect(pgErrorCode(err)).toBe("22P02");
+		});
+
+		it("propagates a non-22P02 driver error unchanged", async () => {
+			const tenantId = (await seedCountryAccount()) as string;
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			// A statement in an already-aborted transaction fails with 25P02, a real driver error.
+			const err = await dr
+				.transaction(async (tx) => {
+					await tx.execute(sql`select 1/0`).catch(() => undefined);
+					await repo.findById(randomUUID(), tenantId, tx);
+				})
+				.catch((e: unknown) => e);
+
+			expect(err).not.toBeInstanceOf(NotFoundError);
+			expect(pgErrorCode(err)).toBe("25P02");
+		});
+
+		it("rejects each of two concurrent malformed lookups and leaves the db usable", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const results = await Promise.allSettled([
+				repo.findById("bad-1", tenantId),
+				repo.findById("bad-2", tenantId),
+			]);
+
+			expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+			for (const r of results) {
+				expect(r.status === "rejected" && r.reason).toBeInstanceOf(
+					NotFoundError,
+				);
+			}
+			await expect(repo.findById(id, tenantId)).resolves.toBeDefined();
 		});
 	});
 
@@ -2018,7 +2124,18 @@ describe("DrizzleHazardousEventRepository", () => {
 				.values({ parentId: causeId, childId: id, type: "caused_by" });
 			const repo = new DrizzleHazardousEventRepository(dr);
 
-			await expect(repo.delete(id, tenantId)).rejects.toThrow(ConflictError);
+			const rejection = repo.delete(id, tenantId);
+			await expect(rejection).rejects.toThrow(ConflictError);
+			// Explicit marker the presentation layer keys the "caused by" message off (6l); message/status unchanged.
+			await expect(rejection).rejects.toMatchObject({
+				message: "Delete events that are caused by this event first",
+				statusHint: 409,
+				context: {
+					id,
+					tenantId,
+					reason: OUTGOING_EVENT_RELATIONSHIP_CONFLICT,
+				},
+			});
 
 			// Whole transaction rolled back -- nothing partially deleted.
 			await expect(repo.findById(id, tenantId)).resolves.toBeDefined();
@@ -2032,6 +2149,49 @@ describe("DrizzleHazardousEventRepository", () => {
 				.from(eventRelationshipTable)
 				.where(eq(eventRelationshipTable.childId, id));
 			expect(incomingRows).toHaveLength(1);
+		});
+
+		it("resolves normally for a malformed id, leaving every hazardous_event, event_relationship and event row", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const { id: causeId } = await seedRawHazardousEvent({ tenantId });
+			await dr
+				.insert(eventRelationshipTable)
+				.values({ parentId: causeId, childId: id, type: "caused_by" });
+			const countRows = async () => ({
+				he: (await dr.select().from(hazardousEventTable)).length,
+				rel: (await dr.select().from(eventRelationshipTable)).length,
+				ev: (await dr.select().from(eventTable)).length,
+			});
+			const before = await countRows();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			await expect(
+				repo.delete("not-a-uuid", tenantId),
+			).resolves.toBeUndefined();
+
+			expect(await countRows()).toEqual(before);
+		});
+
+		it("surfaces a malformed tenantId as the driver error and deletes nothing", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const err = await repo.delete(id, "not-a-uuid").catch((e: unknown) => e);
+
+			expect(pgErrorCode(err)).toBe("22P02");
+			await expect(repo.findById(id, tenantId)).resolves.toBeDefined();
+		});
+
+		it("leaves a caller's tx usable after a malformed-id delete inside it", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const found = await dr.transaction(async (tx) => {
+				await repo.delete("not-a-uuid", tenantId, tx);
+				return repo.findById(id, tenantId, tx);
+			});
+
+			expect(found.id).toBe(id);
 		});
 
 		it("resolves both calls without throwing when delete() is called twice concurrently for the same zero-dependency event", async () => {
@@ -2174,6 +2334,31 @@ describe("DrizzleHazardousEventRepository", () => {
 					repo.findByIdForUpdate(randomUUID(), tenantId, tx),
 				),
 			).rejects.toThrow(NotFoundError);
+		});
+
+		it("throws NotFoundError for a malformed id inside a tx", async () => {
+			const tenantId = (await seedCountryAccount()) as string;
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			await expect(
+				dr.transaction((tx) =>
+					repo.findByIdForUpdate("not-a-uuid", tenantId, tx),
+				),
+			).rejects.toThrow(NotFoundError);
+		});
+
+		it("leaves the caller's tx usable after a malformed-id NotFoundError", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const found = await dr.transaction(async (tx) => {
+				await expect(
+					repo.findByIdForUpdate("not-a-uuid", tenantId, tx),
+				).rejects.toThrow(NotFoundError);
+				return repo.findByIdForUpdate(id, tenantId, tx);
+			});
+
+			expect(found.id).toBe(id);
 		});
 
 		it("throws NotFoundError for a foreign-tenant id, same as findById", async () => {
@@ -2468,6 +2653,25 @@ describe("DrizzleHazardousEventRepository", () => {
 	});
 
 	describe("saveSpatialObservation", () => {
+		it("saves an observation with more division links than one insert's bind-parameter limit (6d-2)", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const inserted = await dr.execute<{ id: string }>(sql`
+				INSERT INTO division (name, country_accounts_id)
+				SELECT jsonb_build_object('en', 'Bulk ' || g), ${tenantId}::uuid
+				FROM generate_series(1, 40000) g
+				RETURNING id`);
+			const divisionIds = inserted.rows.map((row) => row.id);
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const saved = await repo.saveSpatialObservation(
+				id,
+				makeSpatialObservationRecord(id, { divisionIds }),
+				tenantId,
+			);
+
+			expect(saved.divisionIds).toHaveLength(40_000);
+		}, 120_000);
+
 		it("rejects with ValidationError when observation.hazardousEventId differs from the hazardousEventId parameter, writing no row", async () => {
 			const { id, tenantId } = await seedRawHazardousEvent();
 			const repo = new DrizzleHazardousEventRepository(dr);
@@ -3015,5 +3219,676 @@ describe("UpdateHazardousEventUseCase against the real adapter", () => {
 			fulfilled[0] as PromiseFulfilledResult<{ description: string }>
 		).value.description;
 		expect(found.description).toBe(winnerDescription);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// ca-he-csv-migration tasks.md 5.1 -- specs/hazardous-event-repository-port
+// (findIdByApiImportId, findExportRows).
+// ---------------------------------------------------------------------------
+interface ExportSeedOverrides {
+	id?: string;
+	tenantId: string | null;
+	specificHazardId: string | null;
+	apiImportId?: string | null;
+	approvalStatus?: "draft" | "published";
+	hip?: { hipHazardId: string; hipClusterId: string; hipTypeId: string };
+}
+
+/** Direct insert, so a null tenant, a null specific hazard or legacy columns can be seeded. */
+async function seedExportEvent(
+	overrides: ExportSeedOverrides,
+): Promise<string> {
+	const [event] = await dr
+		.insert(eventTable)
+		.values({ id: overrides.id })
+		.returning({ id: eventTable.id });
+	await dr.insert(hazardousEventTable).values({
+		id: event.id,
+		countryAccountsId: overrides.tenantId,
+		specificHazardId: overrides.specificHazardId,
+		apiImportId: overrides.apiImportId ?? null,
+		startDate: "2026-01-01",
+		...(overrides.approvalStatus !== undefined
+			? { approvalStatus: overrides.approvalStatus }
+			: {}),
+		...(overrides.hip ?? {}),
+	});
+	return event.id;
+}
+
+describe("DrizzleHazardousEventRepository CSV ports (ca-he-csv-migration)", () => {
+	const repo = new DrizzleHazardousEventRepository(dr);
+
+	beforeAll(async () => {
+		// Warms PGlite and the adapter modules once, outside any per-test timeout.
+		await seedCountryAccount();
+	}, 60_000);
+
+	describe("findIdByApiImportId", () => {
+		it("Scenario: Match in the tenant -- resolves with that event's id", async () => {
+			const tenantId = (await seedCountryAccount()) as string;
+			const apiImportId = `A1-${randomUUID()}`;
+			const id = await seedExportEvent({
+				tenantId,
+				specificHazardId: await seedSpecificHazard(),
+				apiImportId,
+			});
+
+			await expect(
+				repo.findIdByApiImportId(apiImportId, tenantId),
+			).resolves.toBe(id);
+		});
+
+		it("Scenario: Same id in another tenant is not visible -- resolves null", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			const t2 = (await seedCountryAccount()) as string;
+			const apiImportId = `A1-${randomUUID()}`;
+			await seedExportEvent({
+				tenantId: t2,
+				specificHazardId: await seedSpecificHazard(),
+				apiImportId,
+			});
+
+			await expect(
+				repo.findIdByApiImportId(apiImportId, t1),
+			).resolves.toBeNull();
+		});
+
+		it("Scenario: A null-tenant legacy row is not visible -- resolves null", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			const apiImportId = `A1-${randomUUID()}`;
+			await seedExportEvent({
+				tenantId: null,
+				specificHazardId: null,
+				apiImportId,
+			});
+
+			await expect(
+				repo.findIdByApiImportId(apiImportId, t1),
+			).resolves.toBeNull();
+		});
+
+		it("an empty apiImportId resolves null and does not match rows whose api_import_id is empty", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			await seedExportEvent({
+				tenantId: t1,
+				specificHazardId: await seedSpecificHazard(),
+				apiImportId: "",
+			});
+
+			await expect(repo.findIdByApiImportId("", t1)).resolves.toBeNull();
+		});
+
+		it("Scenario: Uncommitted insert in the same transaction is visible -- resolves with the id when read with tx", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			const specificHazardId = await seedSpecificHazard();
+			const apiImportId = `A1-${randomUUID()}`;
+			const id = randomUUID();
+
+			let found: string | null = null;
+			try {
+				await dr.transaction(async (tx) => {
+					await tx.insert(eventTable).values({ id });
+					await tx.insert(hazardousEventTable).values({
+						id,
+						countryAccountsId: t1,
+						specificHazardId,
+						apiImportId,
+					});
+					found = await repo.findIdByApiImportId(apiImportId, t1, tx);
+					tx.rollback();
+				});
+			} catch (err) {
+				if (!(err instanceof TransactionRollbackError)) {
+					throw err;
+				}
+			}
+
+			expect(found).toBe(id);
+			await expect(
+				repo.findIdByApiImportId(apiImportId, t1),
+			).resolves.toBeNull();
+		});
+	});
+
+	describe("findExportRows", () => {
+		it("Scenario: A row that findAll skips is returned -- specificHazardId null in findExportRows, still skipped by findAll", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			const nullHazardId = await seedExportEvent({
+				tenantId: t1,
+				specificHazardId: null,
+			});
+
+			const rows = await repo.findExportRows(t1);
+			expect(rows.map((r) => r.id)).toEqual([nullHazardId]);
+			expect(rows[0].specificHazardId).toBeNull();
+
+			const warnSpy = vi
+				.spyOn(getPinoLogger(), "warn")
+				.mockImplementation(() => {});
+			try {
+				const listed = await repo.findAll(t1, { page: 1, pageSize: 10 });
+				expect(listed.map((e) => e.id)).not.toContain(nullHazardId);
+			} finally {
+				warnSpy.mockRestore();
+			}
+		});
+
+		it("Scenario: Tenant scope and order -- only T1 events, sorted by id ascending", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			const t2 = (await seedCountryAccount()) as string;
+			const specificHazardId = await seedSpecificHazard();
+			const ids = [randomUUID(), randomUUID(), randomUUID()].sort().reverse();
+			// Seeded in descending id order, so an insertion-order result would fail.
+			for (const id of ids) {
+				await seedExportEvent({ id, tenantId: t1, specificHazardId });
+			}
+			const otherTenantId = await seedExportEvent({
+				tenantId: t2,
+				specificHazardId,
+			});
+
+			const rows = await repo.findExportRows(t1);
+
+			expect(rows.map((r) => r.id)).toEqual([...ids].sort());
+			expect(rows.map((r) => r.id)).not.toContain(otherTenantId);
+			expect(rows.every((r) => r.tenantId === t1)).toBe(true);
+		});
+
+		it("Scenario: Legacy fallback values are carried for an unmigrated row -- workflowStatus null, legacy status published, parent P", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			const hip = await seedHipChain();
+			const id = await seedExportEvent({
+				tenantId: t1,
+				specificHazardId: null,
+				approvalStatus: "published",
+				hip,
+			});
+			const [parent] = await dr
+				.insert(eventTable)
+				.values({})
+				.returning({ id: eventTable.id });
+			await dr
+				.insert(eventRelationshipTable)
+				.values({ parentId: parent.id, childId: id, type: "caused_by" });
+
+			const [row] = await repo.findExportRows(t1);
+
+			expect(row.id).toBe(id);
+			expect(row.workflowStatus).toBeNull();
+			expect(row.legacyApprovalStatus).toBe("published");
+			expect(row.legacyParentId).toBe(parent.id);
+			expect(row.causeId).toBeNull();
+			expect(row.legacyHipHazardId).toBe(hip.hipHazardId);
+			expect(row.legacyHipClusterId).toBe(hip.hipClusterId);
+			expect(row.legacyHipTypeId).toBe(hip.hipTypeId);
+			expect(row.hazardSourceRefId).toBeNull();
+		});
+
+		it("a CA row carries its workflow status and attribution, CA cause id, and the three taxonomy source refs", async () => {
+			const t1 = (await seedCountryAccount()) as string;
+			const refs = {
+				hipTypeId: `type-ref-${randomUUID()}`,
+				hipClusterId: `cluster-ref-${randomUUID()}`,
+				hipHazardId: `hazard-ref-${randomUUID()}`,
+			};
+			const specificHazardId = await seedSpecificHazard(refs);
+			const causeId = await seedExportEvent({ tenantId: t1, specificHazardId });
+			const effectId = await seedExportEvent({
+				tenantId: t1,
+				specificHazardId,
+			});
+			const submitterId = await seedUser();
+			const submittedAt = new Date("2026-02-01T00:00:00Z");
+			await new DrizzleWorkflowRepository(dr).insert(
+				WorkflowInstance.createDraft({
+					id: randomUUID(),
+					entityId: effectId,
+					entityType: "HE",
+					now: submittedAt,
+				}).submit({ userId: submitterId, now: submittedAt }),
+			);
+			await new DrizzleCausalChainRepository(dr).saveEdge(
+				{ causeId, effectId },
+				null,
+			);
+
+			const rows = await repo.findExportRows(t1);
+			const effect = rows.find((r) => r.id === effectId);
+
+			expect(rows).toHaveLength(2);
+			expect(effect).toMatchObject({
+				specificHazardId,
+				workflowStatus: "SUBMITTED",
+				workflowSubmittedByUserId: submitterId,
+				causeId,
+				hazardSourceRefId: refs.hipHazardId,
+				clusterSourceRefId: refs.hipClusterId,
+				typeSourceRefId: refs.hipTypeId,
+			});
+			expect(effect?.workflowSubmittedAt?.getTime()).toBe(
+				submittedAt.getTime(),
+			);
+			expect(rows.find((r) => r.id === causeId)?.causeId).toBeNull();
+		});
+
+		describe("attachment projection (6d-2, D9)", () => {
+			it("Scenario: Attachments of the event are carried -- the Link's URL, the File's key and type", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const id = await seedExportEvent({
+					tenantId: t1,
+					specificHazardId: await seedSpecificHazard(),
+				});
+				await dr.insert(hazardousEventAttachmentTable).values([
+					{
+						hazardousEventId: id,
+						title: "Report",
+						type: "Link",
+						url: "https://example.com/a",
+						tag: [{ id: "t", name: "Tag" }],
+					},
+					{
+						hazardousEventId: id,
+						title: "Scan",
+						type: "File",
+						fileKey: "k.pdf",
+						fileName: "scan.pdf",
+						fileType: "application/pdf",
+						fileSize: 3,
+					},
+				]);
+
+				const [row] = await repo.findExportRows(t1);
+
+				const byType = new Map(row.attachments.map((a) => [a.type, a]));
+				expect(row.attachments).toHaveLength(2);
+				expect(byType.get("Link")).toStrictEqual({
+					type: "Link",
+					title: "Report",
+					url: "https://example.com/a",
+					tag: [{ id: "t", name: "Tag" }],
+					fileKey: null,
+					fileType: null,
+				});
+				expect(byType.get("File")).toStrictEqual({
+					type: "File",
+					title: "Scan",
+					url: null,
+					tag: null,
+					fileKey: "k.pdf",
+					fileType: "application/pdf",
+				});
+			});
+
+			it("carries no attachments as [] and the legacy jsonb as stored", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const id = await seedExportEvent({
+					tenantId: t1,
+					specificHazardId: null,
+				});
+				const legacy = [
+					{
+						id: "a",
+						title: "F",
+						file_option: "File",
+						file: { name: "/uploads/x/f.pdf", tenantPath: "uploads/tenant-x" },
+					},
+				];
+				await dr
+					.update(hazardousEventTable)
+					.set({ attachments: legacy })
+					.where(eq(hazardousEventTable.id, id));
+
+				const [row] = await repo.findExportRows(t1);
+
+				expect(row.attachments).toEqual([]);
+				expect(row.legacyAttachments).toEqual(legacy);
+			});
+
+			it("tenant scope: another tenant's attachments never appear on a T1 row", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const t2 = (await seedCountryAccount()) as string;
+				const specificHazardId = await seedSpecificHazard();
+				await seedExportEvent({ tenantId: t1, specificHazardId });
+				const foreign = await seedExportEvent({
+					tenantId: t2,
+					specificHazardId,
+				});
+				await dr.insert(hazardousEventAttachmentTable).values({
+					hazardousEventId: foreign,
+					title: "Foreign",
+					type: "Link",
+					url: "https://foreign.example",
+				});
+
+				const [row] = await repo.findExportRows(t1);
+
+				expect(row.attachments).toEqual([]);
+			});
+		});
+
+		describe("footprint projection (6d-2, D9)", () => {
+			const POINT = { type: "Point", coordinates: [77.2, 28.6] };
+			const LINE = {
+				type: "LineString",
+				coordinates: [
+					[77, 28],
+					[78, 29],
+				],
+			};
+
+			async function legacyGeom(eventId: string, geometry: unknown) {
+				await dr.insert(hazardousEventGeomTable).values({
+					hazardousEventId: eventId,
+					geom: sql`ST_GeomFromGeoJSON(${JSON.stringify(geometry)})`,
+				});
+			}
+
+			it("Scenario: The current observation is the latest by observation time -- the later-dated one inserted first", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const division = await seedDivisionRow(t1);
+				const id = await seedExportEvent({
+					tenantId: t1,
+					specificHazardId: await seedSpecificHazard(),
+				});
+				const later = await seedRawSpatialObservation(id, {
+					observationTime: new Date("2026-03-01T00:00:00Z"),
+				});
+				await seedRawGeom(later.id, POINT);
+				await seedRawGeom(later.id, LINE);
+				await seedRawDivisionLink(later.id, division);
+				const earlier = await seedRawSpatialObservation(id, {
+					observationTime: new Date("2026-02-01T00:00:00Z"),
+				});
+				await seedRawGeom(earlier.id, LINE);
+
+				const [row] = await repo.findExportRows(t1);
+
+				expect(row.currentObservation?.observationTime.getTime()).toBe(
+					new Date("2026-03-01T00:00:00Z").getTime(),
+				);
+				expect(row.currentObservation?.divisionIds).toEqual([division]);
+				expect(
+					[...(row.currentObservation?.geometries ?? [])]
+						.map((g) => JSON.stringify(g))
+						.sort(),
+				).toEqual([JSON.stringify(LINE), JSON.stringify(POINT)].sort());
+			});
+
+			it("carries an empty current observation as empty lists, not null", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const id = await seedExportEvent({
+					tenantId: t1,
+					specificHazardId: await seedSpecificHazard(),
+				});
+				await seedRawSpatialObservation(id, {
+					observationTime: new Date("2026-03-01T00:00:00Z"),
+				});
+
+				const [row] = await repo.findExportRows(t1);
+
+				expect(row.currentObservation).toMatchObject({
+					geometries: [],
+					divisionIds: [],
+				});
+			});
+
+			it("is null without an observation, with empty legacy fallbacks", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				await seedExportEvent({
+					tenantId: t1,
+					specificHazardId: await seedSpecificHazard(),
+				});
+
+				const [row] = await repo.findExportRows(t1);
+
+				expect(row.currentObservation).toBeNull();
+				expect(row.legacyGeometries).toEqual([]);
+				expect(row.legacyDivisionIds).toEqual([]);
+			});
+
+			it("Scenario: Legacy fallback values are carried -- legacy geometry and division rows", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const division = await seedDivisionRow(t1);
+				const id = await seedExportEvent({
+					tenantId: t1,
+					specificHazardId: null,
+				});
+				await legacyGeom(id, POINT);
+				await dr
+					.insert(hazardousEventDivisionTable)
+					.values({ hazardousEventId: id, divisionId: division });
+
+				const [row] = await repo.findExportRows(t1);
+
+				expect(row.currentObservation).toBeNull();
+				expect(row.legacyGeometries).toEqual([POINT]);
+				expect(row.legacyDivisionIds).toEqual([division]);
+			});
+
+			it("tenant scope: another tenant's footprint never appears on a T1 row", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const t2 = (await seedCountryAccount()) as string;
+				const specificHazardId = await seedSpecificHazard();
+				const own = await seedExportEvent({ tenantId: t1, specificHazardId });
+				const foreign = await seedExportEvent({
+					tenantId: t2,
+					specificHazardId,
+				});
+				const observation = await seedRawSpatialObservation(foreign, {
+					observationTime: new Date("2026-03-01T00:00:00Z"),
+				});
+				await seedRawGeom(observation.id, POINT);
+				await legacyGeom(foreign, LINE);
+
+				const rows = await repo.findExportRows(t1);
+
+				expect(rows.map((r) => r.id)).toEqual([own]);
+				expect(rows[0].currentObservation).toBeNull();
+				expect(rows[0].legacyGeometries).toEqual([]);
+			});
+
+			it("reads on a caller transaction, seeing an uncommitted observation", async () => {
+				const t1 = (await seedCountryAccount()) as string;
+				const id = await seedExportEvent({
+					tenantId: t1,
+					specificHazardId: await seedSpecificHazard(),
+				});
+				let seen: unknown = undefined;
+				try {
+					await dr.transaction(async (tx) => {
+						await tx.insert(hazardousEventSpatialObservationTable).values({
+							hazardousEventId: id,
+							observationTime: new Date("2026-03-01T00:00:00Z"),
+						});
+						const [row] = await repo.findExportRows(t1, tx);
+						seen = row.currentObservation;
+						tx.rollback();
+					});
+				} catch (err) {
+					if (!(err instanceof TransactionRollbackError)) throw err;
+				}
+
+				expect(seen).toMatchObject({ geometries: [], divisionIds: [] });
+				const [after] = await repo.findExportRows(t1);
+				expect(after.currentObservation).toBeNull();
+			});
+		});
+	});
+});
+
+// ca-he-csv-spatial-attachments task 2.2: the CSV unchanged check mirrors this round trip (OD-8).
+describe("PostGIS GeoJSON round trip pinned for the CSV footprint comparator (OD-8)", () => {
+	beforeAll(async () => {
+		await dr.execute(sql`select 1`);
+	}, 60_000);
+
+	async function roundTrip(geojson: unknown): Promise<unknown> {
+		const result = await dr.execute<{ g: string }>(
+			sql`select ST_AsGeoJSON(ST_GeomFromGeoJSON(${JSON.stringify(geojson)})) as g`,
+		);
+		return JSON.parse(result.rows[0].g);
+	}
+
+	it("rounds coordinates to 9 decimal places and drops trailing zeros", async () => {
+		await expect(
+			roundTrip({
+				type: "Point",
+				coordinates: [77.123456789012345, 28.1000000004],
+			}),
+		).resolves.toStrictEqual({
+			type: "Point",
+			coordinates: [77.123456789, 28.1],
+		});
+	});
+
+	// Ties round half-even on the shortest decimal text, not on the binary value: toFixed(9) gives
+	// 2.000000001, 0.123456789 and -77.123456789 for the first three.
+	it.each([
+		[2.0000000005, 2],
+		[0.1234567895, 0.12345679],
+		[-77.1234567895, -77.12345679],
+		[0.99999999995, 1],
+		[1.0000000006, 1.000000001],
+		[0.1234567894999, 0.123456789],
+		[12.3456789012345, 12.345678901],
+		[0.0000123456789, 0.000012346],
+		[1.04e-8, 0.00000001],
+		[1234567890.1234567, 1234567890.1234567],
+	])("prints %s as %s", async (input, printed) => {
+		await expect(
+			roundTrip({ type: "Point", coordinates: [input, 0] }),
+		).resolves.toStrictEqual({ type: "Point", coordinates: [printed, 0] });
+	});
+
+	it.each([1e-8, -1e-8, 9.9e-9, 1.5e-9, -1e-10, 1e15, 1.5e15])(
+		"prints %s unrounded (magnitude at most 1e-8 or at least 1e15)",
+		async (input) => {
+			await expect(
+				roundTrip({ type: "Point", coordinates: [input, 0] }),
+			).resolves.toStrictEqual({ type: "Point", coordinates: [input, 0] });
+		},
+	);
+
+	it("keeps a Z ordinate", async () => {
+		await expect(
+			roundTrip({ type: "Point", coordinates: [77.2, 28.6, 120.5] }),
+		).resolves.toStrictEqual({
+			type: "Point",
+			coordinates: [77.2, 28.6, 120.5],
+		});
+	});
+
+	it("drops a fourth ordinate", async () => {
+		await expect(
+			roundTrip({ type: "Point", coordinates: [77.2, 28.6, 120.5, 9] }),
+		).resolves.toStrictEqual({
+			type: "Point",
+			coordinates: [77.2, 28.6, 120.5],
+		});
+	});
+
+	it("drops bbox, crs and foreign members", async () => {
+		await expect(
+			roundTrip({
+				type: "Point",
+				coordinates: [77.2, 28.6],
+				bbox: [77.2, 28.6, 77.2, 28.6],
+				crs: { type: "name", properties: { name: "EPSG:4326" } },
+				foreign: { a: 1 },
+			}),
+		).resolves.toStrictEqual({ type: "Point", coordinates: [77.2, 28.6] });
+	});
+
+	// Mixed 2D/3D input is stored padded with Z=0, which the CSV comparator must account for.
+	it("pads a 2D position with Z=0 when another position has Z", async () => {
+		await expect(
+			roundTrip({
+				type: "LineString",
+				coordinates: [
+					[0, 0],
+					[1, 1, 5],
+				],
+			}),
+		).resolves.toStrictEqual({
+			type: "LineString",
+			coordinates: [
+				[0, 0, 0],
+				[1, 1, 5],
+			],
+		});
+	});
+
+	it("keeps a self-intersecting ring unrepaired (OD-4)", async () => {
+		const bowtie = {
+			type: "Polygon",
+			coordinates: [
+				[
+					[0, 0],
+					[1, 1],
+					[1, 0],
+					[0, 1],
+					[0, 0],
+				],
+			],
+		};
+		await expect(roundTrip(bowtie)).resolves.toStrictEqual(bowtie);
+	});
+});
+
+describe("apiImportId conflict carries the port's reason (SOLID round 2, finding 9)", () => {
+	async function conflictOf(promise: Promise<unknown>): Promise<ConflictError> {
+		const err = await promise.then(
+			() => null,
+			(caught: unknown) => caught,
+		);
+		if (!(err instanceof ConflictError)) {
+			throw new Error(`expected a ConflictError, got ${String(err)}`);
+		}
+		return err;
+	}
+
+	it("insert() of a second event with the tenant's apiImportId rejects with context.reason API_IMPORT_ID_CONFLICT", async () => {
+		const repo = new DrizzleHazardousEventRepository(dr);
+		const tenantId = (await seedCountryAccount()) as string;
+		const specificHazardId = await seedSpecificHazard();
+		const apiImportId = `dup-${randomUUID()}`;
+		await repo.insert(
+			makeHazardousEventEntity({
+				...baseNewEventProps(randomUUID(), tenantId, specificHazardId),
+				apiImportId,
+			}),
+		);
+
+		const err = await conflictOf(
+			repo.insert(
+				makeHazardousEventEntity({
+					...baseNewEventProps(randomUUID(), tenantId, specificHazardId),
+					apiImportId,
+				}),
+			),
+		);
+
+		expect(err.context?.reason).toBe(API_IMPORT_ID_CONFLICT);
+	});
+
+	it("update() onto another event's apiImportId rejects with the same reason", async () => {
+		const repo = new DrizzleHazardousEventRepository(dr);
+		const tenantId = (await seedCountryAccount()) as string;
+		const specificHazardId = await seedSpecificHazard();
+		const first = baseNewEventProps(randomUUID(), tenantId, specificHazardId);
+		const second = baseNewEventProps(randomUUID(), tenantId, specificHazardId);
+		await repo.insert(makeHazardousEventEntity(first));
+		await repo.insert(makeHazardousEventEntity(second));
+
+		const err = await conflictOf(
+			repo.update(
+				makeHazardousEventEntity({ ...second, apiImportId: first.apiImportId }),
+				null,
+			),
+		);
+
+		expect(err.context?.reason).toBe(API_IMPORT_ID_CONFLICT);
 	});
 });

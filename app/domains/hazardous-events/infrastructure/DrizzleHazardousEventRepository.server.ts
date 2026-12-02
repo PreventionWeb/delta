@@ -20,6 +20,7 @@ import {
 	pgErrorCode,
 	pgErrorConstraint,
 } from "~/infrastructure/pgErrorCode.server";
+import { isWellFormedUuid } from "./isWellFormedUuid";
 import {
 	ConcurrentModificationError,
 	ConflictError,
@@ -38,13 +39,25 @@ import type {
 	IHazardousEventRepository,
 	SpatialObservationRecord,
 } from "../application/ports/IHazardousEventRepository";
+import {
+	API_IMPORT_ID_CONFLICT,
+	OUTGOING_EVENT_RELATIONSHIP_CONFLICT,
+} from "../application/ports/IHazardousEventRepository";
+import type {
+	HazardousEventExportAttachment,
+	HazardousEventExportRow,
+} from "../application/dto/HazardousEventExportRow";
 import type { Pagination } from "~/shared/types";
 import { eventTable } from "~/drizzle/schema/eventTable";
 import { eventRelationshipTable } from "~/drizzle/schema/eventRelationshipTable";
 import { disasterEventTable } from "~/drizzle/schema/disasterEventTable";
 import { divisionTable } from "~/drizzle/schema/divisionTable";
+import { hazardousEventGeomTable } from "~/drizzle/schema/hazardousEventGeomTable";
+import { hazardousEventDivisionTable } from "~/drizzle/schema/hazardousEventDivisionTable";
 import { specificHazardTable } from "./specificHazardTable";
 import { hazardClusterTable } from "./hazardClusterTable";
+import { hazardTypeTable } from "./hazardTypeTable";
+import { hazardousEventCausalityTable } from "./hazardousEventCausalityTable";
 import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
 import {
 	hazardousEventTable,
@@ -86,10 +99,45 @@ const EMPTY_CHILD_COLLECTIONS: ChildCollections = {
 	customFieldValues: [],
 };
 
+/** A malformed id can match no row; rejected before querying so a caller's tx stays usable. */
+function throwIfMalformedId(id: string): void {
+	if (!isWellFormedUuid(id)) {
+		throw new NotFoundError("HazardousEvent", id);
+	}
+}
+
 /** Escapes a value's own literal `%`/`_` before it's wrapped in ILIKE wildcards, so an organization
  * name containing either matches itself, not a wildcard. */
 function escapeLikePattern(value: string): string {
 	return value.replace(/[%_\\]/g, "\\$&");
+}
+
+const DIVISION_LINK_INSERT_CHUNK = 10_000;
+
+/** Drivers differ on whether a `json` column arrives parsed, so accept text too. */
+function decodeJson(value: unknown): unknown {
+	return typeof value === "string" ? (JSON.parse(value) as unknown) : value;
+}
+
+function jsonArray(value: unknown): unknown[] {
+	const decoded = decodeJson(value);
+	return Array.isArray(decoded) ? decoded : [];
+}
+
+function toExportObservation(
+	value: unknown,
+): HazardousEventExportRow["currentObservation"] {
+	const decoded = decodeJson(value) as {
+		observationTime: string;
+		geometries: unknown;
+		divisionIds: unknown;
+	} | null;
+	if (decoded === null || decoded === undefined) return null;
+	return {
+		observationTime: new Date(decoded.observationTime),
+		geometries: jsonArray(decoded.geometries),
+		divisionIds: jsonArray(decoded.divisionIds) as string[],
+	};
 }
 
 @Injectable()
@@ -346,6 +394,7 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 		tenantId: string,
 		tx?: Tx,
 	): Promise<HazardousEvent> {
+		throwIfMalformedId(id);
 		const executor = tx ?? this.db;
 		const rows = await executor
 			.select()
@@ -700,7 +749,7 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 			if (constraint === "hazardous_event_api_import_id_tenant_unique") {
 				throw new ConflictError(
 					"HazardousEvent apiImportId already exists for this tenant",
-					context,
+					{ ...context, reason: API_IMPORT_ID_CONFLICT },
 				);
 			}
 			throw new ConflictError(
@@ -754,6 +803,10 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 
 	/** Replicates the legacy cleanup order (event.ts:1728), tenant-gated delete first (Decision 6); outgoing event_relationship gap is inherited, mapped to ConflictError (Decision 8). */
 	async delete(id: string, tenantId: string, tx?: Tx): Promise<void> {
+		// A malformed id matches no row: same no-op as no match.
+		if (!isWellFormedUuid(id)) {
+			return;
+		}
 		try {
 			await (tx ?? this.db).transaction(async (innerTx) => {
 				const deleted = await innerTx
@@ -780,7 +833,7 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 			) {
 				throw new ConflictError(
 					"Delete events that are caused by this event first",
-					{ id, tenantId },
+					{ id, tenantId, reason: OUTGOING_EVENT_RELATIONSHIP_CONFLICT },
 				);
 			}
 			// Other 23503 targets are pre-checked upstream; the residual race is DEF-033, not this.
@@ -812,6 +865,7 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 		tenantId: string,
 		tx: Tx,
 	): Promise<HazardousEvent> {
+		throwIfMalformedId(id);
 		const rows = await tx
 			.select()
 			.from(hazardousEventTable)
@@ -1062,7 +1116,8 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 			.where(
 				and(
 					eq(divisionTable.countryAccountsId, tenantId),
-					inArray(divisionTable.id, distinctDivisionIds),
+					// One array parameter, so no id count hits the bind-parameter limit.
+					sql`${divisionTable.id} = ANY(${sql.param(distinctDivisionIds)}::uuid[])`,
 				),
 			);
 		if (validDivisionRows.length < distinctDivisionIds.length) {
@@ -1156,14 +1211,21 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 			}
 		}
 		// Full array, not deduped -- a duplicate divisionId must reach the DB's unique constraint and be rejected, not silently collapsed.
-		if (observation.divisionIds.length > 0) {
+		// Chunked: one insert is limited to 65,535 bind parameters (two per link).
+		for (
+			let start = 0;
+			start < observation.divisionIds.length;
+			start += DIVISION_LINK_INSERT_CHUNK
+		) {
 			await executor
 				.insert(hazardousEventSpatialObservationDivisionTable)
 				.values(
-					observation.divisionIds.map((divisionId) => ({
-						hazardousEventSpatialObservationId: observationId,
-						divisionId,
-					})),
+					observation.divisionIds
+						.slice(start, start + DIVISION_LINK_INSERT_CHUNK)
+						.map((divisionId) => ({
+							hazardousEventSpatialObservationId: observationId,
+							divisionId,
+						})),
 				);
 		}
 	}
@@ -1215,5 +1277,175 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 				observationTime: observation.observationTime,
 			});
 		}
+	}
+
+	async findIdByApiImportId(
+		apiImportId: string,
+		tenantId: string,
+		tx?: Tx,
+	): Promise<string | null> {
+		if (apiImportId === "") {
+			return null;
+		}
+		const [row] = await (tx ?? this.db)
+			.select({ id: hazardousEventTable.id })
+			.from(hazardousEventTable)
+			.where(
+				and(
+					eq(hazardousEventTable.apiImportId, apiImportId),
+					eq(hazardousEventTable.countryAccountsId, tenantId),
+				),
+			);
+		return row?.id ?? null;
+	}
+
+	/** One statement, so the export is a consistent snapshot (D9); legacy columns ride along as
+	 * NOD-9 fallbacks for rows Phase M has not migrated yet. */
+	async findExportRows(
+		tenantId: string,
+		tx?: Tx,
+	): Promise<HazardousEventExportRow[]> {
+		const rows = await (tx ?? this.db)
+			.select({
+				event: hazardousEventTable,
+				workflow: workflowInstanceTable,
+				hazardSourceRefId: specificHazardTable.sourceRefId,
+				clusterSourceRefId: hazardClusterTable.sourceRefId,
+				typeSourceRefId: hazardTypeTable.sourceRefId,
+				// Migrated data can hold several causes per effect; one row per event, lowest id.
+				causeId: sql<string | null>`(
+					SELECT min(${hazardousEventCausalityTable.causeHazardousEventId}::text)
+					FROM ${hazardousEventCausalityTable}
+					WHERE ${hazardousEventCausalityTable.effectHazardousEventId} = ${hazardousEventTable.id}
+				)`,
+				causeCount: sql<number>`(
+					SELECT count(*)::int
+					FROM ${hazardousEventCausalityTable}
+					WHERE ${hazardousEventCausalityTable.effectHazardousEventId} = ${hazardousEventTable.id}
+				)`,
+				// Legacy allows several parents; the lowest id keeps the export deterministic.
+				legacyParentId: sql<string | null>`(
+					SELECT min(${eventRelationshipTable.parentId}::text)
+					FROM ${eventRelationshipTable}
+					WHERE ${eventRelationshipTable.childId} = ${hazardousEventTable.id}
+				)`,
+				// Latest by observation time (D9); child order is unspecified, so comparison and export sort.
+				currentObservation: sql<unknown>`(
+					SELECT json_build_object(
+						'observationTime', ${hazardousEventSpatialObservationTable.observationTime},
+						'geometries', COALESCE((
+							SELECT json_agg(ST_AsGeoJSON(${hazardousEventSpatialObservationGeomTable.geom})::json)
+							FROM ${hazardousEventSpatialObservationGeomTable}
+							WHERE ${hazardousEventSpatialObservationGeomTable.hazardousEventSpatialObservationId} = ${hazardousEventSpatialObservationTable.id}
+						), '[]'::json),
+						'divisionIds', COALESCE((
+							SELECT json_agg(${hazardousEventSpatialObservationDivisionTable.divisionId})
+							FROM ${hazardousEventSpatialObservationDivisionTable}
+							WHERE ${hazardousEventSpatialObservationDivisionTable.hazardousEventSpatialObservationId} = ${hazardousEventSpatialObservationTable.id}
+						), '[]'::json)
+					)
+					FROM ${hazardousEventSpatialObservationTable}
+					WHERE ${hazardousEventSpatialObservationTable.hazardousEventId} = ${hazardousEventTable.id}
+					ORDER BY ${hazardousEventSpatialObservationTable.observationTime} DESC
+					LIMIT 1
+				)`,
+				legacyGeometries: sql<unknown>`COALESCE((
+					SELECT json_agg(ST_AsGeoJSON(${hazardousEventGeomTable.geom})::json)
+					FROM ${hazardousEventGeomTable}
+					WHERE ${hazardousEventGeomTable.hazardousEventId} = ${hazardousEventTable.id}
+				), '[]'::json)`,
+				legacyDivisionIds: sql<unknown>`COALESCE((
+					SELECT json_agg(${hazardousEventDivisionTable.divisionId})
+					FROM ${hazardousEventDivisionTable}
+					WHERE ${hazardousEventDivisionTable.hazardousEventId} = ${hazardousEventTable.id}
+				), '[]'::json)`,
+				attachments: sql<unknown>`COALESCE((
+					SELECT json_agg(json_build_object(
+						'type', ${hazardousEventAttachmentTable.type},
+						'title', ${hazardousEventAttachmentTable.title},
+						'url', ${hazardousEventAttachmentTable.url},
+						'tag', ${hazardousEventAttachmentTable.tag},
+						'fileKey', ${hazardousEventAttachmentTable.fileKey},
+						'fileType', ${hazardousEventAttachmentTable.fileType}
+					))
+					FROM ${hazardousEventAttachmentTable}
+					WHERE ${hazardousEventAttachmentTable.hazardousEventId} = ${hazardousEventTable.id}
+				), '[]'::json)`,
+			})
+			.from(hazardousEventTable)
+			.leftJoin(
+				workflowInstanceTable,
+				and(
+					eq(workflowInstanceTable.entityId, hazardousEventTable.id),
+					eq(workflowInstanceTable.entityType, "HE"),
+				),
+			)
+			.leftJoin(
+				specificHazardTable,
+				eq(specificHazardTable.id, hazardousEventTable.specificHazardId),
+			)
+			.leftJoin(
+				hazardClusterTable,
+				eq(hazardClusterTable.id, specificHazardTable.hazardClusterId),
+			)
+			.leftJoin(
+				hazardTypeTable,
+				eq(hazardTypeTable.id, hazardClusterTable.hazardTypeId),
+			)
+			.where(eq(hazardousEventTable.countryAccountsId, tenantId))
+			.orderBy(asc(hazardousEventTable.id));
+
+		return rows.map(({ event, workflow, ...joined }) => ({
+			id: event.id,
+			tenantId,
+			specificHazardId: event.specificHazardId,
+			apiImportId: event.apiImportId,
+			status: event.status,
+			nationalSpecification: event.nationalSpecification,
+			startDate: event.startDate,
+			endDate: event.endDate,
+			description: event.description,
+			chainsExplanation: event.chainsExplanation,
+			magnitude: event.magnitude,
+			recordOriginator: event.recordOriginator,
+			hazardousEventStatus: event.hazardousEventStatus,
+			dataSource: event.dataSource,
+			specificHazardLocalName: event.specificHazardLocalName,
+			specificHazardNationalName: event.specificHazardNationalName,
+			createdByUserId: event.createdByUserId,
+			updatedByUserId: event.updatedByUserId,
+			createdAt: event.createdAt,
+			updatedAt: event.updatedAt,
+			workflowStatus: workflow?.status ?? null,
+			workflowSubmittedByUserId: workflow?.submittedByUserId ?? null,
+			workflowSubmittedAt: workflow?.submittedAt ?? null,
+			workflowValidatedByUserId: workflow?.validatedByUserId ?? null,
+			workflowValidatedAt: workflow?.validatedAt ?? null,
+			workflowPublishedByUserId: workflow?.publishedByUserId ?? null,
+			workflowPublishedAt: workflow?.publishedAt ?? null,
+			hazardSourceRefId: joined.hazardSourceRefId,
+			clusterSourceRefId: joined.clusterSourceRefId,
+			typeSourceRefId: joined.typeSourceRefId,
+			causeId: joined.causeId,
+			causeCount: Number(joined.causeCount),
+			legacyApprovalStatus: event.approvalStatus,
+			legacySubmittedByUserId: event.submittedByUserId,
+			legacySubmittedAt: event.submittedAt,
+			legacyValidatedByUserId: event.validatedByUserId,
+			legacyValidatedAt: event.validatedAt,
+			legacyPublishedByUserId: event.publishedByUserId,
+			legacyPublishedAt: event.publishedAt,
+			legacyHipHazardId: event.hipHazardId,
+			legacyHipClusterId: event.hipClusterId,
+			legacyHipTypeId: event.hipTypeId,
+			legacyParentId: joined.legacyParentId,
+			currentObservation: toExportObservation(joined.currentObservation),
+			legacyGeometries: jsonArray(joined.legacyGeometries),
+			legacyDivisionIds: jsonArray(joined.legacyDivisionIds) as string[],
+			attachments: jsonArray(
+				joined.attachments,
+			) as HazardousEventExportAttachment[],
+			legacyAttachments: event.attachments,
+		}));
 	}
 }
