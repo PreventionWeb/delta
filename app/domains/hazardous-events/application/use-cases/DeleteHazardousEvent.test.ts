@@ -166,8 +166,8 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		throw new Error("not used by DeleteHazardousEventUseCase's own tests");
 	}
 
-	async findCurrentSpatialObservation(): Promise<never> {
-		throw new Error("not used by DeleteHazardousEventUseCase's own tests");
+	async findCurrentSpatialObservation(): Promise<null> {
+		return null;
 	}
 
 	async findSpatialObservations(): Promise<never> {
@@ -243,8 +243,8 @@ class FakeCausalChainRepository implements ICausalChainRepository {
 		throw new Error("not used by DeleteHazardousEventUseCase's own tests");
 	}
 
-	async findCauseEdge(): Promise<never> {
-		throw new Error("not used by DeleteHazardousEventUseCase's own tests");
+	async findCauseEdge(): Promise<null> {
+		return null;
 	}
 
 	async findEffectEdges(): Promise<never> {
@@ -1002,6 +1002,11 @@ describe("DeleteHazardousEventUseCase", () => {
 				countryAccountsId: "tenant-1",
 			});
 			expect((entry.oldValues as { id: string }).id).toBe("event-A");
+			expect(entry.oldValues).not.toHaveProperty("hazardDriverIds");
+			expect(entry.oldValues).not.toHaveProperty("fieldValues");
+			expect(entry.oldValues).not.toHaveProperty("customFieldValues");
+			expect(entry.oldValues).toHaveProperty("causeId", null);
+			expect(entry.oldValues).toHaveProperty("spatialObservation", null);
 		});
 
 		it("propagates a rejection from record(), with no log event", async () => {

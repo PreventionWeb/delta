@@ -24,6 +24,11 @@ import {
 	HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
 	mapHazardousEventFields,
 } from "../dto/HazardousEventDto";
+import {
+	buildHazardousEventAuditSnapshot,
+	diffAuditSnapshots,
+	toSpatialObservationAuditSummary,
+} from "../auditSnapshot";
 import type {
 	RecordSpatialObservationCommand,
 	RecordSpatialObservationUseCase,
@@ -360,23 +365,18 @@ export class UpdateHazardousEventUseCase {
 					validCustomFieldDefinitionIds,
 				);
 
+				const [previousCause, previousSpatial] = await Promise.all([
+					this.causalChainRepository.findCauseEdge(existingEvent.id, tx),
+					this.hazardousEventRepository.findCurrentSpatialObservation(
+						existingEvent.id,
+						command.tenantId,
+						tx,
+					),
+				]);
+
 				const saved = await this.hazardousEventRepository.update(
 					updatedEvent,
 					existingEvent.updatedAt,
-					tx,
-				);
-
-				// Same tx as the update (Decision 6); oldValues is the pre-update row.
-				await this.auditLogPort.record(
-					{
-						tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-						recordId: saved.id,
-						userId: command.actingUserId,
-						action: command.auditAction ?? "Update hazardous event",
-						oldValues: mapHazardousEventFields(existingEvent),
-						newValues: mapHazardousEventFields(saved),
-						countryAccountsId: command.tenantId,
-					},
 					tx,
 				);
 
@@ -409,6 +409,48 @@ export class UpdateHazardousEventUseCase {
 							tx,
 						});
 				}
+
+				const nextCause =
+					causeAction.kind === "set"
+						? {
+								causeId: cause!.id,
+								causalityExplanation: command.causalityExplanation ?? null,
+							}
+						: causeAction.kind === "clear"
+							? null
+							: previousCause;
+				const nextSpatial = savedSpatialObservation ?? previousSpatial;
+
+				const beforeSnapshot = buildHazardousEventAuditSnapshot(existingEvent, {
+					causeId: previousCause?.causeId ?? null,
+					causalityExplanation: previousCause?.causalityExplanation ?? null,
+					spatialObservation: toSpatialObservationAuditSummary(previousSpatial),
+					workflowStatus: existingWorkflow?.status ?? null,
+				});
+				const afterSnapshot = buildHazardousEventAuditSnapshot(saved, {
+					causeId: nextCause?.causeId ?? null,
+					causalityExplanation: nextCause?.causalityExplanation ?? null,
+					spatialObservation: toSpatialObservationAuditSummary(nextSpatial),
+					workflowStatus: existingWorkflow?.status ?? null,
+				});
+				const { oldValues, newValues } = diffAuditSnapshots(
+					beforeSnapshot,
+					afterSnapshot,
+				);
+
+				// Same tx as the update and child writes; stores only changed keys.
+				await this.auditLogPort.record(
+					{
+						tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+						recordId: saved.id,
+						userId: command.actingUserId,
+						action: command.auditAction ?? "Update hazardous event",
+						oldValues,
+						newValues,
+						countryAccountsId: command.tenantId,
+					},
+					tx,
+				);
 
 				// A caller tx is still open: deleting now would leave rows pointing at missing files
 				// if it rolls back, so the keys go back to the caller (6d-2 D7).

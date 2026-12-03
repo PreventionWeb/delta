@@ -159,8 +159,8 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
 	}
 
-	async findCurrentSpatialObservation(): Promise<never> {
-		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	async findCurrentSpatialObservation(): Promise<null> {
+		return null;
 	}
 
 	async findSpatialObservations(): Promise<never> {
@@ -364,8 +364,11 @@ class FakeCausalChainRepository implements ICausalChainRepository {
 		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
 	}
 
-	async findCauseEdge(): Promise<never> {
-		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	async findCauseEdge(
+		effectId: string,
+	): Promise<{ causeId: string; causalityExplanation: string | null } | null> {
+		const edge = this.edges.find((e) => e.effectId === effectId);
+		return edge ? { causeId: edge.causeId, causalityExplanation: null } : null;
 	}
 
 	async findEffectEdges(): Promise<never> {
@@ -1712,8 +1715,8 @@ describe("UpdateHazardousEventUseCase", () => {
 			expect(harness.callLog).toEqual([
 				"hipCrosswalkPort.resolve",
 				"hazardousEvent.update",
-				"auditLogPort.record",
 				"hipCrosswalkPort.stamp",
+				"auditLogPort.record",
 				"transactionRunner.run.resolving",
 				"logger.info",
 			]);
@@ -1811,7 +1814,6 @@ describe("UpdateHazardousEventUseCase", () => {
 			expect(harness.callLog).toEqual([
 				"hipCrosswalkPort.resolve",
 				"hazardousEvent.update",
-				"auditLogPort.record",
 				"hipCrosswalkPort.stamp",
 				"spatialObservation.execute",
 			]);
@@ -2303,6 +2305,10 @@ describe("UpdateHazardousEventUseCase", () => {
 			expect((entry.newValues as { description: string }).description).toBe(
 				"Updated description",
 			);
+			expect(entry.oldValues).not.toHaveProperty("startDate");
+			expect(entry.newValues).not.toHaveProperty("startDate");
+			expect(entry.oldValues).not.toHaveProperty("hazardDriverIds");
+			expect(entry.newValues).not.toHaveProperty("hazardDriverIds");
 			expect(tx).toBeDefined();
 		});
 

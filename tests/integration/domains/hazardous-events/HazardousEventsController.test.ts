@@ -1759,6 +1759,17 @@ describe("HazardousEventsController", () => {
 				.send({ geometries: [], divisionIds: [] });
 			expect(spatialRes.status).toBe(201);
 
+			await new Promise((resolve) => setTimeout(resolve, 10));
+
+			const spatialRes2 = await request
+				.post(`/api/v2/hazardous-events/${eventId}/spatial-observations`)
+				.set("X-Auth", apiKeyEditorA)
+				.send({
+					geometries: [{ type: "Point", coordinates: [44.0, 14.0] }],
+					divisionIds: [],
+				});
+			expect(spatialRes2.status).toBe(201);
+
 			const linkRes = await request
 				.post(`/api/v2/hazardous-events/${eventId}/attachments/links`)
 				.set("X-Auth", apiKeyEditorA)
@@ -1789,6 +1800,8 @@ describe("HazardousEventsController", () => {
 			const rows = await dr
 				.select({
 					action: auditLogsTable.action,
+					oldValues: auditLogsTable.oldValues,
+					newValues: auditLogsTable.newValues,
 					userId: auditLogsTable.userId,
 					countryAccountsId: auditLogsTable.countryAccountsId,
 				})
@@ -1811,6 +1824,79 @@ describe("HazardousEventsController", () => {
 				expect(row.userId).toBe(userAId);
 				expect(row.countryAccountsId).toBe(tenantAId);
 			}
+
+			// Verify enriched Create snapshot omits unused arrays and includes workflowStatus/cause/spatial
+			const createAudit = rows.find(
+				(r) => r.action === "API: Create hazardous event",
+			);
+			expect(createAudit?.oldValues).toBeNull();
+			expect(createAudit?.newValues).toMatchObject({
+				id: eventId,
+				workflowStatus: "DRAFT",
+				causeId: null,
+				causalityExplanation: null,
+				spatialObservation: null,
+			});
+			expect(createAudit?.newValues).not.toHaveProperty("hazardDriverIds");
+			expect(createAudit?.newValues).not.toHaveProperty("fieldValues");
+			expect(createAudit?.newValues).not.toHaveProperty("customFieldValues");
+
+			// Verify Update stores changed-key diff only
+			const updateAudit = rows.find(
+				(r) => r.action === "API: Update hazardous event",
+			);
+			expect(updateAudit?.oldValues).toMatchObject({
+				description: "Audit Test",
+			});
+			expect(updateAudit?.newValues).toMatchObject({
+				description: "Audit Test Updated",
+			});
+			expect(updateAudit?.oldValues).not.toHaveProperty("startDate");
+			expect(updateAudit?.newValues).not.toHaveProperty("startDate");
+			expect(updateAudit?.oldValues).not.toHaveProperty("hazardDriverIds");
+
+			// Verify standalone spatial observation audit captures prior observation in oldValues
+			const spatialAudits = rows.filter(
+				(r) => r.action === "API: Record spatial observation",
+			);
+			expect(spatialAudits).toHaveLength(2);
+			const firstSpatial = spatialAudits.find(
+				(r) => (r.newValues as { id: string })?.id === spatialRes.body.id,
+			);
+			const secondSpatial = spatialAudits.find(
+				(r) => (r.newValues as { id: string })?.id === spatialRes2.body.id,
+			);
+			expect(firstSpatial?.oldValues).toBeNull();
+			expect(firstSpatial?.newValues).toEqual({
+				id: spatialRes.body.id,
+				divisionIds: [],
+				geometryCount: 0,
+			});
+			expect(secondSpatial?.oldValues).toEqual({
+				id: spatialRes.body.id,
+				divisionIds: [],
+				geometryCount: 0,
+			});
+			expect(secondSpatial?.newValues).toEqual({
+				id: spatialRes2.body.id,
+				divisionIds: [],
+				geometryCount: 1,
+			});
+
+			// Verify Delete snapshot captures pre-delete spatial observation and omits unused arrays
+			const deleteAudit = rows.find(
+				(r) => r.action === "API: Delete hazardous event",
+			);
+			expect(deleteAudit?.newValues).toBeNull();
+			expect(deleteAudit?.oldValues).toMatchObject({
+				id: eventId,
+				spatialObservation: {
+					id: spatialRes2.body.id,
+					divisionIds: [],
+					geometryCount: 1,
+				},
+			});
+			expect(deleteAudit?.oldValues).not.toHaveProperty("hazardDriverIds");
 		});
 	});
 

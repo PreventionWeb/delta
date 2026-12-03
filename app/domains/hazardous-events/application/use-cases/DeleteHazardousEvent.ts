@@ -10,10 +10,11 @@ import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import type { IAttachmentStoragePort } from "~/domains/shared/attachments/application/ports/IAttachmentStoragePort";
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
+import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
 import {
-	HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-	mapHazardousEventFields,
-} from "../dto/HazardousEventDto";
+	buildHazardousEventAuditSnapshot,
+	toSpatialObservationAuditSummary,
+} from "../auditSnapshot";
 import { deleteAttachmentFiles } from "./deleteAttachmentFiles";
 import {
 	AuthorizationError,
@@ -100,11 +101,14 @@ export class DeleteHazardousEventUseCase {
 		// missing or foreign-tenant id (design.md Decision 8).
 		await this.hazardousEventRepository.findById(command.id, command.tenantId);
 
+		let existingWorkflowStatus:
+			| Awaited<ReturnType<GetWorkflowInstanceByEntityUseCase["execute"]>>
+			| undefined;
 		if (
 			command.actingUserRole !== undefined &&
 			this.getWorkflowInstanceByEntityUseCase
 		) {
-			const existingWorkflow =
+			existingWorkflowStatus =
 				await this.getWorkflowInstanceByEntityUseCase.execute({
 					entityId: command.id,
 					entityType: "HE",
@@ -112,7 +116,7 @@ export class DeleteHazardousEventUseCase {
 			if (
 				isStatusAwareDeleteBlocked(
 					command.actingUserRole,
-					existingWorkflow?.status ?? null,
+					existingWorkflowStatus?.status ?? null,
 				)
 			) {
 				throw new AuthorizationError(
@@ -169,6 +173,15 @@ export class DeleteHazardousEventUseCase {
 				);
 			}
 
+			const [previousCause, previousSpatial] = await Promise.all([
+				this.causalChainRepository.findCauseEdge(command.id, tx),
+				this.hazardousEventRepository.findCurrentSpatialObservation(
+					command.id,
+					command.tenantId,
+					tx,
+				),
+			]);
+
 			await this.deleteWorkflowInstanceUseCase.execute({
 				entityId: command.id,
 				entityType: "HE",
@@ -187,7 +200,13 @@ export class DeleteHazardousEventUseCase {
 					recordId: command.id,
 					userId: command.actingUserId,
 					action: command.auditAction ?? "delete",
-					oldValues: mapHazardousEventFields(locked),
+					oldValues: buildHazardousEventAuditSnapshot(locked, {
+						causeId: previousCause?.causeId ?? null,
+						causalityExplanation: previousCause?.causalityExplanation ?? null,
+						spatialObservation:
+							toSpatialObservationAuditSummary(previousSpatial),
+						workflowStatus: existingWorkflowStatus?.status ?? null,
+					}),
 					newValues: null,
 					countryAccountsId: command.tenantId,
 				},

@@ -844,9 +844,9 @@ describe("CreateHazardousEventUseCase", () => {
 			expect(harness.callLog).toEqual([
 				"hipCrosswalkPort.resolve",
 				"hazardousEvent.insert",
-				"auditLogPort.record",
 				"hipCrosswalkPort.stamp",
 				"workflow.insert",
+				"auditLogPort.record",
 				"transactionRunner.run.resolving",
 				"logger.info",
 			]);
@@ -912,10 +912,10 @@ describe("CreateHazardousEventUseCase", () => {
 			expect(harness.callLog).toEqual([
 				"hipCrosswalkPort.resolve",
 				"hazardousEvent.insert",
-				"auditLogPort.record",
 				"hipCrosswalkPort.stamp",
 				"workflow.insert",
 				"causalChain.saveEdge",
+				"auditLogPort.record",
 				"transactionRunner.run.resolving",
 				"logger.info",
 			]);
@@ -1193,10 +1193,10 @@ describe("CreateHazardousEventUseCase", () => {
 			expect(harness.callLog).toEqual([
 				"hipCrosswalkPort.resolve",
 				"hazardousEvent.insert",
-				"auditLogPort.record",
 				"hipCrosswalkPort.stamp",
 				"workflow.insert",
 				"spatialObservation.execute",
+				"auditLogPort.record",
 				"transactionRunner.run.resolving",
 				"logger.info",
 				"logger.info",
@@ -1269,7 +1269,6 @@ describe("CreateHazardousEventUseCase", () => {
 			expect(harness.callLog).toEqual([
 				"hipCrosswalkPort.resolve",
 				"hazardousEvent.insert",
-				"auditLogPort.record",
 				"hipCrosswalkPort.stamp",
 				"workflow.insert",
 				"spatialObservation.execute",
@@ -1388,12 +1387,23 @@ describe("CreateHazardousEventUseCase", () => {
 						userId: command.actingUserId,
 						action: "Create hazardous event",
 						oldValues: null,
-						newValues: expect.objectContaining({ id: savedEntity.id }),
+						newValues: expect.objectContaining({
+							id: savedEntity.id,
+							workflowStatus: "DRAFT",
+							causeId: null,
+							causalityExplanation: null,
+							spatialObservation: null,
+						}),
 						countryAccountsId: command.tenantId,
 					},
 					tx: fakeTx,
 				},
 			]);
+			const newValues = harness.auditLogPort.recordCalls[0].entry
+				.newValues as Record<string, unknown>;
+			expect(newValues).not.toHaveProperty("hazardDriverIds");
+			expect(newValues).not.toHaveProperty("fieldValues");
+			expect(newValues).not.toHaveProperty("customFieldValues");
 		});
 
 		it("propagates a rejection from record(), logging nothing (rollback proof needs the real adapter, not this fake)", async () => {
@@ -1405,7 +1415,7 @@ describe("CreateHazardousEventUseCase", () => {
 			await expect(harness.useCase.execute(command)).rejects.toBe(thrown);
 
 			expect(harness.hazardousEventRepository.insertCalls).toHaveLength(1);
-			expect(harness.workflowRepository.insertCalls).toHaveLength(0);
+			expect(harness.workflowRepository.insertCalls).toHaveLength(1);
 			expect(harness.logger.info).not.toHaveBeenCalled();
 		});
 	});

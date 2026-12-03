@@ -19,9 +19,12 @@ import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports
 import type { HazardousEventDto } from "../dto/HazardousEventDto";
 import {
 	HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-	mapHazardousEventFields,
 	toHazardousEventDto,
 } from "../dto/HazardousEventDto";
+import {
+	buildHazardousEventAuditSnapshot,
+	toSpatialObservationAuditSummary,
+} from "../auditSnapshot";
 import type {
 	RecordSpatialObservationCommand,
 	RecordSpatialObservationUseCase,
@@ -240,20 +243,6 @@ export class CreateHazardousEventUseCase {
 
 				const saved = await this.hazardousEventRepository.insert(newEvent, tx);
 
-				// Same tx as the insert (Decision 6); newValues kept raw, not JSON.stringify()'d (Decision 4).
-				await this.auditLogPort.record(
-					{
-						tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-						recordId: saved.id,
-						userId: command.actingUserId,
-						action: command.auditAction ?? "Create hazardous event",
-						oldValues: null,
-						newValues: mapHazardousEventFields(saved),
-						countryAccountsId: command.tenantId,
-					},
-					tx,
-				);
-
 				// Immediately after the event insert, same tx -- a stamp() failure rolls back the
 				// insert too (design.md Decision 17).
 				await this.hipCrosswalkPort.stamp(
@@ -292,6 +281,30 @@ export class CreateHazardousEventUseCase {
 							tx,
 						});
 				}
+
+				// Same tx as the insert and child writes (enriched audit snapshot).
+				await this.auditLogPort.record(
+					{
+						tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+						recordId: saved.id,
+						userId: command.actingUserId,
+						action: command.auditAction ?? "Create hazardous event",
+						oldValues: null,
+						newValues: buildHazardousEventAuditSnapshot(saved, {
+							causeId: cause?.id ?? null,
+							causalityExplanation:
+								cause !== undefined
+									? (command.causalityExplanation ?? null)
+									: null,
+							spatialObservation: toSpatialObservationAuditSummary(
+								savedSpatialObservation ?? null,
+							),
+							workflowStatus: savedWorkflow.status,
+						}),
+						countryAccountsId: command.tenantId,
+					},
+					tx,
+				);
 
 				return { saved, savedWorkflow, savedSpatialObservation };
 			}, command.tx);

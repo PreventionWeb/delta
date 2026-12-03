@@ -8,6 +8,7 @@ import type { IDivisionRepository } from "../ports/IDivisionRepository";
 import type { SpatialObservationDto } from "../dto/SpatialObservationDto";
 import { toSpatialObservationDto } from "../dto/SpatialObservationDto";
 import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
+import { toSpatialObservationAuditSummary } from "../auditSnapshot";
 import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 import { AuthorizationError, ValidationError } from "~/shared/errors";
@@ -182,6 +183,17 @@ export class RecordSpatialObservationUseCase {
 			command.confirmReplace === true,
 		);
 
+		const shouldAudit = Boolean(
+			command.auditAction && command.actingUserId && this.auditLogPort,
+		);
+		const previousObservation = shouldAudit
+			? await this.hazardousEventRepository.findCurrentSpatialObservation(
+					command.hazardousEventId,
+					command.tenantId,
+					command.tx,
+				)
+			: null;
+
 		const savedRecord =
 			await this.hazardousEventRepository.saveSpatialObservation(
 				command.hazardousEventId,
@@ -192,19 +204,20 @@ export class RecordSpatialObservationUseCase {
 
 		const dto = toSpatialObservationDto(savedRecord);
 
-		if (command.auditAction && command.actingUserId && this.auditLogPort) {
+		if (
+			shouldAudit &&
+			command.auditAction &&
+			command.actingUserId &&
+			this.auditLogPort
+		) {
 			await this.auditLogPort.record(
 				{
 					tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
 					recordId: command.hazardousEventId,
 					userId: command.actingUserId,
 					action: command.auditAction,
-					oldValues: null,
-					newValues: {
-						id: dto.id,
-						geometries: dto.geometries,
-						divisionIds: dto.divisionIds,
-					},
+					oldValues: toSpatialObservationAuditSummary(previousObservation),
+					newValues: toSpatialObservationAuditSummary(dto),
 					countryAccountsId: command.tenantId,
 				},
 				command.tx,
