@@ -4,7 +4,22 @@ import {
 	type HazardousEventProps,
 } from "../../domain/HazardousEvent";
 import type { Tx } from "~/db.server";
-import { ConflictError, NotFoundError, ValidationError } from "~/shared/errors";
+import {
+	AuthorizationError,
+	ConflictError,
+	NotFoundError,
+	ValidationError,
+} from "~/shared/errors";
+import type {
+	GetWorkflowInstanceByEntityQuery,
+	GetWorkflowInstanceByEntityUseCase,
+} from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { getPinoLogger } from "~/infrastructure/logging/PinoLogger.server";
+import {
+	WorkflowInstance,
+	type Status,
+} from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type {
 	IHazardousEventRepository,
 	SpatialObservationRecord,
@@ -210,6 +225,50 @@ class FakeDivisionRepository implements IDivisionRepository {
 	}
 }
 
+/** Records every query; returns `sequence` one per lookup, then `seeded` (default: no instance). */
+class FakeWorkflowLookup implements Pick<
+	GetWorkflowInstanceByEntityUseCase,
+	"execute"
+> {
+	readonly calls: GetWorkflowInstanceByEntityQuery[] = [];
+	sequence: (WorkflowInstance | Error | null)[] = [];
+
+	constructor(private readonly seeded: WorkflowInstance | null = null) {}
+
+	async execute(
+		query: GetWorkflowInstanceByEntityQuery,
+	): Promise<WorkflowInstance | null> {
+		this.calls.push(query);
+		const next = this.sequence.shift();
+		if (next instanceof Error) {
+			throw next;
+		}
+		return next !== undefined ? next : this.seeded;
+	}
+}
+
+function makeWorkflowIn(status: Status): WorkflowInstance {
+	const at = new Date("2026-01-02T00:00:00.000Z");
+	const submitted = status === "DRAFT" ? null : "user-1";
+	const published = status === "PUBLISHED" ? "user-1" : null;
+	return WorkflowInstance.create({
+		id: "workflow-he-1",
+		entityId: "he-1",
+		entityType: "HE",
+		status,
+		submittedByUserId: submitted,
+		submittedAt: submitted && at,
+		validatedByUserId: published,
+		validatedAt: published && at,
+		approvedByUserId: null,
+		approvedAt: null,
+		publishedByUserId: published,
+		publishedAt: published && at,
+		createdAt: at,
+		updatedAt: at,
+	});
+}
+
 const baseHazardousEventProps: HazardousEventProps = {
 	id: "he-1",
 	tenantId: "tenant-1",
@@ -280,6 +339,7 @@ function createHarness(
 	options: {
 		events?: readonly HazardousEvent[];
 		validDivisionIds?: ReadonlySet<string>;
+		workflow?: WorkflowInstance | null;
 	} = {},
 ) {
 	const hazardousEventRepository = new FakeHazardousEventRepository(
@@ -288,11 +348,18 @@ function createHarness(
 	const divisionRepository = new FakeDivisionRepository(
 		options.validDivisionIds ?? new Set(),
 	);
+	const workflowLookup = new FakeWorkflowLookup(options.workflow);
 	const useCase = new RecordSpatialObservationUseCase(
 		hazardousEventRepository,
 		divisionRepository,
+		workflowLookup,
 	);
-	return { hazardousEventRepository, divisionRepository, useCase };
+	return {
+		hazardousEventRepository,
+		divisionRepository,
+		workflowLookup,
+		useCase,
+	};
 }
 
 /** Captures a rejected promise's reason without a repeated `execute()` call (would double-count side-effect assertions); throws if the promise unexpectedly resolves. */
@@ -875,10 +942,7 @@ describe("RecordSpatialObservationUseCase", () => {
 			);
 		});
 
-		// This use case no longer logs its own success -- moved to UpdateHazardousEventUseCase,
-		// its only current caller, so the log fires only after the outer transaction commits
-		// (design.md Decision 6 addendum). See UpdateHazardousEvent.test.ts for the migrated
-		// coverage.
+		// Success is logged by the callers, after their transaction (design.md Decision 6 addendum).
 	});
 
 	describe("tx threading (design.md Decision 9)", () => {
@@ -936,6 +1000,266 @@ describe("RecordSpatialObservationUseCase", () => {
 			expect(
 				harness.divisionRepository.findValidDivisionIdsCalls[0].tx,
 			).toBeUndefined();
+		});
+	});
+});
+
+describe("RecordSpatialObservationUseCase: workflow edit lock (6n)", () => {
+	const observationTime = new Date("2026-01-02T00:00:00.000Z");
+
+	type Harness = ReturnType<typeof createHarness>;
+
+	function expectLockRefusal(error: unknown, workflowStatus: Status) {
+		expect(error).toBeInstanceOf(AuthorizationError);
+		expect((error as AuthorizationError).message).toBe(
+			"Record cannot be edited in its current workflow status",
+		);
+		expect((error as AuthorizationError).context).toStrictEqual({
+			reason: "EDIT_LOCKED",
+			hazardousEventId: "he-1",
+			workflowStatus,
+		});
+	}
+
+	function expectNoSpatialWork(harness: Harness) {
+		expect(harness.divisionRepository.findValidDivisionIdsCalls).toEqual([]);
+		expect(
+			harness.hazardousEventRepository.findSpatialObservationByTimeCalls,
+		).toEqual([]);
+		expect(
+			harness.hazardousEventRepository.saveSpatialObservationCalls,
+		).toEqual([]);
+	}
+
+	it.each(["SUBMITTED", "APPROVED", "PUBLISHED"] as const)(
+		"refuses a reading for an event in %s, with no role in the command and no spatial work",
+		async (status) => {
+			const harness = createHarness({ workflow: makeWorkflowIn(status) });
+
+			const error = await captureRejection(
+				harness.useCase.execute(makeCommand()),
+			);
+
+			expectLockRefusal(error, status);
+			expectNoSpatialWork(harness);
+		},
+	);
+
+	it("refuses a confirmed replace on a PUBLISHED event", async () => {
+		const harness = createHarness({ workflow: makeWorkflowIn("PUBLISHED") });
+		harness.hazardousEventRepository.seedSpatialObservation(
+			"he-1",
+			makeSpatialObservationRecord({ observationTime }),
+		);
+
+		const error = await captureRejection(
+			harness.useCase.execute(
+				makeCommand({ observationTime, confirmReplace: true }),
+			),
+		);
+
+		expectLockRefusal(error, "PUBLISHED");
+		expectNoSpatialWork(harness);
+	});
+
+	it.each(["DRAFT", "REVISION_REQUESTED", "REJECTED", null] as const)(
+		"records a reading for an event in %s as before",
+		async (status) => {
+			const harness = createHarness({
+				workflow: status === null ? null : makeWorkflowIn(status),
+			});
+
+			const dto = await harness.useCase.execute(
+				makeCommand({ observationTime }),
+			);
+
+			expect(dto).toMatchObject({
+				hazardousEventId: "he-1",
+				observationTime: observationTime.toISOString(),
+			});
+			expect(
+				harness.hazardousEventRepository.saveSpatialObservationCalls,
+			).toHaveLength(1);
+		},
+	);
+
+	describe("precedence", () => {
+		it("reports NotFoundError for another tenant's locked event", async () => {
+			const harness = createHarness({ workflow: makeWorkflowIn("PUBLISHED") });
+
+			const error = await captureRejection(
+				harness.useCase.execute(makeCommand({ tenantId: "tenant-2" })),
+			);
+
+			expect(error).toBeInstanceOf(NotFoundError);
+		});
+
+		it("reports the lock, not an invalid observationTime", async () => {
+			const harness = createHarness({ workflow: makeWorkflowIn("SUBMITTED") });
+
+			const error = await captureRejection(
+				harness.useCase.execute(
+					makeCommand({ observationTime: new Date("garbage") }),
+				),
+			);
+
+			expectLockRefusal(error, "SUBMITTED");
+		});
+
+		it("reports the lock, not a duplicate observationTime", async () => {
+			const harness = createHarness({ workflow: makeWorkflowIn("APPROVED") });
+			harness.hazardousEventRepository.seedSpatialObservation(
+				"he-1",
+				makeSpatialObservationRecord({ observationTime }),
+			);
+
+			const error = await captureRejection(
+				harness.useCase.execute(makeCommand({ observationTime })),
+			);
+
+			expectLockRefusal(error, "APPROVED");
+		});
+
+		it("reports the lock, not an invalid division or geometry", async () => {
+			const harness = createHarness({ workflow: makeWorkflowIn("SUBMITTED") });
+
+			const error = await captureRejection(
+				harness.useCase.execute(
+					makeCommand({ divisionIds: ["no-such-division"], geometries: ["x"] }),
+				),
+			);
+
+			expectLockRefusal(error, "SUBMITTED");
+		});
+
+		it.each(["hazardousEventId", "tenantId"])(
+			"reports an empty %s before the lock",
+			async (field) => {
+				const harness = createHarness({
+					workflow: makeWorkflowIn("PUBLISHED"),
+				});
+
+				const error = await captureRejection(
+					harness.useCase.execute(makeCommand({ [field]: "" })),
+				);
+
+				expect(error).toBeInstanceOf(ValidationError);
+			},
+		);
+	});
+
+	describe("status read", () => {
+		it.each([
+			["the caller's tx", {} as Tx],
+			["no tx when none is given", undefined],
+		])("looks the event up once, on %s", async (_label, tx) => {
+			const harness = createHarness({ workflow: makeWorkflowIn("DRAFT") });
+
+			await harness.useCase.execute(makeCommand({ tx }));
+
+			const { calls } = harness.workflowLookup;
+			expect(calls).toHaveLength(1);
+			expect(calls[0]).toMatchObject({ entityId: "he-1", entityType: "HE" });
+			expect(calls[0].tx).toBe(tx);
+		});
+
+		it("saves when the read precedes the transition, and refuses once a read sees it", async () => {
+			const harness = createHarness();
+			harness.workflowLookup.sequence = [
+				makeWorkflowIn("DRAFT"),
+				makeWorkflowIn("SUBMITTED"),
+			];
+
+			await harness.useCase.execute(makeCommand({ observationTime }));
+			const error = await captureRejection(
+				harness.useCase.execute(makeCommand()),
+			);
+
+			expectLockRefusal(error, "SUBMITTED");
+			expect(
+				harness.hazardousEventRepository.saveSpatialObservationCalls,
+			).toHaveLength(1);
+		});
+
+		it("refuses both of two concurrent readings for a PUBLISHED event", async () => {
+			const harness = createHarness({ workflow: makeWorkflowIn("PUBLISHED") });
+
+			const outcomes = await Promise.allSettled([
+				harness.useCase.execute(makeCommand()),
+				harness.useCase.execute(makeCommand()),
+			]);
+
+			for (const outcome of outcomes) {
+				expect(outcome.status).toBe("rejected");
+				expectLockRefusal(
+					(outcome as PromiseRejectedResult).reason,
+					"PUBLISHED",
+				);
+			}
+			expectNoSpatialWork(harness);
+		});
+	});
+
+	describe("a corrupt workflow (6n D12)", () => {
+		const cause = new ValidationError("SUBMITTED requires submittedAt");
+		const corrupted = new WorkflowInstanceCorruptedError("he-1", "HE", {
+			cause,
+		});
+
+		it.each([
+			["without tx", {}],
+			["with tx", { tx: {} as Tx }],
+			["with a confirmed replace", { observationTime, confirmReplace: true }],
+			["with an invalid observationTime", { observationTime: new Date("x") }],
+		])("refuses with no spatial work and no log, %s", async (_l, overrides) => {
+			const harness = createHarness();
+			harness.workflowLookup.sequence = [corrupted];
+			const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
+				vi.spyOn(getPinoLogger(), level).mockImplementation(() => {}),
+			);
+
+			try {
+				const error = await captureRejection(
+					harness.useCase.execute(makeCommand(overrides)),
+				);
+
+				expect(error).toBe(corrupted);
+				expect((error as Error).cause).toBe(cause);
+				expectNoSpatialWork(harness);
+				for (const spy of spies) {
+					expect(spy).not.toHaveBeenCalled();
+				}
+			} finally {
+				spies.forEach((spy) => spy.mockRestore());
+			}
+		});
+
+		it("reports NotFoundError for another tenant's event, with no workflow read", async () => {
+			const harness = createHarness();
+			harness.workflowLookup.sequence = [corrupted];
+
+			const error = await captureRejection(
+				harness.useCase.execute(makeCommand({ tenantId: "tenant-2" })),
+			);
+
+			expect(error).toBeInstanceOf(NotFoundError);
+			expect(harness.workflowLookup.calls).toEqual([]);
+		});
+
+		it("refuses both of two concurrent readings", async () => {
+			const harness = createHarness();
+			harness.workflowLookup.sequence = [corrupted, corrupted];
+
+			const outcomes = await Promise.allSettled([
+				harness.useCase.execute(makeCommand()),
+				harness.useCase.execute(makeCommand()),
+			]);
+
+			expect(outcomes).toEqual([
+				{ status: "rejected", reason: corrupted },
+				{ status: "rejected", reason: corrupted },
+			]);
+			expectNoSpatialWork(harness);
 		});
 	});
 });

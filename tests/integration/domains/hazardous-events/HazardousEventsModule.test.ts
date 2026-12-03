@@ -292,11 +292,15 @@ describe("HazardousEventsModule", () => {
 			const fields = useCase as unknown as {
 				hazardousEventRepository: unknown;
 				divisionRepository: unknown;
+				getWorkflowInstanceByEntityUseCase: unknown;
 			};
 			expect(fields.hazardousEventRepository).toBe(
 				module.get(HAZARDOUS_EVENT_REPOSITORY),
 			);
 			expect(fields.divisionRepository).toBe(module.get(DIVISION_REPOSITORY));
+			expect(fields.getWorkflowInstanceByEntityUseCase).toBe(
+				module.get(GetWorkflowInstanceByEntityUseCase),
+			);
 		});
 
 		it("CreateHazardousEventUseCase resolves with its six dependencies correctly positioned", async () => {
