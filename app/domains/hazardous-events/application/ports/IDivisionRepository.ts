@@ -11,4 +11,11 @@ export interface IDivisionRepository {
 		tenantId: string,
 		tx?: Tx,
 	): Promise<ReadonlySet<string>>;
+
+	/** Localized `name` maps (`{ en: "...", ar: "..." }`) for the subset of `ids` present in `division` under `tenantId`. */
+	findNamesByIds(
+		ids: readonly string[],
+		tenantId: string,
+		tx?: Tx,
+	): Promise<ReadonlyMap<string, Record<string, string>>>;
 }

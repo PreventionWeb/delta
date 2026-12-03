@@ -7,13 +7,16 @@ import type {
 import type { IDivisionRepository } from "../ports/IDivisionRepository";
 import type { SpatialObservationDto } from "../dto/SpatialObservationDto";
 import { toSpatialObservationDto } from "../dto/SpatialObservationDto";
-import { ValidationError } from "~/shared/errors";
+import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
+import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
+import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
+import { AuthorizationError, ValidationError } from "~/shared/errors";
 import { assertNonEmptyString } from "../assertNonEmptyString";
+import { isStatusAwareEditBlocked } from "../editPolicy";
 
 /**
  * Input for RecordSpatialObservationUseCase. Omits id/createdAt/updatedAt -- generated or
- * defaulted internally. No actingUserId: unlike HazardousEventProps,
- * SpatialObservationProps has no attribution fields to feed.
+ * defaulted internally.
  */
 export interface RecordSpatialObservationCommand {
 	tenantId: string;
@@ -27,6 +30,11 @@ export interface RecordSpatialObservationCommand {
 	confirmReplace?: boolean;
 	/** Participates in a caller's own open transaction when present (threaded in Section 9). */
 	tx?: Tx;
+	/** When provided alongside `getWorkflowInstanceByEntityUseCase`, enforces status-aware edit policy. */
+	actingUserRole?: string | null;
+	/** When provided alongside `auditAction` and `auditLogPort`, records an audit_logs entry. */
+	actingUserId?: string;
+	auditAction?: string;
 }
 
 /** Same predicate as SpatialObservation.ts's own isInvalidDate -- redefined locally to keep each
@@ -72,6 +80,11 @@ export class RecordSpatialObservationUseCase {
 	constructor(
 		private readonly hazardousEventRepository: IHazardousEventRepository,
 		private readonly divisionRepository: IDivisionRepository,
+		private readonly getWorkflowInstanceByEntityUseCase?: Pick<
+			GetWorkflowInstanceByEntityUseCase,
+			"execute"
+		>,
+		private readonly auditLogPort?: Pick<IAuditLogPort, "record">,
 	) {}
 
 	async execute(
@@ -89,6 +102,27 @@ export class RecordSpatialObservationUseCase {
 			command.tenantId,
 			command.tx,
 		);
+
+		if (
+			command.actingUserRole !== undefined &&
+			this.getWorkflowInstanceByEntityUseCase
+		) {
+			const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
+				entityId: command.hazardousEventId,
+				entityType: "HE",
+				tx: command.tx,
+			});
+			if (
+				isStatusAwareEditBlocked(
+					command.actingUserRole,
+					workflow?.status ?? null,
+				)
+			) {
+				throw new AuthorizationError(
+					"Record cannot be edited in its current workflow status",
+				);
+			}
+		}
 
 		// Only `undefined` counts as omitted -- an explicit non-Date value (including null)
 		// must fail the shape guard below, not silently become "now".
@@ -156,6 +190,27 @@ export class RecordSpatialObservationUseCase {
 				command.tx,
 			);
 
-		return toSpatialObservationDto(savedRecord);
+		const dto = toSpatialObservationDto(savedRecord);
+
+		if (command.auditAction && command.actingUserId && this.auditLogPort) {
+			await this.auditLogPort.record(
+				{
+					tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+					recordId: command.hazardousEventId,
+					userId: command.actingUserId,
+					action: command.auditAction,
+					oldValues: null,
+					newValues: {
+						id: dto.id,
+						geometries: dto.geometries,
+						divisionIds: dto.divisionIds,
+					},
+					countryAccountsId: command.tenantId,
+				},
+				command.tx,
+			);
+		}
+
+		return dto;
 	}
 }

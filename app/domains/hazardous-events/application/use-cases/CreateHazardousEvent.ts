@@ -68,6 +68,8 @@ export interface CreateHazardousEventCommand {
 	>;
 	/** A batch caller's open transaction: every read and write runs on it, as a savepoint (NOD-12). */
 	tx?: Tx;
+	/** Optional override for the audit_logs.action label (defaults to "Create hazardous event"). */
+	auditAction?: string;
 }
 
 /** `""`/`undefined` both count as absent -- narrowed once so downstream code agrees without a cast; a non-string `causeId` throws rather than silently no-op. */
@@ -244,7 +246,7 @@ export class CreateHazardousEventUseCase {
 						tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
 						recordId: saved.id,
 						userId: command.actingUserId,
-						action: "Create hazardous event",
+						action: command.auditAction ?? "Create hazardous event",
 						oldValues: null,
 						newValues: mapHazardousEventFields(saved),
 						countryAccountsId: command.tenantId,

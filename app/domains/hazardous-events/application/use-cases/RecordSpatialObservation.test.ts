@@ -122,6 +122,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		throw new Error("not used by RecordSpatialObservationUseCase's own tests");
 	}
 
+	async findSpatialObservations(): Promise<never> {
+		throw new Error("not used by RecordSpatialObservationUseCase's own tests");
+	}
+
 	async findSpatialObservationByTime(
 		hazardousEventId: string,
 		observationTime: Date,
@@ -199,6 +203,10 @@ class FakeDivisionRepository implements IDivisionRepository {
 	): Promise<ReadonlySet<string>> {
 		this.findValidDivisionIdsCalls.push({ ids, tenantId, tx });
 		return new Set(ids.filter((id) => this.validDivisionIds.has(id)));
+	}
+
+	async findNamesByIds(): Promise<never> {
+		throw new Error("not used by RecordSpatialObservationUseCase's own tests");
 	}
 }
 

@@ -1,9 +1,10 @@
 import { Injectable, Inject } from "@nestjs/common";
-import { asc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 
 import type { Dr } from "~/db.server";
 import { DRIZZLE_CLIENT } from "~/infrastructure/DrizzleProvider.server";
+import { sectorTable } from "~/drizzle/schema/sectorTable";
 import { specificHazardTable } from "./specificHazardTable";
 import { hazardClusterTable } from "./hazardClusterTable";
 import { hazardTypeTable } from "./hazardTypeTable";
@@ -11,6 +12,7 @@ import { textContentTable } from "~/domains/shared/infrastructure/textContentTab
 import type {
 	HazardTaxonomyOptions,
 	ISpecificHazardTaxonomyRepository,
+	SectorOption,
 	SourceRefQuery,
 	SourceRefResolution,
 	SpecificHazardTaxonomyNames,
@@ -33,6 +35,35 @@ function textList(values: readonly string[]): SQL {
 const specificHazardName = alias(textContentTable, "specific_hazard_name");
 const hazardClusterName = alias(textContentTable, "hazard_cluster_name");
 const hazardTypeName = alias(textContentTable, "hazard_type_name");
+const parentSectorTable = alias(sectorTable, "parent_sector");
+
+function pickLocalizedSectorName(
+	name: Record<string, string> | null | undefined,
+): string {
+	if (!name || typeof name !== "object") return "";
+	if (typeof name.en === "string" && name.en.trim().length > 0) {
+		return name.en.trim();
+	}
+	for (const value of Object.values(name)) {
+		if (typeof value === "string" && value.trim().length > 0) {
+			return value.trim();
+		}
+	}
+	return "";
+}
+
+function formatSectorOption(row: {
+	id: string;
+	name: Record<string, string> | null;
+	parentName: Record<string, string> | null;
+}): SectorOption {
+	const child = pickLocalizedSectorName(row.name);
+	const parent = pickLocalizedSectorName(row.parentName);
+	return {
+		id: row.id,
+		name: parent ? `${child} (${parent})` : child,
+	};
+}
 
 @Injectable()
 export class DrizzleSpecificHazardTaxonomyRepository implements ISpecificHazardTaxonomyRepository {
@@ -78,7 +109,7 @@ export class DrizzleSpecificHazardTaxonomyRepository implements ISpecificHazardT
 	}
 
 	async listAll(): Promise<HazardTaxonomyOptions> {
-		const [types, clusters, specificHazards] = await Promise.all([
+		const [types, clusters, specificHazards, sectorRows] = await Promise.all([
 			this.db
 				.select({
 					id: hazardTypeTable.id,
@@ -115,9 +146,46 @@ export class DrizzleSpecificHazardTaxonomyRepository implements ISpecificHazardT
 					eq(textContentTable.id, specificHazardTable.nameTextContentId),
 				)
 				.orderBy(asc(textContentTable.originalText)),
+			this.db
+				.select({
+					id: sectorTable.id,
+					name: sectorTable.name,
+					parentName: parentSectorTable.name,
+				})
+				.from(sectorTable)
+				.leftJoin(
+					parentSectorTable,
+					eq(parentSectorTable.id, sectorTable.parentId),
+				)
+				.where(eq(sectorTable.level, 2)),
 		]);
 
-		return { types, clusters, specificHazards };
+		const sectors = sectorRows
+			.map(formatSectorOption)
+			.sort((a, b) => a.name.localeCompare(b.name));
+
+		return { types, clusters, specificHazards, sectors };
+	}
+
+	async findSectorsByIds(
+		ids: readonly string[],
+	): Promise<ReadonlyMap<string, SectorOption>> {
+		if (ids.length === 0) return new Map();
+
+		const rows = await this.db
+			.select({
+				id: sectorTable.id,
+				name: sectorTable.name,
+				parentName: parentSectorTable.name,
+			})
+			.from(sectorTable)
+			.leftJoin(
+				parentSectorTable,
+				eq(parentSectorTable.id, sectorTable.parentId),
+			)
+			.where(and(eq(sectorTable.level, 2), inArray(sectorTable.id, [...ids])));
+
+		return new Map(rows.map((row) => [row.id, formatSectorOption(row)]));
 	}
 
 	async findAnySpecificHazardId(): Promise<string | null> {

@@ -5,6 +5,7 @@ import type {
 	IEventCausalityRepository,
 } from "~/domains/event-causality/application/ports/IEventCausalityRepository";
 import type { DeleteWorkflowInstanceUseCase } from "~/domains/validation-workflow/application/use-cases/DeleteWorkflowInstance";
+import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import type { IAttachmentStoragePort } from "~/domains/shared/attachments/application/ports/IAttachmentStoragePort";
@@ -14,13 +15,22 @@ import {
 	mapHazardousEventFields,
 } from "../dto/HazardousEventDto";
 import { deleteAttachmentFiles } from "./deleteAttachmentFiles";
-import { ConflictError, NotFoundError } from "~/shared/errors";
+import {
+	AuthorizationError,
+	ConflictError,
+	NotFoundError,
+} from "~/shared/errors";
 import { assertNonEmptyString } from "../assertNonEmptyString";
+import { isStatusAwareDeleteBlocked } from "../editPolicy";
 
 export interface DeleteHazardousEventCommand {
 	id: string;
 	tenantId: string;
 	actingUserId: string;
+	/** Optional override for the audit_logs.action label (defaults to "delete"). */
+	auditAction?: string;
+	/** When provided, enforces status-aware delete policy before mutating. */
+	actingUserRole?: string | null;
 }
 
 export type DeleteHazardousEventDependent =
@@ -75,6 +85,10 @@ export class DeleteHazardousEventUseCase {
 			"delete"
 		>,
 		private readonly auditLogPort: Pick<IAuditLogPort, "record">,
+		private readonly getWorkflowInstanceByEntityUseCase?: Pick<
+			GetWorkflowInstanceByEntityUseCase,
+			"execute"
+		>,
 	) {}
 
 	async execute(command: DeleteHazardousEventCommand): Promise<void> {
@@ -85,6 +99,27 @@ export class DeleteHazardousEventUseCase {
 		// Unlocked, unchanged -- still throws NotFoundError unconditionally for a genuinely
 		// missing or foreign-tenant id (design.md Decision 8).
 		await this.hazardousEventRepository.findById(command.id, command.tenantId);
+
+		if (
+			command.actingUserRole !== undefined &&
+			this.getWorkflowInstanceByEntityUseCase
+		) {
+			const existingWorkflow =
+				await this.getWorkflowInstanceByEntityUseCase.execute({
+					entityId: command.id,
+					entityType: "HE",
+				});
+			if (
+				isStatusAwareDeleteBlocked(
+					command.actingUserRole,
+					existingWorkflow?.status ?? null,
+				)
+			) {
+				throw new AuthorizationError(
+					"Record cannot be deleted in its current workflow status",
+				);
+			}
+		}
 
 		const deleted = await this.transactionRunner.run(async (tx) => {
 			let locked;
@@ -151,7 +186,7 @@ export class DeleteHazardousEventUseCase {
 					tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
 					recordId: command.id,
 					userId: command.actingUserId,
-					action: "delete",
+					action: command.auditAction ?? "delete",
 					oldValues: mapHazardousEventFields(locked),
 					newValues: null,
 					countryAccountsId: command.tenantId,

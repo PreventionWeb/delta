@@ -226,6 +226,20 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		);
 	}
 
+	async findSpatialObservations(
+		hazardousEventId: string,
+		_tenantId: string,
+		_tx?: Tx,
+	): Promise<SpatialObservationRecord[]> {
+		return [...this.spatialObservations.values()]
+			.filter(
+				(observation) => observation.hazardousEventId === hazardousEventId,
+			)
+			.sort(
+				(a, b) => b.observationTime.getTime() - a.observationTime.getTime(),
+			);
+	}
+
 	async findSpatialObservationByTime(
 		hazardousEventId: string,
 		observationTime: Date,
