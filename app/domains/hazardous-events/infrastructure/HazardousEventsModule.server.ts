@@ -196,12 +196,24 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 			useFactory: (
 				hazardousEventRepository: IHazardousEventRepository,
 				divisionRepository: IDivisionRepository,
+				getWorkflowInstanceByEntityUseCase: Pick<
+					GetWorkflowInstanceByEntityUseCase,
+					"execute"
+				>,
+				auditLogPort: IAuditLogPort,
 			) =>
 				new RecordSpatialObservationUseCase(
 					hazardousEventRepository,
 					divisionRepository,
+					getWorkflowInstanceByEntityUseCase,
+					auditLogPort,
 				),
-			inject: [HAZARDOUS_EVENT_REPOSITORY, DIVISION_REPOSITORY],
+			inject: [
+				HAZARDOUS_EVENT_REPOSITORY,
+				DIVISION_REPOSITORY,
+				GetWorkflowInstanceByEntityUseCase,
+				AUDIT_LOG_PORT,
+			],
 		},
 		{
 			provide: ListSpatialObservationsUseCase,
@@ -273,6 +285,10 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 				transactionRunner: ITransactionRunner,
 				attachmentStoragePort: IAttachmentStoragePort,
 				auditLogPort: IAuditLogPort,
+				getWorkflowInstanceByEntityUseCase: Pick<
+					GetWorkflowInstanceByEntityUseCase,
+					"execute"
+				>,
 			) =>
 				new DeleteHazardousEventUseCase(
 					getPinoLogger(),
@@ -283,6 +299,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 					transactionRunner,
 					attachmentStoragePort,
 					auditLogPort,
+					getWorkflowInstanceByEntityUseCase,
 				),
 			inject: [
 				HAZARDOUS_EVENT_REPOSITORY,
@@ -292,6 +309,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 				TRANSACTION_RUNNER,
 				ATTACHMENT_STORAGE_PORT,
 				AUDIT_LOG_PORT,
+				GetWorkflowInstanceByEntityUseCase,
 			],
 		},
 		{
@@ -345,18 +363,27 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 				attachmentRepository: IHazardousEventAttachmentRepository,
 				storageService: IHazardousEventAttachmentStorageService,
 				taxonomyRepository: ISpecificHazardTaxonomyRepository,
+				getWorkflowInstanceByEntityUseCase: Pick<
+					GetWorkflowInstanceByEntityUseCase,
+					"execute"
+				>,
+				auditLogPort: IAuditLogPort,
 			) =>
 				new AddHazardousEventAttachmentUseCase(
 					hazardousEventRepository,
 					attachmentRepository,
 					storageService,
 					taxonomyRepository,
+					getWorkflowInstanceByEntityUseCase,
+					auditLogPort,
 				),
 			inject: [
 				HAZARDOUS_EVENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
 				SPECIFIC_HAZARD_TAXONOMY_REPOSITORY,
+				GetWorkflowInstanceByEntityUseCase,
+				AUDIT_LOG_PORT,
 			],
 		},
 		{
@@ -380,16 +407,25 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 				hazardousEventRepository: IHazardousEventRepository,
 				attachmentRepository: IHazardousEventAttachmentRepository,
 				storageService: IHazardousEventAttachmentStorageService,
+				getWorkflowInstanceByEntityUseCase: Pick<
+					GetWorkflowInstanceByEntityUseCase,
+					"execute"
+				>,
+				auditLogPort: IAuditLogPort,
 			) =>
 				new DeleteHazardousEventAttachmentUseCase(
 					hazardousEventRepository,
 					attachmentRepository,
 					storageService,
+					getWorkflowInstanceByEntityUseCase,
+					auditLogPort,
 				),
 			inject: [
 				HAZARDOUS_EVENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
+				GetWorkflowInstanceByEntityUseCase,
+				AUDIT_LOG_PORT,
 			],
 		},
 		{

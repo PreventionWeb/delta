@@ -7,8 +7,12 @@ import type {
 } from "../ports/IHazardousEventAttachmentRepository";
 import type { IHazardousEventAttachmentStorageService } from "../ports/IHazardousEventAttachmentStorageService";
 import type { ISpecificHazardTaxonomyRepository } from "../ports/ISpecificHazardTaxonomyRepository";
+import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
+import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
+import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
 import { assertNonEmptyString } from "../assertNonEmptyString";
-import { ValidationError } from "~/shared/errors";
+import { isStatusAwareEditBlocked } from "../editPolicy";
+import { AuthorizationError, ValidationError } from "~/shared/errors";
 
 export interface AddHazardousEventAttachmentCommand {
 	tenantId: string;
@@ -27,6 +31,9 @@ export interface AddHazardousEventAttachmentCommand {
 		mimeType: string;
 		buffer: Buffer;
 	};
+	actingUserId?: string;
+	actingUserRole?: string | null;
+	auditAction?: string;
 }
 
 export interface HazardousEventAttachmentDto {
@@ -93,6 +100,11 @@ export class AddHazardousEventAttachmentUseCase {
 			ISpecificHazardTaxonomyRepository,
 			"findSectorsByIds"
 		>,
+		private readonly getWorkflowInstanceByEntityUseCase?: Pick<
+			GetWorkflowInstanceByEntityUseCase,
+			"execute"
+		>,
+		private readonly auditLogPort?: Pick<IAuditLogPort, "record">,
 	) {}
 
 	private async resolveTags(
@@ -127,6 +139,26 @@ export class AddHazardousEventAttachmentUseCase {
 			command.hazardousEventId,
 			command.tenantId,
 		);
+
+		if (
+			command.actingUserRole !== undefined &&
+			this.getWorkflowInstanceByEntityUseCase
+		) {
+			const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
+				entityId: command.hazardousEventId,
+				entityType: "HE",
+			});
+			if (
+				isStatusAwareEditBlocked(
+					command.actingUserRole,
+					workflow?.status ?? null,
+				)
+			) {
+				throw new AuthorizationError(
+					"Record cannot be edited in its current workflow status",
+				);
+			}
+		}
 
 		const resolvedTags = await this.resolveTags(command.tagIds);
 
@@ -226,7 +258,7 @@ export class AddHazardousEventAttachmentUseCase {
 			throw err;
 		}
 
-		return {
+		const dto: HazardousEventAttachmentDto = {
 			id: record.id,
 			hazardousEventId: record.hazardousEventId,
 			type: record.type,
@@ -240,5 +272,19 @@ export class AddHazardousEventAttachmentUseCase {
 			createdAt: record.createdAt.toISOString(),
 			updatedAt: record.updatedAt.toISOString(),
 		};
+
+		if (command.auditAction && command.actingUserId && this.auditLogPort) {
+			await this.auditLogPort.record({
+				tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+				recordId: command.hazardousEventId,
+				userId: command.actingUserId,
+				action: command.auditAction,
+				oldValues: null,
+				newValues: dto,
+				countryAccountsId: command.tenantId,
+			});
+		}
+
+		return dto;
 	}
 }

@@ -3,7 +3,10 @@ import fsPromises from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { Injectable } from "@nestjs/common";
-import ContentRepeaterFileValidator from "~/components/ContentRepeater/FileValidator";
+import {
+	isValidAttachmentExtension,
+	isValidAttachmentFileSize,
+} from "~/domains/shared/attachments/domain/attachmentFileConstraints";
 import { BASE_UPLOAD_PATH } from "~/utils/paths";
 import { ValidationError } from "~/shared/errors";
 import type {
@@ -92,11 +95,11 @@ export class DiskHazardousEventAttachmentStorageService implements IHazardousEve
 			throw new ValidationError("File name is required");
 		}
 
-		if (!ContentRepeaterFileValidator.isValidExtension(safeOriginalName)) {
+		if (!isValidAttachmentExtension(safeOriginalName)) {
 			throw new ValidationError("Invalid file type");
 		}
 
-		if (!ContentRepeaterFileValidator.isValidSize(input.buffer.length)) {
+		if (!isValidAttachmentFileSize(input.buffer.length)) {
 			throw new ValidationError("File exceeds max size (10MB)");
 		}
 

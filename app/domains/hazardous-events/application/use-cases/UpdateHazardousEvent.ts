@@ -37,9 +37,14 @@ import type {
 import type { Tx } from "~/db.server";
 import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
-import { ConcurrentModificationError, ValidationError } from "~/shared/errors";
+import {
+	AuthorizationError,
+	ConcurrentModificationError,
+	ValidationError,
+} from "~/shared/errors";
 import { assertNonEmptyString } from "../assertNonEmptyString";
 import { assertAttachmentInputsAllowed } from "../attachmentInputPolicy";
+import { isStatusAwareEditBlocked } from "../editPolicy";
 
 // Local override, not HazardousEventDetailDto/HazardousEventListItemDto (wrong semantics for
 // Update) -- same Omit-and-override shape as both, repeated rather than generalized (design.md Decision 3).
@@ -85,6 +90,8 @@ export interface UpdateHazardousEventCommand {
 	expectedUpdatedAt?: Date | null;
 	/** Optional override for the audit_logs.action label (defaults to "Update hazardous event"). */
 	auditAction?: string;
+	/** When provided, enforces status-aware edit policy before mutating. */
+	actingUserRole?: string | null;
 }
 
 /** Locks against the caller's own earlier read, not only this use case's fresh one. */
@@ -255,6 +262,18 @@ export class UpdateHazardousEventUseCase {
 				entityType: "HE",
 				tx: command.tx,
 			});
+
+		if (
+			command.actingUserRole !== undefined &&
+			isStatusAwareEditBlocked(
+				command.actingUserRole,
+				existingWorkflow?.status ?? null,
+			)
+		) {
+			throw new AuthorizationError(
+				"Record cannot be edited in its current workflow status",
+			);
+		}
 
 		const causeAction = resolveCauseAction(command);
 

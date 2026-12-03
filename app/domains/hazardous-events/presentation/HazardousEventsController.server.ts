@@ -52,10 +52,12 @@ import {
 import { CreateHazardousEventRequest } from "./dto/CreateHazardousEventRequest";
 import { UpdateHazardousEventRequest } from "./dto/UpdateHazardousEventRequest";
 import { RecordSpatialObservationRequest } from "./dto/RecordSpatialObservationRequest";
-import { CreateLinkAttachmentRequest } from "./dto/CreateHazardousEventAttachmentRequest";
-import { AuthorizationError, ValidationError } from "~/shared/errors";
-import { isStatusAwareEditBlocked } from "~/domains/hazardous-events/application/editPolicy";
-import { isStatusAwareDeleteBlocked } from "./web/isStatusAwareDeleteBlocked";
+import {
+	CreateLinkAttachmentRequest,
+	parseFileAttachmentMultipartBody,
+} from "./dto/CreateHazardousEventAttachmentRequest";
+import { ValidationError } from "~/shared/errors";
+import { MAX_ATTACHMENT_FILE_SIZE } from "~/domains/shared/attachments/domain/attachmentFileConstraints";
 import {
 	HazardousEventResponseSchema,
 	UpdateHazardousEventResponseSchema,
@@ -80,13 +82,9 @@ import { AddHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/a
 import { ListHazardousEventAttachmentsUseCase } from "~/domains/hazardous-events/application/use-cases/ListHazardousEventAttachments";
 import { DeleteHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEventAttachment";
 import { DownloadHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/DownloadHazardousEventAttachment";
-import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "~/domains/hazardous-events/application/dto/HazardousEventDto";
-import { AUDIT_LOG_PORT } from "~/domains/shared/audit-log/infrastructure/AuditLogPortToken";
-import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 
 import { parsePagination } from "./web/parsePagination";
 import { parseHazardousEventListFilters } from "./web/parseHazardousEventListFilters";
-import ContentRepeaterFileValidator from "~/components/ContentRepeater/FileValidator";
 
 // 422 for bodies vs. ZodValidationPipe's 400 default for :id (design.md Decision 4).
 // DTO passed explicitly per instance — inferred param metatype isn't reliable under this project's build.
@@ -129,41 +127,7 @@ export class HazardousEventsController {
 		private readonly deleteHazardousEventAttachmentUseCase: DeleteHazardousEventAttachmentUseCase,
 		@Inject(DownloadHazardousEventAttachmentUseCase)
 		private readonly downloadHazardousEventAttachmentUseCase: DownloadHazardousEventAttachmentUseCase,
-		@Inject(AUDIT_LOG_PORT)
-		private readonly auditLogPort: Pick<IAuditLogPort, "record">,
 	) {}
-
-	private async assertEditableStatus(
-		eventId: string,
-		tenantId: string,
-		role: string | undefined,
-	): Promise<void> {
-		const event = await this.getHazardousEventByIdUseCase.execute({
-			id: eventId,
-			tenantId,
-		});
-		if (isStatusAwareEditBlocked(role, event.workflowStatus)) {
-			throw new AuthorizationError(
-				"Record cannot be edited in its current workflow status",
-			);
-		}
-	}
-
-	private async assertDeletableStatus(
-		eventId: string,
-		tenantId: string,
-		role: string | undefined,
-	): Promise<void> {
-		const event = await this.getHazardousEventByIdUseCase.execute({
-			id: eventId,
-			tenantId,
-		});
-		if (isStatusAwareDeleteBlocked(role, event.workflowStatus)) {
-			throw new AuthorizationError(
-				"Record cannot be deleted in its current workflow status",
-			);
-		}
-	}
 
 	@Get()
 	@RequirePermission("ViewData")
@@ -294,7 +258,6 @@ export class HazardousEventsController {
 		@Body(new ZodBodyValidationPipe(UpdateHazardousEventRequest))
 		body: UpdateHazardousEventRequest,
 	) {
-		await this.assertEditableStatus(params.id, req.tenantId, req.role);
 		const {
 			workflowStatus: _workflowStatus,
 			fileKeysToDelete: _fileKeysToDelete,
@@ -303,6 +266,7 @@ export class HazardousEventsController {
 			id: params.id,
 			tenantId: req.tenantId,
 			actingUserId: req.userId,
+			actingUserRole: req.role ?? null,
 			specificHazardId: body.specificHazardId,
 			startDate: body.startDate,
 			endDate: body.endDate,
@@ -338,11 +302,11 @@ export class HazardousEventsController {
 		@Param(new ZodValidationPipe(HazardousEventIdParam))
 		params: HazardousEventIdParam,
 	): Promise<void> {
-		await this.assertDeletableStatus(params.id, req.tenantId, req.role);
 		await this.deleteHazardousEventUseCase.execute({
 			id: params.id,
 			tenantId: req.tenantId,
 			actingUserId: req.userId,
+			actingUserRole: req.role ?? null,
 			auditAction: "API: Delete hazardous event",
 		});
 	}
@@ -391,27 +355,15 @@ export class HazardousEventsController {
 		@Body(new ZodBodyValidationPipe(RecordSpatialObservationRequest))
 		body: RecordSpatialObservationRequest,
 	) {
-		await this.assertEditableStatus(params.id, req.tenantId, req.role);
-		const saved = await this.recordSpatialObservationUseCase.execute({
+		return this.recordSpatialObservationUseCase.execute({
 			tenantId: req.tenantId,
 			hazardousEventId: params.id,
 			geometries: body.geometries,
 			divisionIds: body.divisionIds,
+			actingUserId: req.userId,
+			actingUserRole: req.role ?? null,
+			auditAction: "API: Record spatial observation",
 		});
-		await this.auditLogPort.record({
-			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-			recordId: params.id,
-			userId: req.userId,
-			action: "API: Record spatial observation",
-			oldValues: null,
-			newValues: {
-				id: saved.id,
-				geometries: saved.geometries,
-				divisionIds: saved.divisionIds,
-			},
-			countryAccountsId: req.tenantId,
-		});
-		return saved;
 	}
 
 	@Get(":id/attachments")
@@ -440,7 +392,7 @@ export class HazardousEventsController {
 	@RequirePermission("EditData")
 	@UseInterceptors(
 		FileInterceptor("file", {
-			limits: { fileSize: ContentRepeaterFileValidator.maxFileSize },
+			limits: { fileSize: MAX_ATTACHMENT_FILE_SIZE },
 		}),
 	)
 	@ApiConsumes("multipart/form-data")
@@ -511,57 +463,16 @@ export class HazardousEventsController {
 		@Body()
 		body?: Record<string, unknown>,
 	) {
-		await this.assertEditableStatus(params.id, req.tenantId, req.role);
-
 		if (!file) {
 			throw new ValidationError("file is required");
 		}
 
-		const title =
-			typeof body?.title === "string" && body.title.trim().length > 0
-				? body.title.trim()
-				: file.originalname;
+		const { title, id, tagIds } = parseFileAttachmentMultipartBody(
+			body,
+			file.originalname,
+		);
 
-		let id: string | undefined = undefined;
-		if (typeof body?.id === "string" && body.id.trim().length > 0) {
-			const uuidResult = z.string().uuid().safeParse(body.id.trim());
-			if (!uuidResult.success) {
-				throw new ValidationError("id must be a valid UUID");
-			}
-			id = uuidResult.data;
-		}
-
-		let tagIds: string[] | undefined = undefined;
-		const rawTagIds = body?.tagIds;
-		if (rawTagIds !== undefined && rawTagIds !== "") {
-			let candidateIds: unknown;
-			if (Array.isArray(rawTagIds)) {
-				candidateIds = rawTagIds;
-			} else if (typeof rawTagIds === "string") {
-				const trimmed = rawTagIds.trim();
-				if (trimmed.startsWith("[")) {
-					try {
-						candidateIds = JSON.parse(trimmed);
-					} catch {
-						throw new ValidationError("tagIds must be a valid JSON array");
-					}
-				} else {
-					candidateIds = trimmed
-						.split(",")
-						.map((s) => s.trim())
-						.filter(Boolean);
-				}
-			} else {
-				candidateIds = rawTagIds;
-			}
-			const tagIdsResult = z.array(z.string().uuid()).safeParse(candidateIds);
-			if (!tagIdsResult.success) {
-				throw new ValidationError("tagIds must be an array of valid UUIDs");
-			}
-			tagIds = tagIdsResult.data;
-		}
-
-		const created = await this.addHazardousEventAttachmentUseCase.execute({
+		return this.addHazardousEventAttachmentUseCase.execute({
 			tenantId: req.tenantId,
 			hazardousEventId: params.id,
 			title,
@@ -572,17 +483,10 @@ export class HazardousEventsController {
 				mimeType: file.mimetype || "application/octet-stream",
 				buffer: file.buffer,
 			},
+			actingUserId: req.userId,
+			actingUserRole: req.role ?? null,
+			auditAction: "API: Add file attachment",
 		});
-		await this.auditLogPort.record({
-			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-			recordId: params.id,
-			userId: req.userId,
-			action: "API: Add file attachment",
-			oldValues: null,
-			newValues: created,
-			countryAccountsId: req.tenantId,
-		});
-		return created;
 	}
 
 	@Post(":id/attachments/links")
@@ -613,8 +517,7 @@ export class HazardousEventsController {
 		@Body(new ZodBodyValidationPipe(CreateLinkAttachmentRequest))
 		body: CreateLinkAttachmentRequest,
 	) {
-		await this.assertEditableStatus(params.id, req.tenantId, req.role);
-		const created = await this.addHazardousEventAttachmentUseCase.execute({
+		return this.addHazardousEventAttachmentUseCase.execute({
 			tenantId: req.tenantId,
 			hazardousEventId: params.id,
 			id: body.id,
@@ -622,17 +525,10 @@ export class HazardousEventsController {
 			title: body.title,
 			url: body.url,
 			tagIds: body.tagIds,
+			actingUserId: req.userId,
+			actingUserRole: req.role ?? null,
+			auditAction: "API: Add link attachment",
 		});
-		await this.auditLogPort.record({
-			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-			recordId: params.id,
-			userId: req.userId,
-			action: "API: Add link attachment",
-			oldValues: null,
-			newValues: created,
-			countryAccountsId: req.tenantId,
-		});
-		return created;
 	}
 
 	@Get(":id/attachments/:attachmentId/download")
@@ -688,20 +584,13 @@ export class HazardousEventsController {
 		@Param(new ZodValidationPipe(HazardousEventAttachmentIdParam))
 		params: HazardousEventAttachmentIdParam,
 	): Promise<void> {
-		await this.assertEditableStatus(params.id, req.tenantId, req.role);
-		const deleted = await this.deleteHazardousEventAttachmentUseCase.execute({
+		await this.deleteHazardousEventAttachmentUseCase.execute({
 			tenantId: req.tenantId,
 			hazardousEventId: params.id,
 			attachmentId: params.attachmentId,
-		});
-		await this.auditLogPort.record({
-			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
-			recordId: params.id,
-			userId: req.userId,
-			action: "API: Delete attachment",
-			oldValues: deleted,
-			newValues: null,
-			countryAccountsId: req.tenantId,
+			actingUserId: req.userId,
+			actingUserRole: req.role ?? null,
+			auditAction: "API: Delete attachment",
 		});
 	}
 }
