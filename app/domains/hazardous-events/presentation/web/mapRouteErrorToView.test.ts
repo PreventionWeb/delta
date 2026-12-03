@@ -35,6 +35,14 @@ describe("mapRouteErrorToView", () => {
 		expect(mapRouteErrorToView(routeError(status)).kind).toBe(kind);
 	});
 
+	it("maps a corrupt workflow's 500 envelope to unexpected, keeping its traceId", () => {
+		const data = envelope({ code: "WORKFLOW_INSTANCE_CORRUPTED" });
+		expect(mapRouteErrorToView(routeError(500, data))).toEqual({
+			kind: "unexpected",
+			traceId: "trace-123",
+		});
+	});
+
 	it("returns the envelope's traceId for a route error response", () => {
 		expect(mapRouteErrorToView(routeError(404))).toEqual({
 			kind: "not_found",

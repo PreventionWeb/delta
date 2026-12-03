@@ -13,7 +13,17 @@ import {
 } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import supertest from "supertest";
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import {
+	describe,
+	it,
+	expect,
+	beforeAll,
+	beforeEach,
+	afterAll,
+	afterEach,
+	vi,
+} from "vitest";
+import { I18nService } from "nestjs-i18n";
 
 import {
 	NotFoundError,
@@ -21,12 +31,20 @@ import {
 	AuthorizationError,
 	ConflictError,
 } from "~/shared/errors/DomainError";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import {
+	getPinoLogger,
+	LOG_SERIALIZERS,
+} from "~/infrastructure/logging/PinoLogger.server";
 import { InvalidLocaleTagError } from "~/shared/i18n/resolveLocale";
 import { DomainErrorFilter } from "~/infrastructure/DomainErrorFilter.server";
 
 // ---------------------------------------------------------------------------
 // Stub controller — one GET route per error type tested
 // ---------------------------------------------------------------------------
+
+const CORRUPT_ENTITY_ID = "11111111-2222-4333-8444-555555555555";
+const CORRUPT_CAUSE_MESSAGE = "SUBMITTED requires submittedAt";
 
 @Controller("/test")
 class StubController {
@@ -58,6 +76,13 @@ class StubController {
 	@Get("/conflict")
 	throwConflict() {
 		throw new ConflictError("Notice already exists");
+	}
+
+	@Get("/workflow-corrupted")
+	throwWorkflowCorrupted() {
+		throw new WorkflowInstanceCorruptedError(CORRUPT_ENTITY_ID, "HE", {
+			cause: new ValidationError(CORRUPT_CAUSE_MESSAGE),
+		});
 	}
 
 	@Get("/unknown")
@@ -372,6 +397,120 @@ describe("DomainErrorFilter", () => {
 		expect(res.body.error.details).toEqual({
 			supportedLocales: ["en", "fr", "es"],
 		});
+	});
+
+	// -------------------------------------------------------------------------
+	// Logging of a DomainError (6n D13)
+	// -------------------------------------------------------------------------
+
+	describe("logging a DomainError (6n D13)", () => {
+		const LEVELS = ["debug", "info", "warn", "error"] as const;
+
+		beforeEach(() => {
+			for (const level of LEVELS) {
+				vi.spyOn(getPinoLogger(), level).mockImplementation(() => {});
+			}
+		});
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		function lines() {
+			return LEVELS.flatMap((level) =>
+				vi
+					.mocked(getPinoLogger()[level])
+					.mock.calls.map(([data]) => ({ level, data })),
+			);
+		}
+
+		it("answers WorkflowInstanceCorruptedError with a client-safe 500 envelope", async () => {
+			const res = await request.get("/test/workflow-corrupted");
+
+			expect(res.status).toBe(500);
+			expect(res.body.error.code).toBe("WORKFLOW_INSTANCE_CORRUPTED");
+			expect(res.body.error).not.toHaveProperty("details");
+			expect(res.text).not.toContain(CORRUPT_ENTITY_ID);
+			expect(res.text).not.toContain(CORRUPT_CAUSE_MESSAGE);
+		});
+
+		it("uses the translated generic_retry text when a translator is available", async () => {
+			const moduleRef = await Test.createTestingModule({
+				imports: [TestModule],
+			})
+				.useMocker((token) =>
+					token === I18nService
+						? { t: (key: string) => `translated:${key}` }
+						: undefined,
+				)
+				.compile();
+			const translatedApp = moduleRef.createNestApplication();
+			await translatedApp.listen(0);
+			try {
+				const res = await supertest(translatedApp.getHttpServer()).get(
+					"/test/workflow-corrupted",
+				);
+				expect(res.body.error.message).toBe(
+					"translated:common.error.generic_retry",
+				);
+			} finally {
+				await translatedApp.close();
+			}
+		});
+
+		it("logs a 500 DomainError exactly once, at error, with its cause and the body's traceId", async () => {
+			const res = await request.get("/test/workflow-corrupted");
+
+			expect(lines()).toHaveLength(1);
+			const [{ level, data }] = lines();
+			expect(level).toBe("error");
+			expect(data.err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+			expect(data.traceId).toBe(res.body.error.traceId);
+			expect(JSON.stringify(LOG_SERIALIZERS.err(data.err))).toContain(
+				CORRUPT_CAUSE_MESSAGE,
+			);
+		});
+
+		it.each([
+			[403, "authorization"],
+			[404, "not-found"],
+			[409, "conflict"],
+			[422, "validation"],
+		])("does not log a %i DomainError", async (status, path) => {
+			const res = await request.get(`/test/${path}`);
+
+			expect(res.status).toBe(status);
+			expect(lines()).toEqual([]);
+		});
+
+		it("gives two failures at once their own traceIds", async () => {
+			const responses = await Promise.all([
+				request.get("/test/workflow-corrupted"),
+				request.get("/test/workflow-corrupted"),
+			]);
+
+			const traceIds = responses.map((res) => res.body.error.traceId);
+			expect(new Set(traceIds).size).toBe(2);
+			expect(
+				lines()
+					.map(({ data }) => data.traceId)
+					.sort(),
+			).toEqual(traceIds.sort());
+		});
+
+		it.each(["unknown", "nest-exception"])(
+			"writes no application log line for /test/%s, as before",
+			async (path) => {
+				const consoleSpy = vi
+					.spyOn(console, "error")
+					.mockImplementation(() => {});
+
+				await request.get(`/test/${path}`);
+
+				expect(lines()).toEqual([]);
+				expect(consoleSpy).toHaveBeenCalledTimes(path === "unknown" ? 1 : 0);
+			},
+		);
 	});
 
 	// -------------------------------------------------------------------------

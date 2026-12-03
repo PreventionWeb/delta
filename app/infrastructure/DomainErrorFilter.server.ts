@@ -9,6 +9,7 @@ import {
 } from "@nestjs/common";
 import { I18nContext, I18nService } from "nestjs-i18n";
 
+import { getPinoLogger } from "~/infrastructure/logging/PinoLogger.server";
 import { DomainError } from "~/shared/errors/DomainError";
 import { toErrorResponseDetails } from "~/shared/errors/toErrorResponseDetails";
 import { InvalidLocaleTagError } from "~/shared/i18n/resolveLocale";
@@ -67,6 +68,14 @@ export class DomainErrorFilter implements ExceptionFilter<unknown> {
 				: exception.message;
 			// context stays server-side as i18n args; only { field } may reach the client.
 			const details = toErrorResponseDetails(exception);
+			if (exception.statusHint >= 500) {
+				// Not injected: the isolated tests register this filter without other providers.
+				getPinoLogger().error({
+					msg: "Unhandled domain error",
+					err: exception,
+					traceId,
+				});
+			}
 			const body: Record<string, unknown> = {
 				success: false,
 				error: {
