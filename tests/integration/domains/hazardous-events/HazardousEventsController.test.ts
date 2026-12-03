@@ -668,7 +668,8 @@ describe("HazardousEventsController", () => {
 
 			expect(res.status).toBe(409);
 			expect(res.body.error?.code).toBe("CONFLICT");
-			expect(res.body.error?.details?.dependents).toBeDefined();
+			expect(res.body.error?.message).toBeDefined();
+			expect(res.body.error?.details).toBeUndefined();
 		});
 
 		it("returns 204 No Content when deleting an event without dependents", async () => {

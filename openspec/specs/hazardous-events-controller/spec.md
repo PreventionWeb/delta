@@ -198,7 +198,7 @@ All mutating (`POST`, `PUT`, `DELETE`) endpoints in `HazardousEventsController` 
 
 - **WHEN** an authorized caller deletes an event that is referenced by disaster events, event causality, or causal chains
 - **THEN** the response status is `409 Conflict`
-- **AND** the response body contains `error.code: "CONFLICT"` and `details.dependents` listing the dependent counts
+- **AND** the response body contains `error.code: "CONFLICT"` per ADR-003 (omitting internal context `details`)
 
 #### Scenario: Nonexistent event returns 404 Not Found
 

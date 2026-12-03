@@ -41,6 +41,9 @@
 - [x] 3.13 Align `GET /:id/attachments` and attachment DTOs/repository with `he-preview`'s `File`/`Link` attachment shape (`type`, `url`, `tag`, nullable `fileKey`/`fileName`/`fileType`/`fileSize`), guard `/download` against `Link` rows, and add integration test coverage
 - [x] 3.14 Add level-2 `sectors` (`"<sector> (<parent>)"`) to `GET /taxonomy` and support `type: "Link"` (`http(s)` `url`) + server-resolved `tagIds` on `POST /:id/attachments` (JSON and multipart), with integration tests
 - [x] 3.15 Split attachment creation into `POST /:id/attachments/files` (`multipart/form-data`) and `POST /:id/attachments/links` (`application/json`), and ensure `DELETE /:id/attachments/:attachmentId` deletes physical files on disk for both full tenant-relative paths and bare-filename `fileKey`s from `/en/he-preview`
+- [x] 3.16 Align `GET /`, `POST /`, and `PUT /:id` schemas with the web form: remove unsupported fields (`hazardDriverIds`, `fieldValues`, `customFieldValues`; plus `attachments`/`spatialObservation` on `PUT`), require non-empty `recordOriginator` on `POST` and reject `null`/blank required fields on `PUT`, and omit `workflowStatus` from `PUT /:id` response schema
+- [x] 3.17 Add `"API: "`-prefixed `audit_logs` recording across all mutating `POST`, `PUT`, and `DELETE` endpoints and enforce web-form workflow-status edit/delete guards (`isStatusAwareEditBlocked` / `isStatusAwareDeleteBlocked`) inside application use cases
+- [x] 3.18 Extract shared attachment file constraints into `app/domains/shared/attachments/domain/attachmentFileConstraints.ts`, move `isStatusAwareDeleteBlocked` to `application/editPolicy.ts`, and extract `parseFileAttachmentMultipartBody` to keep `HazardousEventsController` thin and Clean-Architecture compliant
 
 ## 4. Documentation & Roadmap
 
@@ -60,4 +63,4 @@
 - [x] 5.10 Quality gate 10 of 10: Independent second-opinion review via fresh subagent (verified, PASS)
 - [x] 5.11 Test quality auditor task: invoke `test-quality-auditor` scoped to changed files under `app/domains/hazardous-events/` (verified, 20/20 tests passing)
 - [x] 5.12 Mandatory regression suite: `yarn test:run2` (full PGlite suite) passes with no new failures (152 test files passing, 2 pre-existing failures confirmed)
-- [ ] 5.13 Archive change: run `/opsx:archive` on this branch before raising PR
+- [x] 5.13 Archive change: run `/opsx:archive` on this branch before raising PR
