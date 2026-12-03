@@ -559,6 +559,7 @@ describe("a workflow that becomes corrupt after the save (6n D13)", () => {
 				delete: unused,
 				countReferencingDisasterEvents: unused,
 				findByIdForUpdate: unused,
+				findSpatialObservations: unused,
 				findSpatialObservationByTime: unused,
 				findIdByApiImportId: unused,
 				findExportRows: unused,
