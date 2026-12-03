@@ -990,6 +990,38 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 		return this.toSpatialObservationRecord(executor, rows[0]);
 	}
 
+	async findSpatialObservations(
+		hazardousEventId: string,
+		tenantId: string,
+		tx?: Tx,
+	): Promise<SpatialObservationRecord[]> {
+		const executor = tx ?? this.db;
+		const rows = await executor
+			.select(SPATIAL_OBSERVATION_COLUMNS)
+			.from(hazardousEventSpatialObservationTable)
+			.innerJoin(
+				hazardousEventTable,
+				eq(
+					hazardousEventSpatialObservationTable.hazardousEventId,
+					hazardousEventTable.id,
+				),
+			)
+			.where(
+				and(
+					eq(
+						hazardousEventSpatialObservationTable.hazardousEventId,
+						hazardousEventId,
+					),
+					eq(hazardousEventTable.countryAccountsId, tenantId),
+				),
+			)
+			.orderBy(desc(hazardousEventSpatialObservationTable.observationTime));
+
+		return Promise.all(
+			rows.map((row) => this.toSpatialObservationRecord(executor, row)),
+		);
+	}
+
 	async findSpatialObservationByTime(
 		hazardousEventId: string,
 		observationTime: Date,

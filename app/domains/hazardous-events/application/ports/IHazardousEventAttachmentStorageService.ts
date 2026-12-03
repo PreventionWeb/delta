@@ -25,10 +25,15 @@ export interface IHazardousEventAttachmentStorageService {
 		input: StoreAttachmentFileInput,
 	): Promise<StoredAttachmentFile>;
 
-	deleteAttachmentFile(fileKey: string, tenantId: string): Promise<void>;
+	deleteAttachmentFile(
+		fileKey: string,
+		tenantId: string,
+		hazardousEventId?: string,
+	): Promise<void>;
 
 	getAttachmentFile(
 		fileKey: string,
 		tenantId: string,
+		hazardousEventId?: string,
 	): Promise<AttachmentFileStream | null>;
 }

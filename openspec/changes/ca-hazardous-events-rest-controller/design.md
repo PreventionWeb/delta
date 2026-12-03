@@ -23,7 +23,7 @@ This design establishes `HazardousEventsController` in `app/domains/hazardous-ev
 
 **Goals:**
 
-- Implement `HazardousEventsController.server.ts` with twelve REST endpoints:
+- Implement `HazardousEventsController.server.ts` with thirteen REST endpoints:
   - `GET /` — List events with pagination and filters
   - `GET /specific-hazards` — List all specific hazards available for selection
   - `GET /taxonomy` — Retrieve complete hazard taxonomy hierarchy (types, clusters, specific hazards)
@@ -31,11 +31,14 @@ This design establishes `HazardousEventsController` in `app/domains/hazardous-ev
   - `POST /` — Create an event
   - `PUT /:id` — Update an event
   - `DELETE /:id` — Delete an event (409 Conflict if dependents exist)
+  - `GET /:id/spatial-observations` — List spatial observations newest-first with geometries, `divisionIds`, and resolved `divisions` (omitting `observationTime` and `note`)
   - `POST /:id/spatial-observations` — Record spatial observation (409 Conflict if duplicate timestamp without replace)
-  - `GET /:id/attachments` — List all attachments for a hazardous event
-  - `POST /:id/attachments` — Save an attachment to a hazardous event in `hazardous_event_attachment` (supports `multipart/form-data` and `application/json`)
-  - `DELETE /:id/attachments/:attachmentId` — Delete an attachment record and clean up its physical file
-  - `GET /:id/attachments/:attachmentId/download` — Stream an attachment's physical binary file
+  - `GET /:id/attachments` — List all attachments (`File` and `Link`) for a hazardous event
+  - `POST /:id/attachments/files` — Upload a physical `File` attachment (`multipart/form-data`, optional `title` and `tagIds`)
+  - `POST /:id/attachments/links` — Add a `Link` attachment (`application/json`, `{ title, url, tagIds? }`)
+  - `DELETE /:id/attachments/:attachmentId` — Delete a `File` or `Link` attachment record and clean up its physical file on disk
+  - `GET /:id/attachments/:attachmentId/download` — Stream a `File` attachment's physical binary file
+- Implement `DivisionsController.server.ts` (`DivisionsModule.server.ts`) exposing `GET /api/v2/divisions` as a top-level tenant-scoped geographic reference endpoint so API consumers can discover valid `divisionIds` before recording spatial observations.
 - Protect all endpoints with `@UseGuards(ApiKeyOrSessionAuthGuard, PermissionsGuard)` and `@RequirePermission`.
 - Strictly enforce multi-tenancy (`req.tenantId`) and user attribution (`req.userId`), discarding any client-supplied tenant IDs.
 - Validate request parameters and bodies using `nestjs-zod` and return standard HTTP error codes: 400 Bad Request for invalid `:id` UUID, 422 Unprocessable Entity for invalid body payloads.
@@ -77,13 +80,16 @@ Every endpoint is guarded with class-level `@UseGuards(ApiKeyOrSessionAuthGuard,
 - `GET /specific-hazards` -> `@RequirePermission("ViewData")`
 - `GET /taxonomy` -> `@RequirePermission("ViewData")`
 - `GET /:id` -> `@RequirePermission("ViewData")`
+- `GET /:id/spatial-observations` -> `@RequirePermission("ViewData")`
 - `GET /:id/attachments` -> `@RequirePermission("ViewData")`
 - `GET /:id/attachments/:attachmentId/download` -> `@RequirePermission("ViewData")`
+- `GET /api/v2/divisions` (`DivisionsController`) -> `@RequirePermission("ViewData")`
 - `POST /` -> `@RequirePermission("EditData")`
 - `PUT /:id` -> `@RequirePermission("EditData")`
 - `DELETE /:id` -> `@RequirePermission("EditData")`
 - `POST /:id/spatial-observations` -> `@RequirePermission("EditData")`
-- `POST /:id/attachments` -> `@RequirePermission("EditData")`
+- `POST /:id/attachments/files` -> `@RequirePermission("EditData")`
+- `POST /:id/attachments/links` -> `@RequirePermission("EditData")`
 - `DELETE /:id/attachments/:attachmentId` -> `@RequirePermission("EditData")`
 
 - **Role Hydration**: `ApiKeyOrSessionAuthGuard` (from 6e) populates `req.tenantId`, `req.userId`, and `req.role`.

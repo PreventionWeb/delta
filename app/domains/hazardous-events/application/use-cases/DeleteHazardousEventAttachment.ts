@@ -1,5 +1,8 @@
 import type { IHazardousEventRepository } from "../ports/IHazardousEventRepository";
-import type { IHazardousEventAttachmentRepository } from "../ports/IHazardousEventAttachmentRepository";
+import type {
+	HazardousEventAttachmentRecord,
+	IHazardousEventAttachmentRepository,
+} from "../ports/IHazardousEventAttachmentRepository";
 import type { IHazardousEventAttachmentStorageService } from "../ports/IHazardousEventAttachmentStorageService";
 import { assertNonEmptyString } from "../assertNonEmptyString";
 import { NotFoundError } from "~/shared/errors";
@@ -26,7 +29,9 @@ export class DeleteHazardousEventAttachmentUseCase {
 		>,
 	) {}
 
-	async execute(command: DeleteHazardousEventAttachmentCommand): Promise<void> {
+	async execute(
+		command: DeleteHazardousEventAttachmentCommand,
+	): Promise<HazardousEventAttachmentRecord> {
 		assertNonEmptyString(command.tenantId, "tenantId");
 		assertNonEmptyString(command.hazardousEventId, "hazardousEventId");
 		assertNonEmptyString(command.attachmentId, "attachmentId");
@@ -50,7 +55,10 @@ export class DeleteHazardousEventAttachmentUseCase {
 			await this.storageService.deleteAttachmentFile(
 				deleted.fileKey,
 				command.tenantId,
+				command.hazardousEventId,
 			);
 		}
+
+		return deleted;
 	}
 }

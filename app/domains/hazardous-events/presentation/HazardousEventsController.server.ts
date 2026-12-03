@@ -52,13 +52,17 @@ import {
 import { CreateHazardousEventRequest } from "./dto/CreateHazardousEventRequest";
 import { UpdateHazardousEventRequest } from "./dto/UpdateHazardousEventRequest";
 import { RecordSpatialObservationRequest } from "./dto/RecordSpatialObservationRequest";
-import { createHazardousEventAttachmentRequestSchema } from "./dto/CreateHazardousEventAttachmentRequest";
-import { ValidationError } from "~/shared/errors";
+import { CreateLinkAttachmentRequest } from "./dto/CreateHazardousEventAttachmentRequest";
+import { AuthorizationError, ValidationError } from "~/shared/errors";
+import { isStatusAwareEditBlocked } from "~/domains/hazardous-events/application/editPolicy";
+import { isStatusAwareDeleteBlocked } from "./web/isStatusAwareDeleteBlocked";
 import {
 	HazardousEventResponseSchema,
+	UpdateHazardousEventResponseSchema,
 	HazardousEventDetailResponseSchema,
 	HazardousEventListResponseSchema,
 	SpatialObservationResponseSchema,
+	SpatialObservationListItemResponseSchema,
 	SpecificHazardOptionResponseSchema,
 	HazardTaxonomyResponseSchema,
 	HazardousEventAttachmentResponseSchema,
@@ -70,11 +74,15 @@ import { CreateHazardousEventUseCase } from "~/domains/hazardous-events/applicat
 import { UpdateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/UpdateHazardousEvent";
 import { DeleteHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEvent";
 import { RecordSpatialObservationUseCase } from "~/domains/hazardous-events/application/use-cases/RecordSpatialObservation";
+import { ListSpatialObservationsUseCase } from "~/domains/hazardous-events/application/use-cases/ListSpatialObservations";
 import { GetHazardTaxonomyOptionsUseCase } from "~/domains/hazardous-events/application/use-cases/GetHazardTaxonomyOptionsUseCase";
 import { AddHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/AddHazardousEventAttachment";
 import { ListHazardousEventAttachmentsUseCase } from "~/domains/hazardous-events/application/use-cases/ListHazardousEventAttachments";
 import { DeleteHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEventAttachment";
 import { DownloadHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/DownloadHazardousEventAttachment";
+import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "~/domains/hazardous-events/application/dto/HazardousEventDto";
+import { AUDIT_LOG_PORT } from "~/domains/shared/audit-log/infrastructure/AuditLogPortToken";
+import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 
 import { parsePagination } from "./web/parsePagination";
 import { parseHazardousEventListFilters } from "./web/parseHazardousEventListFilters";
@@ -109,6 +117,8 @@ export class HazardousEventsController {
 		private readonly deleteHazardousEventUseCase: DeleteHazardousEventUseCase,
 		@Inject(RecordSpatialObservationUseCase)
 		private readonly recordSpatialObservationUseCase: RecordSpatialObservationUseCase,
+		@Inject(ListSpatialObservationsUseCase)
+		private readonly listSpatialObservationsUseCase: ListSpatialObservationsUseCase,
 		@Inject(GetHazardTaxonomyOptionsUseCase)
 		private readonly getHazardTaxonomyOptionsUseCase: GetHazardTaxonomyOptionsUseCase,
 		@Inject(AddHazardousEventAttachmentUseCase)
@@ -119,7 +129,41 @@ export class HazardousEventsController {
 		private readonly deleteHazardousEventAttachmentUseCase: DeleteHazardousEventAttachmentUseCase,
 		@Inject(DownloadHazardousEventAttachmentUseCase)
 		private readonly downloadHazardousEventAttachmentUseCase: DownloadHazardousEventAttachmentUseCase,
+		@Inject(AUDIT_LOG_PORT)
+		private readonly auditLogPort: Pick<IAuditLogPort, "record">,
 	) {}
+
+	private async assertEditableStatus(
+		eventId: string,
+		tenantId: string,
+		role: string | undefined,
+	): Promise<void> {
+		const event = await this.getHazardousEventByIdUseCase.execute({
+			id: eventId,
+			tenantId,
+		});
+		if (isStatusAwareEditBlocked(role, event.workflowStatus)) {
+			throw new AuthorizationError(
+				"Record cannot be edited in its current workflow status",
+			);
+		}
+	}
+
+	private async assertDeletableStatus(
+		eventId: string,
+		tenantId: string,
+		role: string | undefined,
+	): Promise<void> {
+		const event = await this.getHazardousEventByIdUseCase.execute({
+			id: eventId,
+			tenantId,
+		});
+		if (isStatusAwareDeleteBlocked(role, event.workflowStatus)) {
+			throw new AuthorizationError(
+				"Record cannot be deleted in its current workflow status",
+			);
+		}
+	}
 
 	@Get()
 	@RequirePermission("ViewData")
@@ -131,7 +175,7 @@ export class HazardousEventsController {
 			.searchParams;
 		const { page, pageSize } = parsePagination(searchParams);
 		const filters = parseHazardousEventListFilters(searchParams);
-		return this.listHazardousEventsUseCase.execute({
+		const result = await this.listHazardousEventsUseCase.execute({
 			tenantId: req.tenantId,
 			userId: req.userId,
 			role: req.role ?? null,
@@ -139,6 +183,17 @@ export class HazardousEventsController {
 			pageSize,
 			filters,
 		});
+		return {
+			...result,
+			items: result.items.map(
+				({
+					hazardDriverIds: _hazardDriverIds,
+					fieldValues: _fieldValues,
+					customFieldValues: _customFieldValues,
+					...item
+				}) => item,
+			),
+		};
 	}
 
 	@Get("specific-hazards")
@@ -210,12 +265,13 @@ export class HazardousEventsController {
 			specificHazardLocalName: body.specificHazardLocalName,
 			specificHazardNationalName: body.specificHazardNationalName,
 			apiImportId: body.apiImportId,
-			hazardDriverIds: body.hazardDriverIds,
+			hazardDriverIds: [],
 			attachments: body.attachments,
-			fieldValues: body.fieldValues,
-			customFieldValues: body.customFieldValues,
+			fieldValues: [],
+			customFieldValues: [],
 			causeId: body.causeId,
 			causalityExplanation: body.causalityExplanation,
+			auditAction: "API: Create hazardous event",
 		});
 	}
 
@@ -223,7 +279,7 @@ export class HazardousEventsController {
 	@RequirePermission("EditData")
 	@ApiHazardousEventIdParam()
 	@ApiBody({ type: UpdateHazardousEventRequest })
-	@ApiOkResponse({ type: HazardousEventResponseSchema })
+	@ApiOkResponse({ type: UpdateHazardousEventResponseSchema })
 	@ApiBadRequestResponse({ description: "`id` is not a UUID." })
 	@ApiNotFoundResponse({
 		description: "No hazardous event with this id in caller's tenant.",
@@ -238,16 +294,12 @@ export class HazardousEventsController {
 		@Body(new ZodBodyValidationPipe(UpdateHazardousEventRequest))
 		body: UpdateHazardousEventRequest,
 	) {
-		const spatialObservation = body.spatialObservation
-			? {
-					...body.spatialObservation,
-					observationTime: body.spatialObservation.observationTime
-						? new Date(body.spatialObservation.observationTime)
-						: undefined,
-				}
-			: undefined;
-
-		return this.updateHazardousEventUseCase.execute({
+		await this.assertEditableStatus(params.id, req.tenantId, req.role);
+		const {
+			workflowStatus: _workflowStatus,
+			fileKeysToDelete: _fileKeysToDelete,
+			...updated
+		} = await this.updateHazardousEventUseCase.execute({
 			id: params.id,
 			tenantId: req.tenantId,
 			actingUserId: req.userId,
@@ -263,14 +315,11 @@ export class HazardousEventsController {
 			hazardousEventStatus: body.hazardousEventStatus,
 			specificHazardLocalName: body.specificHazardLocalName,
 			specificHazardNationalName: body.specificHazardNationalName,
-			hazardDriverIds: body.hazardDriverIds,
-			attachments: body.attachments,
-			fieldValues: body.fieldValues,
-			customFieldValues: body.customFieldValues,
 			causeId: body.causeId,
 			causalityExplanation: body.causalityExplanation,
-			spatialObservation,
+			auditAction: "API: Update hazardous event",
 		});
+		return updated;
 	}
 
 	@Delete(":id")
@@ -289,10 +338,35 @@ export class HazardousEventsController {
 		@Param(new ZodValidationPipe(HazardousEventIdParam))
 		params: HazardousEventIdParam,
 	): Promise<void> {
+		await this.assertDeletableStatus(params.id, req.tenantId, req.role);
 		await this.deleteHazardousEventUseCase.execute({
 			id: params.id,
 			tenantId: req.tenantId,
 			actingUserId: req.userId,
+			auditAction: "API: Delete hazardous event",
+		});
+	}
+
+	@Get(":id/spatial-observations")
+	@RequirePermission("ViewData")
+	@ApiHazardousEventIdParam()
+	@ApiOkResponse({
+		type: [SpatialObservationListItemResponseSchema],
+		description:
+			"List all spatial observations for the specified hazardous event, newest first, including resolved division names.",
+	})
+	@ApiBadRequestResponse({ description: "`id` is not a UUID." })
+	@ApiNotFoundResponse({
+		description: "No hazardous event with this id in caller's tenant.",
+	})
+	async listSpatialObservations(
+		@Req() req: AuthenticatedRequest,
+		@Param(new ZodValidationPipe(HazardousEventIdParam))
+		params: HazardousEventIdParam,
+	) {
+		return this.listSpatialObservationsUseCase.execute({
+			tenantId: req.tenantId,
+			hazardousEventId: params.id,
 		});
 	}
 
@@ -302,13 +376,10 @@ export class HazardousEventsController {
 	@ApiBody({ type: RecordSpatialObservationRequest })
 	@ApiCreatedResponse({ type: SpatialObservationResponseSchema })
 	@ApiBadRequestResponse({
-		description: "`id` is not a UUID or invalid observationTime.",
+		description: "`id` is not a UUID.",
 	})
 	@ApiNotFoundResponse({
 		description: "No hazardous event with this id in caller's tenant.",
-	})
-	@ApiConflictResponse({
-		description: "Duplicate observation timestamp without confirmReplace.",
 	})
 	@ApiUnprocessableEntityResponse({
 		description: "Request body failed validation.",
@@ -320,19 +391,27 @@ export class HazardousEventsController {
 		@Body(new ZodBodyValidationPipe(RecordSpatialObservationRequest))
 		body: RecordSpatialObservationRequest,
 	) {
-		const observationTime = body.observationTime
-			? new Date(body.observationTime)
-			: undefined;
-
-		return this.recordSpatialObservationUseCase.execute({
+		await this.assertEditableStatus(params.id, req.tenantId, req.role);
+		const saved = await this.recordSpatialObservationUseCase.execute({
 			tenantId: req.tenantId,
 			hazardousEventId: params.id,
-			observationTime,
 			geometries: body.geometries,
 			divisionIds: body.divisionIds,
-			note: body.note,
-			confirmReplace: body.confirmReplace,
 		});
+		await this.auditLogPort.record({
+			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+			recordId: params.id,
+			userId: req.userId,
+			action: "API: Record spatial observation",
+			oldValues: null,
+			newValues: {
+				id: saved.id,
+				geometries: saved.geometries,
+				divisionIds: saved.divisionIds,
+			},
+			countryAccountsId: req.tenantId,
+		});
+		return saved;
 	}
 
 	@Get(":id/attachments")
@@ -357,53 +436,50 @@ export class HazardousEventsController {
 		});
 	}
 
-	@Post(":id/attachments")
+	@Post(":id/attachments/files")
 	@RequirePermission("EditData")
 	@UseInterceptors(
 		FileInterceptor("file", {
 			limits: { fileSize: ContentRepeaterFileValidator.maxFileSize },
 		}),
 	)
-	@ApiConsumes("multipart/form-data", "application/json")
+	@ApiConsumes("multipart/form-data")
 	@ApiHazardousEventIdParam()
 	@ApiBody({
 		schema: {
 			type: "object",
+			required: ["file"],
 			properties: {
 				file: {
 					type: "string",
 					format: "binary",
-					description: "Physical file to upload (multipart/form-data)",
+					description: "Physical file to upload (max 10MB)",
 				},
 				title: {
 					type: "string",
+					example: "",
 					description:
-						"Attachment title (defaults to file name if omitted in multipart upload)",
+						"Attachment title (defaults to original file name if omitted)",
 				},
-				fileKey: {
-					type: "string",
+				tagIds: {
+					type: "array",
+					items: { type: "string", format: "uuid" },
+					example: [],
 					description:
-						"Storage key/path of pre-uploaded file (required for application/json)",
+						"Optional level-2 sector UUIDs from GET /api/v2/hazardous-events/taxonomy (JSON array string, comma-separated string, or repeated fields)",
 				},
-				fileName: {
+				id: {
 					type: "string",
-					description: "Original file name (required for application/json)",
-				},
-				fileType: {
-					type: "string",
-					description: "MIME type (required for application/json)",
-				},
-				fileSize: {
-					type: "integer",
-					minimum: 0,
-					description: "File size in bytes (required for application/json)",
+					format: "uuid",
+					example: "",
+					description: "Optional caller-supplied attachment UUID",
 				},
 			},
 		},
 	})
 	@ApiCreatedResponse({
 		type: HazardousEventAttachmentResponseSchema,
-		description: "Attachment successfully saved to hazardous event.",
+		description: "File attachment uploaded and saved to hazardous event.",
 	})
 	@ApiBadRequestResponse({
 		description: "`id` is not a UUID.",
@@ -418,10 +494,9 @@ export class HazardousEventsController {
 		description: "Uploaded file exceeds the 10MB maximum size.",
 	})
 	@ApiUnprocessableEntityResponse({
-		description:
-			"Request body failed validation, missing file field, or invalid file type.",
+		description: "Missing file field, invalid file type, or invalid tagIds/id.",
 	})
-	async addAttachment(
+	async uploadFileAttachment(
 		@Req() req: AuthenticatedRequest,
 		@Param(new ZodValidationPipe(HazardousEventIdParam))
 		params: HazardousEventIdParam,
@@ -436,60 +511,128 @@ export class HazardousEventsController {
 		@Body()
 		body?: Record<string, unknown>,
 	) {
-		const isMultipart = (req.headers["content-type"] || "")
-			.toLowerCase()
-			.includes("multipart/form-data");
+		await this.assertEditableStatus(params.id, req.tenantId, req.role);
 
-		if (isMultipart && !file) {
+		if (!file) {
 			throw new ValidationError("file is required");
 		}
 
-		if (file) {
-			const title =
-				typeof body?.title === "string" && body.title.trim().length > 0
-					? body.title.trim()
-					: file.originalname;
+		const title =
+			typeof body?.title === "string" && body.title.trim().length > 0
+				? body.title.trim()
+				: file.originalname;
 
-			let id: string | undefined = undefined;
-			if (typeof body?.id === "string" && body.id.trim().length > 0) {
-				const uuidResult = z.string().uuid().safeParse(body.id.trim());
-				if (!uuidResult.success) {
-					throw new ValidationError("id must be a valid UUID");
-				}
-				id = uuidResult.data;
+		let id: string | undefined = undefined;
+		if (typeof body?.id === "string" && body.id.trim().length > 0) {
+			const uuidResult = z.string().uuid().safeParse(body.id.trim());
+			if (!uuidResult.success) {
+				throw new ValidationError("id must be a valid UUID");
 			}
-
-			return this.addHazardousEventAttachmentUseCase.execute({
-				tenantId: req.tenantId,
-				hazardousEventId: params.id,
-				title,
-				id,
-				file: {
-					originalName: file.originalname,
-					mimeType: file.mimetype || "application/octet-stream",
-					buffer: file.buffer,
-				},
-			});
+			id = uuidResult.data;
 		}
 
-		const parsed = createHazardousEventAttachmentRequestSchema.safeParse(body);
-		if (!parsed.success) {
-			throw new UnprocessableEntityException({
-				message: "Validation failed",
-				details: parsed.error.issues,
-			});
+		let tagIds: string[] | undefined = undefined;
+		const rawTagIds = body?.tagIds;
+		if (rawTagIds !== undefined && rawTagIds !== "") {
+			let candidateIds: unknown;
+			if (Array.isArray(rawTagIds)) {
+				candidateIds = rawTagIds;
+			} else if (typeof rawTagIds === "string") {
+				const trimmed = rawTagIds.trim();
+				if (trimmed.startsWith("[")) {
+					try {
+						candidateIds = JSON.parse(trimmed);
+					} catch {
+						throw new ValidationError("tagIds must be a valid JSON array");
+					}
+				} else {
+					candidateIds = trimmed
+						.split(",")
+						.map((s) => s.trim())
+						.filter(Boolean);
+				}
+			} else {
+				candidateIds = rawTagIds;
+			}
+			const tagIdsResult = z.array(z.string().uuid()).safeParse(candidateIds);
+			if (!tagIdsResult.success) {
+				throw new ValidationError("tagIds must be an array of valid UUIDs");
+			}
+			tagIds = tagIdsResult.data;
 		}
 
-		return this.addHazardousEventAttachmentUseCase.execute({
+		const created = await this.addHazardousEventAttachmentUseCase.execute({
 			tenantId: req.tenantId,
 			hazardousEventId: params.id,
-			id: parsed.data.id,
-			title: parsed.data.title,
-			fileKey: parsed.data.fileKey,
-			fileName: parsed.data.fileName,
-			fileType: parsed.data.fileType,
-			fileSize: parsed.data.fileSize,
+			title,
+			id,
+			tagIds,
+			file: {
+				originalName: file.originalname,
+				mimeType: file.mimetype || "application/octet-stream",
+				buffer: file.buffer,
+			},
 		});
+		await this.auditLogPort.record({
+			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+			recordId: params.id,
+			userId: req.userId,
+			action: "API: Add file attachment",
+			oldValues: null,
+			newValues: created,
+			countryAccountsId: req.tenantId,
+		});
+		return created;
+	}
+
+	@Post(":id/attachments/links")
+	@RequirePermission("EditData")
+	@ApiHazardousEventIdParam()
+	@ApiBody({ type: CreateLinkAttachmentRequest })
+	@ApiCreatedResponse({
+		type: HazardousEventAttachmentResponseSchema,
+		description: "Link attachment saved to hazardous event.",
+	})
+	@ApiBadRequestResponse({
+		description: "`id` is not a UUID.",
+	})
+	@ApiNotFoundResponse({
+		description: "No hazardous event with this id in caller's tenant.",
+	})
+	@ApiConflictResponse({
+		description: "An attachment with the specified `id` already exists.",
+	})
+	@ApiUnprocessableEntityResponse({
+		description:
+			"Request body failed validation, unsafe URL, or invalid tagIds.",
+	})
+	async addLinkAttachment(
+		@Req() req: AuthenticatedRequest,
+		@Param(new ZodValidationPipe(HazardousEventIdParam))
+		params: HazardousEventIdParam,
+		@Body(new ZodBodyValidationPipe(CreateLinkAttachmentRequest))
+		body: CreateLinkAttachmentRequest,
+	) {
+		await this.assertEditableStatus(params.id, req.tenantId, req.role);
+		const created = await this.addHazardousEventAttachmentUseCase.execute({
+			tenantId: req.tenantId,
+			hazardousEventId: params.id,
+			id: body.id,
+			type: "Link",
+			title: body.title,
+			url: body.url,
+			tagIds: body.tagIds,
+		});
+		await this.auditLogPort.record({
+			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+			recordId: params.id,
+			userId: req.userId,
+			action: "API: Add link attachment",
+			oldValues: null,
+			newValues: created,
+			countryAccountsId: req.tenantId,
+		});
+		return created;
 	}
 
 	@Get(":id/attachments/:attachmentId/download")
@@ -545,10 +688,20 @@ export class HazardousEventsController {
 		@Param(new ZodValidationPipe(HazardousEventAttachmentIdParam))
 		params: HazardousEventAttachmentIdParam,
 	): Promise<void> {
-		await this.deleteHazardousEventAttachmentUseCase.execute({
+		await this.assertEditableStatus(params.id, req.tenantId, req.role);
+		const deleted = await this.deleteHazardousEventAttachmentUseCase.execute({
 			tenantId: req.tenantId,
 			hazardousEventId: params.id,
 			attachmentId: params.attachmentId,
+		});
+		await this.auditLogPort.record({
+			tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
+			recordId: params.id,
+			userId: req.userId,
+			action: "API: Delete attachment",
+			oldValues: deleted,
+			newValues: null,
+			countryAccountsId: req.tenantId,
 		});
 	}
 }

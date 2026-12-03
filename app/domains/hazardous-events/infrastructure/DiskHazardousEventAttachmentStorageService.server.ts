@@ -40,6 +40,7 @@ export class DiskHazardousEventAttachmentStorageService implements IHazardousEve
 	private resolveTenantFilePath(
 		fileKey: string,
 		tenantId: string,
+		hazardousEventId?: string,
 	): string | null {
 		const trimmed = String(fileKey || "").trim();
 		if (!trimmed) {
@@ -47,8 +48,32 @@ export class DiskHazardousEventAttachmentStorageService implements IHazardousEve
 		}
 
 		const normalized = trimmed.replace(/\\/g, "/").replace(/^\/+/, "");
-		const absolute = path.resolve(process.cwd(), normalized);
 		const tenantRoot = this.resolveTenantRoot(tenantId);
+
+		// Support bare-filename fileKeys persisted by he-preview's LocalDiskAttachmentStorageAdapter
+		// (e.g. "{uuid}__{name}") alongside full tenant-relative paths ("uploads/tenant-{id}/...").
+		let absolute: string;
+		if (
+			!normalized.includes("/") &&
+			normalized !== "." &&
+			normalized !== ".." &&
+			hazardousEventId
+		) {
+			const eventDir = path.resolve(
+				tenantRoot,
+				"hazardous-event",
+				hazardousEventId,
+			);
+			if (!eventDir.startsWith(tenantRoot + path.sep)) {
+				return null;
+			}
+			absolute = path.resolve(eventDir, normalized);
+			if (!absolute.startsWith(eventDir + path.sep)) {
+				return null;
+			}
+		} else {
+			absolute = path.resolve(process.cwd(), normalized);
+		}
 
 		// Enforce strict tenant-directory containment (with trailing path.sep) to
 		// prevent sibling-prefix bypasses and cross-tenant file access.
@@ -99,26 +124,26 @@ export class DiskHazardousEventAttachmentStorageService implements IHazardousEve
 		await fsPromises.mkdir(destDir, { recursive: true });
 		await fsPromises.writeFile(destAbsPath, input.buffer);
 
-		const fileKey = `/${path
-			.join(
-				BASE_UPLOAD_PATH,
-				`tenant-${input.tenantId}`,
-				"hazardous-event",
-				input.hazardousEventId,
-				storedName,
-			)
-			.replace(/\\/g, "/")}`;
-
+		// Store bare filename (`{uuid}__{name}`) matching LocalDiskAttachmentStorageAdapter
+		// and attachmentLink.ts (`/hazardous-event/file-viewer?name=${eventId}/${fileKey}`).
 		return {
-			fileKey,
+			fileKey: storedName,
 			fileName: safeOriginalName,
 			fileType: input.mimeType || "application/octet-stream",
 			fileSize: input.buffer.length,
 		};
 	}
 
-	async deleteAttachmentFile(fileKey: string, tenantId: string): Promise<void> {
-		const absolute = this.resolveTenantFilePath(fileKey, tenantId);
+	async deleteAttachmentFile(
+		fileKey: string,
+		tenantId: string,
+		hazardousEventId?: string,
+	): Promise<void> {
+		const absolute = this.resolveTenantFilePath(
+			fileKey,
+			tenantId,
+			hazardousEventId,
+		);
 		if (!absolute) {
 			return;
 		}
@@ -139,8 +164,13 @@ export class DiskHazardousEventAttachmentStorageService implements IHazardousEve
 	async getAttachmentFile(
 		fileKey: string,
 		tenantId: string,
+		hazardousEventId?: string,
 	): Promise<AttachmentFileStream | null> {
-		const absolute = this.resolveTenantFilePath(fileKey, tenantId);
+		const absolute = this.resolveTenantFilePath(
+			fileKey,
+			tenantId,
+			hazardousEventId,
+		);
 		if (!absolute) {
 			return null;
 		}

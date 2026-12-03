@@ -57,10 +57,18 @@ export class DownloadHazardousEventAttachmentUseCase {
 			throw new NotFoundError("HazardousEventAttachment", command.attachmentId);
 		}
 
+		if (attachment.type !== "File" || !attachment.fileKey) {
+			throw new NotFoundError(
+				"HazardousEventAttachmentFile",
+				command.attachmentId,
+			);
+		}
+
 		// 3. Retrieves physical file stream from storage (scoped to caller's tenant).
 		const file = await this.storageService.getAttachmentFile(
 			attachment.fileKey,
 			command.tenantId,
+			command.hazardousEventId,
 		);
 
 		if (!file) {
@@ -71,8 +79,8 @@ export class DownloadHazardousEventAttachmentUseCase {
 		}
 
 		return {
-			fileName: attachment.fileName,
-			fileType: attachment.fileType,
+			fileName: attachment.fileName ?? attachment.title,
+			fileType: attachment.fileType ?? "application/octet-stream",
 			fileSize: file.size,
 			stream: file.stream,
 		};

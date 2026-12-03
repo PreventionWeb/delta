@@ -25,10 +25,16 @@ export interface SpecificHazardOption {
 	code: string;
 }
 
+export interface SectorOption {
+	id: string;
+	name: string;
+}
+
 export interface HazardTaxonomyOptions {
 	types: HazardTypeOption[];
 	clusters: HazardClusterOption[];
 	specificHazards: SpecificHazardOption[];
+	sectors?: SectorOption[];
 }
 
 /** Legacy HIP ids to resolve (D13), plus CA ids whose ancestors the import must check. */
@@ -72,4 +78,9 @@ export interface ISpecificHazardTaxonomyRepository {
 
 	/** One query, whatever the number of refs; `source_ref_id` is UNIQUE per table (D13). */
 	findBySourceRefIds(refs: SourceRefQuery): Promise<SourceRefResolution>;
+
+	/** Resolves level-2 sector tag labels (`"<sector> (<parent>)"`) for the given UUIDs; unknown or non-level-2 ids are omitted. */
+	findSectorsByIds?(
+		ids: readonly string[],
+	): Promise<ReadonlyMap<string, SectorOption>>;
 }

@@ -12,8 +12,8 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 `HazardousEventsController` (`app/domains/hazardous-events/presentation/HazardousEventsController.server.ts`) SHALL be guarded by `@UseGuards(ApiKeyOrSessionAuthGuard, PermissionsGuard)` and `@ApiSecurity("x-auth")`. Endpoints SHALL enforce RBAC permissions via `@RequirePermission`:
 
-- `GET /`, `GET /:id`, `GET /specific-hazards`, `GET /taxonomy`, `GET /:id/attachments`, and `GET /:id/attachments/:attachmentId/download` SHALL require `ViewData` permission.
-- `POST /`, `PUT /:id`, `DELETE /:id`, `POST /:id/spatial-observations`, `POST /:id/attachments`, and `DELETE /:id/attachments/:attachmentId` SHALL require `EditData` permission.
+- `GET /`, `GET /:id`, `GET /specific-hazards`, `GET /taxonomy`, `GET /:id/spatial-observations`, `GET /:id/attachments`, and `GET /:id/attachments/:attachmentId/download` SHALL require `ViewData` permission.
+- `POST /`, `PUT /:id`, `DELETE /:id`, `POST /:id/spatial-observations`, `POST /:id/attachments/files`, `POST /:id/attachments/links`, and `DELETE /:id/attachments/:attachmentId` SHALL require `EditData` permission.
 
 #### Scenario: Request without valid authentication is rejected
 
@@ -45,9 +45,30 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 ---
 
+### Requirement: Audit Logging for Mutating REST Endpoints
+
+All mutating (`POST`, `PUT`, `DELETE`) endpoints in `HazardousEventsController` SHALL record an entry in `audit_logs` under `table_name = "hazardous_event"`, `record_id = <eventId>`, `user_id = request.userId`, and `country_accounts_id = request.tenantId` with an `"API: "`-prefixed `action`:
+- `POST /` → `"API: Create hazardous event"` (transactional with event insert)
+- `PUT /:id` → `"API: Update hazardous event"` (transactional with event update)
+- `DELETE /:id` → `"API: Delete hazardous event"` (transactional with event delete)
+- `POST /:id/spatial-observations` → `"API: Record spatial observation"`
+- `POST /:id/attachments/files` → `"API: Add file attachment"`
+- `POST /:id/attachments/links` → `"API: Add link attachment"`
+- `DELETE /:id/attachments/:attachmentId` → `"API: Delete attachment"`
+
+---
+
+### Requirement: Workflow Status Mutation Guards
+
+`HazardousEventsController` SHALL enforce the same status-aware edit and delete rules as the web form (`isStatusAwareEditBlocked` and `isStatusAwareDeleteBlocked`):
+- When an event's `workflowStatus` is `PUBLISHED`, `APPROVED` (Validated), or `SUBMITTED`, direct mutations via `PUT /:id`, `POST /:id/spatial-observations`, `POST /:id/attachments/files`, `POST /:id/attachments/links`, and `DELETE /:id/attachments/:attachmentId` SHALL be rejected with `403 Forbidden` for all roles (including `admin`).
+- For `DELETE /:id`, callers with role `data-collector` SHALL be rejected with `403 Forbidden` when `workflowStatus` is `PUBLISHED`, `APPROVED`, `SUBMITTED`, or `null` (only `admin` and `data-validator` may delete events in those statuses, subject to dependent-record checks).
+
+---
+
 ### Requirement: GET /hazardous-events Lists Events with Pagination and Filters
 
-`HazardousEventsController` SHALL expose `GET /hazardous-events`, delegating to `ListHazardousEventsUseCase` with `request.tenantId`, `request.userId`, `request.role`, pagination parsed via `parsePagination`, and filters parsed via `parseHazardousEventListFilters`. The endpoint SHALL return `200 OK` with the bare `ListHazardousEventsResult` (`{ items, totalCount, unfilteredTotalCount }`) directly per ADR-007.
+`HazardousEventsController` SHALL expose `GET /hazardous-events`, delegating to `ListHazardousEventsUseCase` with `request.tenantId`, `request.userId`, `request.role`, pagination parsed via `parsePagination`, and filters parsed via `parseHazardousEventListFilters`. The endpoint SHALL return `200 OK` with the bare `ListHazardousEventsResult` (`{ items, totalCount, unfilteredTotalCount }`) directly per ADR-007, omitting `hazardDriverIds`, `fieldValues`, and `customFieldValues` from each list item.
 
 #### Scenario: Listing events returns 200 with pagination result
 
@@ -81,13 +102,13 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 ### Requirement: GET /hazardous-events/taxonomy Retrieves Complete Hazard Taxonomy
 
-`HazardousEventsController` SHALL expose `GET /hazardous-events/taxonomy`, delegating to `GetHazardTaxonomyOptionsUseCase.execute()`. It SHALL return `200 OK` with the complete `HazardTaxonomyOptions` (`{ types, clusters, specificHazards }`) per ADR-007.
+`HazardousEventsController` SHALL expose `GET /hazardous-events/taxonomy`, delegating to `GetHazardTaxonomyOptionsUseCase.execute()`. It SHALL return `200 OK` with `HazardTaxonomyOptions` (`{ types, clusters, specificHazards, sectors }`) per ADR-007, where `sectors` contains all `level = 2` sectors from `sector` formatted as `"<sector> (<parent>)"` (matching `/api/disaster-event/tags-sectors`).
 
-#### Scenario: Retrieving taxonomy returns 200 with complete hierarchy
+#### Scenario: Retrieving taxonomy returns 200 with complete hierarchy and level-2 sectors
 
 - **WHEN** an authorized caller requests `GET /hazardous-events/taxonomy`
 - **THEN** the response status is `200 OK`
-- **AND** the response body contains `types`, `clusters`, and `specificHazards`
+- **AND** the response body contains `types`, `clusters`, `specificHazards`, and `sectors` (level-2 sectors only)
 
 #### Scenario: Unauthenticated request to taxonomy is rejected
 
@@ -120,7 +141,7 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 ### Requirement: POST /hazardous-events Creates an Event
 
-`HazardousEventsController` SHALL expose `POST /hazardous-events`, validating the body via `CreateHazardousEventRequest` and delegating to `CreateHazardousEventUseCase` with `request.tenantId` and `actingUserId: request.userId`. It SHALL return `201 Created` with `HazardousEventDto` directly per ADR-007.
+`HazardousEventsController` SHALL expose `POST /hazardous-events`, validating the body via `CreateHazardousEventRequest` (which SHALL require `specificHazardId`, `startDate`, `endDate`, and non-empty `recordOriginator` matching the web form, and SHALL NOT expose `hazardDriverIds`, `fieldValues`, or `customFieldValues`) and delegating to `CreateHazardousEventUseCase` with `request.tenantId` and `actingUserId: request.userId`. It SHALL return `201 Created` with `HazardousEventDto` directly per ADR-007.
 
 #### Scenario: Valid creation returns 201 Created
 
@@ -138,7 +159,7 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 ### Requirement: PUT /hazardous-events/:id Updates an Event
 
-`HazardousEventsController` SHALL expose `PUT /hazardous-events/:id`, validating `:id` via `HazardousEventIdParam` and the body via `UpdateHazardousEventRequest`, and delegating to `UpdateHazardousEventUseCase`. It SHALL return `200 OK` with `UpdateHazardousEventResult` directly per ADR-007.
+`HazardousEventsController` SHALL expose `PUT /hazardous-events/:id`, validating `:id` via `HazardousEventIdParam` and the body via `UpdateHazardousEventRequest`, and delegating to `UpdateHazardousEventUseCase`. `UpdateHazardousEventRequest` SHALL only accept core event and causality fields (`specificHazardId`, `startDate`, `endDate`, `nationalSpecification`, `description`, `chainsExplanation`, `magnitude`, `recordOriginator`, `dataSource`, `hazardousEventStatus`, `specificHazardLocalName`, `specificHazardNationalName`, `causeId`, `causalityExplanation`) and SHALL NOT expose `hazardDriverIds`, `attachments`, `fieldValues`, `customFieldValues`, or `spatialObservation` (attachments and spatial observations are managed via their dedicated sub-resource endpoints). Required form fields (`specificHazardId`, `startDate`, `endDate`, `recordOriginator`) SHALL NOT accept `null` or empty/blank values when provided (returning `422 Unprocessable Entity`). It SHALL return `200 OK` with `UpdateHazardousEventResponseSchema` (omitting `workflowStatus`, which is managed via dedicated workflow endpoints) directly per ADR-007.
 
 #### Scenario: Valid update returns 200 OK
 
@@ -186,32 +207,54 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 ---
 
-### Requirement: POST /hazardous-events/:id/spatial-observations Records Spatial Observation
+### Requirement: GET /hazardous-events/:id/spatial-observations Lists Spatial Observations
 
-`HazardousEventsController` SHALL expose `POST /hazardous-events/:id/spatial-observations`, validating `:id` via `HazardousEventIdParam` and the body via `RecordSpatialObservationRequest`, and delegating to `RecordSpatialObservationUseCase`. It SHALL return `201 Created` with `SpatialObservationDto`. If an observation already exists at the specified `observationTime` and `confirmReplace` is not true, it SHALL return `409 Conflict`.
+`HazardousEventsController` SHALL expose `GET /hazardous-events/:id/spatial-observations`, validating `:id` via `HazardousEventIdParam` and delegating to `ListSpatialObservationsUseCase`. It SHALL verify that the parent hazardous event belongs to the caller's tenant (returning `404 Not Found` if nonexistent or in a foreign tenant). It SHALL return `200 OK` with an array of `SpatialObservationWithDivisionsDto` ordered newest-first (`observationTime DESC`), containing `id`, `hazardousEventId`, `geometries`, `divisionIds`, `divisions` (`[{ id, name }]`), `createdAt`, and `updatedAt` — explicitly omitting `observationTime` and `note`.
 
-#### Scenario: Valid spatial observation returns 201 Created
+#### Scenario: Listing spatial observations returns 200 newest-first with resolved divisions
 
-- **WHEN** an authorized caller posts a valid spatial observation
-- **THEN** the response status is `201 Created`
-- **AND** the response body contains the created `SpatialObservationDto`
+- **WHEN** an authorized caller with `ViewData` requests `GET /hazardous-events/:id/spatial-observations`
+- **THEN** the response status is `200 OK`
+- **AND** index `0` is the latest observation with bare GeoJSON `geometries`, `divisionIds`, and localized `divisions: [{ id, name }]`
+- **AND** each item omits `observationTime` and `note`
 
-#### Scenario: Duplicate observationTime without confirmReplace returns 409 Conflict
+#### Scenario: Listing spatial observations on nonexistent or foreign tenant event returns 404
 
-- **WHEN** an authorized caller posts a spatial observation with a timestamp matching an existing observation and `confirmReplace` is omitted or false
-- **THEN** the response status is `409 Conflict`
-
-#### Scenario: Duplicate observationTime with confirmReplace: true returns 201 Created
-
-- **WHEN** an authorized caller posts a spatial observation with a timestamp matching an existing observation and `confirmReplace: true`
-- **THEN** the existing observation is replaced
-- **AND** the response status is `201 Created`
+- **WHEN** an authorized caller requests `GET /hazardous-events/:id/spatial-observations` for an event that does not exist or belongs to another tenant
+- **THEN** the response status is `404 Not Found`
 
 ---
 
-### Requirement: POST /hazardous-events/:id/attachments Saves an Attachment
+### Requirement: POST /hazardous-events/:id/spatial-observations Records Spatial Observation
 
-`HazardousEventsController` SHALL expose `POST /hazardous-events/:id/attachments`, validating `:id` via `HazardousEventIdParam` and supporting both `multipart/form-data` (physical binary file upload) and `application/json` (pre-uploaded file metadata), delegating to `AddHazardousEventAttachmentUseCase`. It SHALL verify that the parent hazardous event belongs to the caller's tenant (returning `404 Not Found` if nonexistent or in a foreign tenant). For `multipart/form-data`, it SHALL validate the file extension and maximum file size (10MB), store the file on disk under `uploads/tenant-{tenantId}/hazardous-event/{id}/`, and record the attachment in `hazardous_event_attachment`. It SHALL persist the attachment in `hazardous_event_attachment` and return `201 Created` with `HazardousEventAttachmentResponseSchema` per ADR-007.
+`HazardousEventsController` SHALL expose `POST /hazardous-events/:id/spatial-observations`, validating `:id` via `HazardousEventIdParam` and the body via `RecordSpatialObservationRequest` (`geometries` and `divisionIds` only — `observationTime`, `note`, and `confirmReplace` are not exposed in the REST input schema), and delegating to `RecordSpatialObservationUseCase`. It SHALL return `201 Created` with `SpatialObservationDto`.
+
+#### Scenario: Valid spatial observation returns 201 Created
+
+- **WHEN** an authorized caller posts a valid `{ geometries, divisionIds }` payload
+- **THEN** the response status is `201 Created`
+- **AND** the response body contains the created `SpatialObservationDto` with server-assigned `observationTime` and `note: null`
+
+---
+
+### Requirement: POST /hazardous-events/:id/attachments/files Uploads a File Attachment
+
+`HazardousEventsController` SHALL expose `POST /hazardous-events/:id/attachments/files` (`multipart/form-data`), validating `:id` via `HazardousEventIdParam` and delegating to `AddHazardousEventAttachmentUseCase`. It SHALL require the `file` field, validate file extension and max size (10MB), accept optional `title` (defaulting to original filename) and optional `tagIds` (level-2 sector UUIDs resolved server-side to `{ id, name }[]`), store the file under `uploads/tenant-{tenantId}/hazardous-event/{id}/`, and return `201 Created` with `HazardousEventAttachmentResponseSchema`.
+
+### Requirement: POST /hazardous-events/:id/attachments/links Adds a URL Link Attachment
+
+`HazardousEventsController` SHALL expose `POST /hazardous-events/:id/attachments/links` (`application/json`), validating `:id` via `HazardousEventIdParam` and body via `CreateLinkAttachmentRequest` (`{ title, url, tagIds?, id? }`), strictly enforcing `http://` or `https://` URLs and level-2 sector `tagIds`, and delegating to `AddHazardousEventAttachmentUseCase`. It SHALL return `201 Created` with `HazardousEventAttachmentResponseSchema` (`type: "Link"`, `fileKey`/`fileName`/`fileType`/`fileSize` set to `null`).
+
+#### Scenario: Valid Link attachment creation with tagIds returns 201 Created
+
+- **WHEN** an authorized caller posts `{ type: "Link", title, url: "https://...", tagIds: [<level-2 sector UUID>] }` to `POST /hazardous-events/:id/attachments`
+- **THEN** the response status is `201 Created`
+- **AND** `type` is `"Link"`, `url` is stored, `tag` is resolved server-side to `[{ id, name }]`, and `fileKey`/`fileName`/`fileType`/`fileSize` are `null`
+
+#### Scenario: Link attachment with unsafe URL or non-level-2 tagId is rejected with 422
+
+- **WHEN** an authorized caller posts a `Link` with a non-`http(s)` URL (e.g. `javascript:...`) or a `tagIds` entry that is not a valid level-2 sector
+- **THEN** the response status is `422 Unprocessable Entity`
 
 #### Scenario: Valid attachment creation via JSON returns 201 Created
 
@@ -252,13 +295,14 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 ### Requirement: GET /hazardous-events/:id/attachments Lists Event Attachments
 
-`HazardousEventsController` SHALL expose `GET /hazardous-events/:id/attachments`, validating `:id` via `HazardousEventIdParam` and delegating to `ListHazardousEventAttachmentsUseCase`. It SHALL verify that the parent hazardous event belongs to the caller's tenant. It SHALL return `200 OK` with an array of attachment objects from `hazardous_event_attachment` per ADR-007.
+`HazardousEventsController` SHALL expose `GET /hazardous-events/:id/attachments`, validating `:id` via `HazardousEventIdParam` and delegating to `ListHazardousEventAttachmentsUseCase`. It SHALL verify that the parent hazardous event belongs to the caller's tenant. It SHALL return `200 OK` with an array of attachment objects from `hazardous_event_attachment` per ADR-007, matching `/en/he-preview/:id`'s attachment shape: `id`, `hazardousEventId`, `type` (`"File" | "Link"`), `title`, `url` (`string | null`), `tag` (`[{ id, name }] | null`), nullable `fileKey`/`fileName`/`fileType`/`fileSize`, `createdAt`, and `updatedAt`.
 
-#### Scenario: Listing attachments returns 200 with attachment array
+#### Scenario: Listing attachments returns 200 with File and Link attachments including tags and URLs
 
 - **WHEN** an authorized caller requests `GET /hazardous-events/:id/attachments`
 - **THEN** the response status is `200 OK`
-- **AND** the response body contains the array of attachments for that event
+- **AND** `File` attachments include `type: "File"`, `url: null`, `tag`, and populated `fileKey`/`fileName`/`fileType`/`fileSize`
+- **AND** `Link` attachments include `type: "Link"`, `url`, `tag`, and `null` for `fileKey`/`fileName`/`fileType`/`fileSize`
 
 #### Scenario: Listing attachments on nonexistent or cross-tenant event returns 404
 
@@ -307,12 +351,35 @@ Exposes public REST endpoints for managing Hazardous Events at `/api/v2/hazardou
 
 ---
 
+### Requirement: GET /divisions Lists Tenant Geographic Divisions
+
+`DivisionsController` (`app/domains/divisions/presentation/DivisionsController.server.ts`) SHALL be mounted at `/api/v2/divisions`, guarded by `@UseGuards(ApiKeyOrSessionAuthGuard, PermissionsGuard)`, `@ApiSecurity("x-auth")`, and `@RequirePermission("ViewData")`. It SHALL delegate to `ListDivisionsUseCase` scoped strictly by `request.tenantId`, supporting optional query parameters `parentId` (UUID), `level` (positive integer), and `search` (case-insensitive substring match against localized names). It SHALL return `200 OK` with an array of lightweight division objects (`id`, `parentId`, `level`, `nationalId`, `importId`, `name`) ordered by `level ASC, id ASC`, excluding heavy geometry columns (`geom`, `bbox`, `geojson`).
+
+#### Scenario: Listing divisions returns 200 scoped to caller tenant
+
+- **WHEN** an authorized caller with `ViewData` requests `GET /api/v2/divisions`
+- **THEN** the response status is `200 OK`
+- **AND** only divisions belonging to the caller's tenant are returned without `geom`, `bbox`, or `geojson`
+
+#### Scenario: Filtering divisions by parentId, level, or search narrows results
+
+- **WHEN** an authorized caller requests `GET /api/v2/divisions?level=1&search=Mahrah` or `?parentId=<uuid>`
+- **THEN** the response status is `200 OK`
+- **AND** only matching tenant divisions are returned
+
+#### Scenario: Invalid parentId or level query returns 400 Bad Request
+
+- **WHEN** a caller requests `GET /api/v2/divisions?parentId=not-a-uuid` or `?level=0`
+- **THEN** the response status is `400 Bad Request`
+
+---
+
 ### Requirement: OpenAPI Documentation Registration
 
-`HazardousEventsController` SHALL be decorated with `@ApiSecurity("x-auth")` and standard `@nestjs/swagger` annotations. All twelve endpoints and their DTO models SHALL appear in the OpenAPI document served at `/api/v2/docs-json`.
+`HazardousEventsController` and `DivisionsController` SHALL be decorated with `@ApiSecurity("x-auth")` and standard `@nestjs/swagger` annotations. All endpoints and their DTO models SHALL appear in the OpenAPI document served at `/api/v2/docs-json`.
 
-#### Scenario: OpenAPI document contains Hazardous Events routes
+#### Scenario: OpenAPI document contains Hazardous Events and Divisions routes
 
 - **WHEN** `GET /api/v2/docs-json` is requested
-- **THEN** the OpenAPI paths include `/api/v2/hazardous-events`, `/api/v2/hazardous-events/specific-hazards`, `/api/v2/hazardous-events/taxonomy`, `/api/v2/hazardous-events/{id}`, `/api/v2/hazardous-events/{id}/spatial-observations`, `/api/v2/hazardous-events/{id}/attachments`, `/api/v2/hazardous-events/{id}/attachments/{attachmentId}`, and `/api/v2/hazardous-events/{id}/attachments/{attachmentId}/download`
+- **THEN** the OpenAPI paths include `/api/v2/hazardous-events`, `/api/v2/hazardous-events/specific-hazards`, `/api/v2/hazardous-events/taxonomy`, `/api/v2/hazardous-events/{id}`, `/api/v2/hazardous-events/{id}/spatial-observations` (`get` and `post`), `/api/v2/hazardous-events/{id}/attachments` (`get`), `/api/v2/hazardous-events/{id}/attachments/files` (`post`), `/api/v2/hazardous-events/{id}/attachments/links` (`post`), `/api/v2/hazardous-events/{id}/attachments/{attachmentId}` (`delete`), `/api/v2/hazardous-events/{id}/attachments/{attachmentId}/download` (`get`), and `/api/v2/divisions` (`get`)
 - **AND** the operations require `x-auth` security

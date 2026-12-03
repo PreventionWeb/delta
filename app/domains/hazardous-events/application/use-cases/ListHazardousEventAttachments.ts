@@ -36,7 +36,10 @@ export class ListHazardousEventAttachmentsUseCase {
 		return records.map((record) => ({
 			id: record.id,
 			hazardousEventId: record.hazardousEventId,
+			type: record.type,
 			title: record.title,
+			url: record.url,
+			tag: record.tag,
 			fileKey: record.fileKey,
 			fileName: record.fileName,
 			fileType: record.fileType,

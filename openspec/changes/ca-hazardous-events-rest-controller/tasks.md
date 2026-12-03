@@ -36,6 +36,11 @@
 - [x] 3.8 Implement `DELETE /:id/attachments/:attachmentId` on `HazardousEventsController.server.ts` with `DeleteHazardousEventAttachmentUseCase`, `IHazardousEventAttachmentRepository.delete`, and integration tests (204, 404, 400, 403, 401)
 - [x] 3.9 Implement `multipart/form-data` physical file upload on `POST /:id/attachments` via `FileInterceptor`, `IHazardousEventAttachmentStorageService`, and `DiskHazardousEventAttachmentStorageService`, with integration tests for file storage, extension/size validation, and physical cleanup on delete
 - [x] 3.10 Implement `GET /:id/attachments/:attachmentId/download` on `HazardousEventsController.server.ts` with `DownloadHazardousEventAttachmentUseCase`, streaming binary file from storage with `ViewData` RBAC, and integration tests (200, 404, 400, 403, 401, OpenAPI coverage)
+- [x] 3.11 Implement `GET /:id/spatial-observations` on `HazardousEventsController.server.ts` with `ListSpatialObservationsUseCase`, returning observations newest-first with geometries, `divisionIds`, and resolved `divisions` (omitting `observationTime` and `note`), plus unit, integration, and OpenAPI tests
+- [x] 3.12 Implement `GET /api/v2/divisions` via dedicated `DivisionsModule.server.ts` / `DivisionsController.server.ts` (`ListDivisionsUseCase` + `DrizzleDivisionQueryRepository`), supporting `parentId`, `level`, and `search` filters with `ViewData` RBAC, strict tenant scoping, and integration + OpenAPI tests
+- [x] 3.13 Align `GET /:id/attachments` and attachment DTOs/repository with `he-preview`'s `File`/`Link` attachment shape (`type`, `url`, `tag`, nullable `fileKey`/`fileName`/`fileType`/`fileSize`), guard `/download` against `Link` rows, and add integration test coverage
+- [x] 3.14 Add level-2 `sectors` (`"<sector> (<parent>)"`) to `GET /taxonomy` and support `type: "Link"` (`http(s)` `url`) + server-resolved `tagIds` on `POST /:id/attachments` (JSON and multipart), with integration tests
+- [x] 3.15 Split attachment creation into `POST /:id/attachments/files` (`multipart/form-data`) and `POST /:id/attachments/links` (`application/json`), and ensure `DELETE /:id/attachments/:attachmentId` deletes physical files on disk for both full tenant-relative paths and bare-filename `fileKey`s from `/en/he-preview`
 
 ## 4. Documentation & Roadmap
 

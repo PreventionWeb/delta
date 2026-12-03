@@ -1,15 +1,26 @@
 import { z } from "zod";
 import { createZodDto } from "nestjs-zod";
 
-export const createHazardousEventAttachmentRequestSchema = z.object({
+export function isHttpOrHttpsUrl(value: string): boolean {
+	try {
+		const protocol = new URL(value).protocol.toLowerCase();
+		return protocol === "http:" || protocol === "https:";
+	} catch {
+		return false;
+	}
+}
+
+export const createLinkAttachmentRequestSchema = z.object({
 	id: z.string().uuid().optional(),
-	title: z.string().min(1),
-	fileKey: z.string().min(1),
-	fileName: z.string().min(1),
-	fileType: z.string().min(1),
-	fileSize: z.number().int().nonnegative(),
+	title: z.string().trim().min(1),
+	url: z
+		.string()
+		.trim()
+		.min(1)
+		.refine(isHttpOrHttpsUrl, { message: "url must be a valid http(s) URL" }),
+	tagIds: z.array(z.string().uuid()).optional(),
 });
 
-export class CreateHazardousEventAttachmentRequest extends createZodDto(
-	createHazardousEventAttachmentRequestSchema,
+export class CreateLinkAttachmentRequest extends createZodDto(
+	createLinkAttachmentRequestSchema,
 ) {}

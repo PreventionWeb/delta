@@ -83,6 +83,8 @@ export interface UpdateHazardousEventCommand {
 	tx?: Tx;
 	/** The `updatedAt` the caller based its change on; a later write by anyone else rejects (6d-2). */
 	expectedUpdatedAt?: Date | null;
+	/** Optional override for the audit_logs.action label (defaults to "Update hazardous event"). */
+	auditAction?: string;
 }
 
 /** Locks against the caller's own earlier read, not only this use case's fresh one. */
@@ -351,7 +353,7 @@ export class UpdateHazardousEventUseCase {
 						tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
 						recordId: saved.id,
 						userId: command.actingUserId,
-						action: "Update hazardous event",
+						action: command.auditAction ?? "Update hazardous event",
 						oldValues: mapHazardousEventFields(existingEvent),
 						newValues: mapHazardousEventFields(saved),
 						countryAccountsId: command.tenantId,

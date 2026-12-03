@@ -31,4 +31,26 @@ export class DrizzleDivisionRepository implements IDivisionRepository {
 			);
 		return new Set(rows.map((row) => row.id));
 	}
+
+	async findNamesByIds(
+		ids: readonly string[],
+		tenantId: string,
+		tx?: Tx,
+	): Promise<ReadonlyMap<string, Record<string, string>>> {
+		if (ids.length === 0) {
+			return new Map();
+		}
+		const rows = await (tx ?? this.db)
+			.select({ id: divisionTable.id, name: divisionTable.name })
+			.from(divisionTable)
+			.where(
+				and(
+					eq(divisionTable.countryAccountsId, tenantId),
+					sql`${divisionTable.id} = ANY(${sql.param([...ids])}::uuid[])`,
+				),
+			);
+		return new Map(
+			rows.map((row) => [row.id, (row.name ?? {}) as Record<string, string>]),
+		);
+	}
 }

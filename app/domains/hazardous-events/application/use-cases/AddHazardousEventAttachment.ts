@@ -1,16 +1,22 @@
 import type { IHazardousEventRepository } from "../ports/IHazardousEventRepository";
 import type {
 	HazardousEventAttachmentRecord,
+	HazardousEventAttachmentTag,
+	HazardousEventAttachmentType,
 	IHazardousEventAttachmentRepository,
 } from "../ports/IHazardousEventAttachmentRepository";
 import type { IHazardousEventAttachmentStorageService } from "../ports/IHazardousEventAttachmentStorageService";
+import type { ISpecificHazardTaxonomyRepository } from "../ports/ISpecificHazardTaxonomyRepository";
 import { assertNonEmptyString } from "../assertNonEmptyString";
 import { ValidationError } from "~/shared/errors";
 
 export interface AddHazardousEventAttachmentCommand {
 	tenantId: string;
 	hazardousEventId: string;
+	type?: HazardousEventAttachmentType;
 	title?: string;
+	url?: string;
+	tagIds?: readonly string[];
 	fileKey?: string;
 	fileName?: string;
 	fileType?: string;
@@ -26,11 +32,14 @@ export interface AddHazardousEventAttachmentCommand {
 export interface HazardousEventAttachmentDto {
 	id: string;
 	hazardousEventId: string;
+	type: HazardousEventAttachmentType;
 	title: string;
-	fileKey: string;
-	fileName: string;
-	fileType: string;
-	fileSize: number;
+	url: string | null;
+	tag: readonly HazardousEventAttachmentTag[] | null;
+	fileKey: string | null;
+	fileName: string | null;
+	fileType: string | null;
+	fileSize: number | null;
 	createdAt: string;
 	updatedAt: string;
 }
@@ -55,6 +64,20 @@ function assertSafeClientFileKey(fileKey: string, tenantId: string): void {
 	}
 }
 
+function assertHttpOrHttpsUrl(value: unknown): string {
+	const url = requireNonEmptyString(value, "url").trim();
+	try {
+		const protocol = new URL(url).protocol.toLowerCase();
+		if (protocol !== "http:" && protocol !== "https:") {
+			throw new ValidationError("url must use http:// or https://");
+		}
+		return url;
+	} catch (err) {
+		if (err instanceof ValidationError) throw err;
+		throw new ValidationError("url must be a valid http(s) URL");
+	}
+}
+
 export class AddHazardousEventAttachmentUseCase {
 	constructor(
 		private readonly hazardousEventRepository: Pick<
@@ -66,7 +89,32 @@ export class AddHazardousEventAttachmentUseCase {
 			IHazardousEventAttachmentStorageService,
 			"storeAttachmentFile" | "deleteAttachmentFile"
 		>,
+		private readonly taxonomyRepository?: Pick<
+			ISpecificHazardTaxonomyRepository,
+			"findSectorsByIds"
+		>,
 	) {}
+
+	private async resolveTags(
+		tagIds?: readonly string[],
+	): Promise<readonly HazardousEventAttachmentTag[] | null> {
+		if (!tagIds || tagIds.length === 0) {
+			return null;
+		}
+		const uniqueIds = [...new Set(tagIds)];
+		if (!this.taxonomyRepository?.findSectorsByIds) {
+			throw new ValidationError("Sector taxonomy lookup is not configured");
+		}
+		const sectorMap = await this.taxonomyRepository.findSectorsByIds(uniqueIds);
+		const missing = uniqueIds.filter((id) => !sectorMap.has(id));
+		if (missing.length > 0) {
+			throw new ValidationError(
+				"One or more tagIds do not match a valid level-2 sector",
+				{ invalidTagIds: missing },
+			);
+		}
+		return uniqueIds.map((id) => sectorMap.get(id)!);
+	}
 
 	async execute(
 		command: AddHazardousEventAttachmentCommand,
@@ -79,6 +127,8 @@ export class AddHazardousEventAttachmentUseCase {
 			command.hazardousEventId,
 			command.tenantId,
 		);
+
+		const resolvedTags = await this.resolveTags(command.tagIds);
 
 		let storedFileKey: string | undefined;
 		let attachmentToInsert: Omit<
@@ -103,11 +153,30 @@ export class AddHazardousEventAttachmentUseCase {
 			attachmentToInsert = {
 				id: command.id ?? crypto.randomUUID(),
 				hazardousEventId: command.hazardousEventId,
+				type: "File",
 				title: command.title?.trim() ? command.title.trim() : stored.fileName,
+				url: null,
+				tag: resolvedTags,
 				fileKey: stored.fileKey,
 				fileName: stored.fileName,
 				fileType: stored.fileType,
 				fileSize: stored.fileSize,
+			};
+		} else if (command.type === "Link") {
+			const title = requireNonEmptyString(command.title, "title").trim();
+			const url = assertHttpOrHttpsUrl(command.url);
+
+			attachmentToInsert = {
+				id: command.id ?? crypto.randomUUID(),
+				hazardousEventId: command.hazardousEventId,
+				type: "Link",
+				title,
+				url,
+				tag: resolvedTags,
+				fileKey: null,
+				fileName: null,
+				fileType: null,
+				fileSize: null,
 			};
 		} else {
 			const title = requireNonEmptyString(command.title, "title");
@@ -128,7 +197,10 @@ export class AddHazardousEventAttachmentUseCase {
 			attachmentToInsert = {
 				id: command.id ?? crypto.randomUUID(),
 				hazardousEventId: command.hazardousEventId,
+				type: "File",
 				title,
+				url: null,
+				tag: resolvedTags,
 				fileKey,
 				fileName,
 				fileType,
@@ -145,6 +217,7 @@ export class AddHazardousEventAttachmentUseCase {
 					await this.storageService.deleteAttachmentFile(
 						storedFileKey,
 						command.tenantId,
+						command.hazardousEventId,
 					);
 				} catch {
 					// Preserve the original repository error if rollback cleanup fails.
@@ -156,7 +229,10 @@ export class AddHazardousEventAttachmentUseCase {
 		return {
 			id: record.id,
 			hazardousEventId: record.hazardousEventId,
+			type: record.type,
 			title: record.title,
+			url: record.url,
+			tag: record.tag,
 			fileKey: record.fileKey,
 			fileName: record.fileName,
 			fileType: record.fileType,

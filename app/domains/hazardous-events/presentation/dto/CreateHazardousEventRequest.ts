@@ -57,16 +57,6 @@ export const hazardousEventAttachmentRequestSchema = z.discriminatedUnion(
 	],
 );
 
-export const hazardousEventFieldValueRequestSchema = z.object({
-	hazardTypeFieldDefinitionId: z.string().uuid(),
-	value: z.string(),
-});
-
-export const hazardousEventCustomFieldValueRequestSchema = z.object({
-	hazardTypeCustomFieldDefinitionId: z.string().uuid(),
-	value: z.string(),
-});
-
 export const createHazardousEventRequestSchema = z
 	.object({
 		specificHazardId: z.string().uuid(),
@@ -76,7 +66,7 @@ export const createHazardousEventRequestSchema = z
 		description: z.string().default(""),
 		chainsExplanation: z.string().default(""),
 		magnitude: z.string().default(""),
-		recordOriginator: z.string().default(""),
+		recordOriginator: z.string().trim().min(1),
 		dataSource: z.string().default(""),
 		hazardousEventStatus: z
 			.enum(HAZARDOUS_EVENT_STATUS_VALUES)
@@ -86,12 +76,7 @@ export const createHazardousEventRequestSchema = z
 		specificHazardLocalName: z.string().nullable().optional().default(null),
 		specificHazardNationalName: z.string().nullable().optional().default(null),
 		apiImportId: z.string().nullable().optional().default(null),
-		hazardDriverIds: z.array(z.string().uuid()).default([]),
 		attachments: z.array(hazardousEventAttachmentRequestSchema).default([]),
-		fieldValues: z.array(hazardousEventFieldValueRequestSchema).default([]),
-		customFieldValues: z
-			.array(hazardousEventCustomFieldValueRequestSchema)
-			.default([]),
 		causeId: z.string().uuid().optional(),
 		causalityExplanation: z.string().nullable().optional().default(null),
 	})

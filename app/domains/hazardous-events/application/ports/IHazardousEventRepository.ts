@@ -99,6 +99,13 @@ export interface IHazardousEventRepository {
 		tx?: Tx,
 	): Promise<SpatialObservationRecord | null>;
 
+	/** All spatial observations for `hazardousEventId` under `tenantId`, ordered newest-first (`observationTime DESC`). */
+	findSpatialObservations(
+		hazardousEventId: string,
+		tenantId: string,
+		tx?: Tx,
+	): Promise<SpatialObservationRecord[]>;
+
 	/** Exact-`observationTime` lookup, needed by Phase 3d's duplicate-time conflict check before insert. `tx` per Decision 9. */
 	findSpatialObservationByTime(
 		hazardousEventId: string,

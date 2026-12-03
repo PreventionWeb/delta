@@ -34,6 +34,7 @@ import { GetHazardousEventByIdUseCase } from "~/domains/hazardous-events/applica
 import { ListHazardousEventsUseCase } from "~/domains/hazardous-events/application/use-cases/ListHazardousEvents";
 import { GetHazardTaxonomyOptionsUseCase } from "~/domains/hazardous-events/application/use-cases/GetHazardTaxonomyOptionsUseCase";
 import { RecordSpatialObservationUseCase } from "~/domains/hazardous-events/application/use-cases/RecordSpatialObservation";
+import { ListSpatialObservationsUseCase } from "~/domains/hazardous-events/application/use-cases/ListSpatialObservations";
 import { CreateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/CreateHazardousEvent";
 import { DeleteHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEvent";
 import { UpdateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/UpdateHazardousEvent";
@@ -203,6 +204,18 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 			inject: [HAZARDOUS_EVENT_REPOSITORY, DIVISION_REPOSITORY],
 		},
 		{
+			provide: ListSpatialObservationsUseCase,
+			useFactory: (
+				hazardousEventRepository: IHazardousEventRepository,
+				divisionRepository: IDivisionRepository,
+			) =>
+				new ListSpatialObservationsUseCase(
+					hazardousEventRepository,
+					divisionRepository,
+				),
+			inject: [HAZARDOUS_EVENT_REPOSITORY, DIVISION_REPOSITORY],
+		},
+		{
 			provide: CreateHazardousEventUseCase,
 			// Inject order mirrors the constructor's own declared order exactly (standard NestJS useFactory wiring).
 			// recordSpatialObservationUseCase: own provider token (above), not a repository token.
@@ -331,16 +344,19 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 				hazardousEventRepository: IHazardousEventRepository,
 				attachmentRepository: IHazardousEventAttachmentRepository,
 				storageService: IHazardousEventAttachmentStorageService,
+				taxonomyRepository: ISpecificHazardTaxonomyRepository,
 			) =>
 				new AddHazardousEventAttachmentUseCase(
 					hazardousEventRepository,
 					attachmentRepository,
 					storageService,
+					taxonomyRepository,
 				),
 			inject: [
 				HAZARDOUS_EVENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
+				SPECIFIC_HAZARD_TAXONOMY_REPOSITORY,
 			],
 		},
 		{
@@ -462,6 +478,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 		ListHazardousEventsUseCase,
 		GetHazardTaxonomyOptionsUseCase,
 		RecordSpatialObservationUseCase,
+		ListSpatialObservationsUseCase,
 		CreateHazardousEventUseCase,
 		DeleteHazardousEventUseCase,
 		UpdateHazardousEventUseCase,

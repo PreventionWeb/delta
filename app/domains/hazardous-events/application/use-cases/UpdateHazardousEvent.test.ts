@@ -163,6 +163,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
 	}
 
+	async findSpatialObservations(): Promise<never> {
+		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	}
+
 	async findSpatialObservationByTime(): Promise<never> {
 		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
 	}

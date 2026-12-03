@@ -3,6 +3,11 @@ import { createZodDto } from "nestjs-zod";
 import { HAZARDOUS_EVENT_STATUS_VALUES } from "~/domains/hazardous-events/domain/HazardousEvent";
 import { STATUS_VALUES } from "~/domains/validation-workflow/domain/WorkflowInstance";
 
+export const spatialObservationDivisionResponseSchema = z.object({
+	id: z.string().uuid(),
+	name: z.record(z.string(), z.string()),
+});
+
 export const spatialObservationResponseSchema = z.object({
 	id: z.string().uuid(),
 	hazardousEventId: z.string().uuid(),
@@ -18,13 +23,32 @@ export class SpatialObservationResponseSchema extends createZodDto(
 	spatialObservationResponseSchema,
 ) {}
 
+export const spatialObservationListItemResponseSchema =
+	spatialObservationResponseSchema
+		.omit({ observationTime: true, note: true })
+		.extend({
+			divisions: z.array(spatialObservationDivisionResponseSchema),
+		});
+
+export class SpatialObservationListItemResponseSchema extends createZodDto(
+	spatialObservationListItemResponseSchema,
+) {}
+
+export const attachmentTagResponseSchema = z.object({
+	id: z.string(),
+	name: z.string(),
+});
+
 export const attachmentResponseSchema = z.object({
 	id: z.string(),
+	type: z.enum(["File", "Link"]),
 	title: z.string(),
-	fileKey: z.string(),
-	fileName: z.string(),
-	fileType: z.string(),
-	fileSize: z.number(),
+	url: z.string().nullable(),
+	tag: z.array(attachmentTagResponseSchema).nullable(),
+	fileKey: z.string().nullable(),
+	fileName: z.string().nullable(),
+	fileType: z.string().nullable(),
+	fileSize: z.number().nullable(),
 });
 
 export const fieldValueResponseSchema = z.object({
@@ -70,6 +94,15 @@ export class HazardousEventResponseSchema extends createZodDto(
 	hazardousEventResponseSchema,
 ) {}
 
+export const updateHazardousEventResponseSchema =
+	hazardousEventResponseSchema.omit({
+		workflowStatus: true,
+	});
+
+export class UpdateHazardousEventResponseSchema extends createZodDto(
+	updateHazardousEventResponseSchema,
+) {}
+
 export const hazardousEventDetailResponseSchema =
 	hazardousEventResponseSchema.extend({
 		currentSpatialObservation: spatialObservationResponseSchema.nullable(),
@@ -82,8 +115,13 @@ export class HazardousEventDetailResponseSchema extends createZodDto(
 	hazardousEventDetailResponseSchema,
 ) {}
 
-export const hazardousEventListItemResponseSchema =
-	hazardousEventResponseSchema.extend({
+export const hazardousEventListItemResponseSchema = hazardousEventResponseSchema
+	.omit({
+		hazardDriverIds: true,
+		fieldValues: true,
+		customFieldValues: true,
+	})
+	.extend({
 		specificHazardName: z.string().nullable(),
 	});
 
@@ -127,10 +165,20 @@ export class HazardTypeOptionResponseSchema extends createZodDto(
 	hazardTypeOptionResponseSchema,
 ) {}
 
+export const sectorOptionResponseSchema = z.object({
+	id: z.string().uuid(),
+	name: z.string(),
+});
+
+export class SectorOptionResponseSchema extends createZodDto(
+	sectorOptionResponseSchema,
+) {}
+
 export const hazardTaxonomyResponseSchema = z.object({
 	types: z.array(hazardTypeOptionResponseSchema),
 	clusters: z.array(hazardClusterOptionResponseSchema),
 	specificHazards: z.array(specificHazardOptionResponseSchema),
+	sectors: z.array(sectorOptionResponseSchema),
 });
 
 export class HazardTaxonomyResponseSchema extends createZodDto(
@@ -140,11 +188,14 @@ export class HazardTaxonomyResponseSchema extends createZodDto(
 export const hazardousEventAttachmentResponseSchema = z.object({
 	id: z.string().uuid(),
 	hazardousEventId: z.string().uuid(),
+	type: z.enum(["File", "Link"]),
 	title: z.string(),
-	fileKey: z.string(),
-	fileName: z.string(),
-	fileType: z.string(),
-	fileSize: z.number(),
+	url: z.string().nullable(),
+	tag: z.array(attachmentTagResponseSchema).nullable(),
+	fileKey: z.string().nullable(),
+	fileName: z.string().nullable(),
+	fileType: z.string().nullable(),
+	fileSize: z.number().nullable(),
 	createdAt: z.string(),
 	updatedAt: z.string(),
 });

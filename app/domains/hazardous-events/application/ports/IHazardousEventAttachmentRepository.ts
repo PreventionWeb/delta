@@ -1,13 +1,23 @@
 import type { Tx } from "~/db.server";
 
+export type HazardousEventAttachmentType = "File" | "Link";
+
+export interface HazardousEventAttachmentTag {
+	readonly id: string;
+	readonly name: string;
+}
+
 export interface HazardousEventAttachmentRecord {
 	readonly id: string;
 	readonly hazardousEventId: string;
+	readonly type: HazardousEventAttachmentType;
 	readonly title: string;
-	readonly fileKey: string;
-	readonly fileName: string;
-	readonly fileType: string;
-	readonly fileSize: number;
+	readonly url: string | null;
+	readonly tag: readonly HazardousEventAttachmentTag[] | null;
+	readonly fileKey: string | null;
+	readonly fileName: string | null;
+	readonly fileType: string | null;
+	readonly fileSize: number | null;
 	readonly createdAt: Date;
 	readonly updatedAt: Date;
 }

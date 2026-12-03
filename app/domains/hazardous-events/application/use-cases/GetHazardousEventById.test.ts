@@ -91,6 +91,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		return this.observations.get(hazardousEventId) ?? null;
 	}
 
+	async findSpatialObservations(): Promise<never> {
+		throw new Error("not used by GetHazardousEventByIdUseCase's own tests");
+	}
+
 	async findAll(): Promise<HazardousEvent[]> {
 		throw new Error("not used by GetHazardousEventByIdUseCase's own tests");
 	}

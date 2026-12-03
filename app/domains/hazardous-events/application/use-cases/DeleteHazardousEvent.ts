@@ -21,6 +21,8 @@ export interface DeleteHazardousEventCommand {
 	id: string;
 	tenantId: string;
 	actingUserId: string;
+	/** Optional override for the audit_logs.action label (defaults to "delete"). */
+	auditAction?: string;
 }
 
 export type DeleteHazardousEventDependent =
@@ -151,7 +153,7 @@ export class DeleteHazardousEventUseCase {
 					tableName: HAZARDOUS_EVENT_AUDIT_TABLE_NAME,
 					recordId: command.id,
 					userId: command.actingUserId,
-					action: "delete",
+					action: command.auditAction ?? "delete",
 					oldValues: mapHazardousEventFields(locked),
 					newValues: null,
 					countryAccountsId: command.tenantId,
