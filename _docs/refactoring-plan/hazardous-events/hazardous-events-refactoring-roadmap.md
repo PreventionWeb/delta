@@ -2700,8 +2700,10 @@ invalid X-Auth header and ForbiddenException (403) for insufficient role permiss
 **Branch:** `feature/ca-hazardous-events-rest-controller`
 
 **Depends on:** 5g (`HazardousEventsModule` wired into DI), 6e (`ApiKeyAuthGuard`), 6n (before
-`PUT /:id` ships: the use case must enforce the edit lock itself; `DELETE /:id` with an API key
-uses the status-only delete rule decided 2026-12-01, see 6n)
+`PUT /:id` and `POST /:id/spatial-observations` ship: both use cases enforce the edit lock
+themselves after 6n, and a locked event returns 403; `DELETE /:id` with an API key uses the
+status-only delete rule decided 2026-12-01, see 6n; log refused writes at the controller edge, as
+the web routes do)
 
 **Checkpoint before `GET /:id` ships (`DEF-031`):** Confirmed satisfied in 4b/5b —
 `GetHazardousEventByIdUseCase` handles missing `WorkflowInstance` rows gracefully (`workflowStatus: null`),
@@ -3202,7 +3204,25 @@ and a return; Gate 9 visual parity against legacy's detail view.
 
 ### 🔷 6n — Status-only edit lock enforced inside `UpdateHazardousEventUseCase`
 
-**Branch:** `feature/ca-he-use-case-edit-lock` (proposed; not yet created)
+**Branch:** `feature/ca-he-use-case-edit-lock` (created 2026-12-02 from `feature/he-ca-phase6`)
+
+**OpenSpec change:** `openspec/changes/ca-he-use-case-edit-lock/` (proposed 2026-12-02).
+
+**Decisions at proposal review (2026-12-02):**
+
+- **Two status reads in `UpdateHazardousEventUseCase`:** a fail-fast check before the transaction
+  (the 403 comes before validation errors, like `DeleteHazardousEventUseCase`), and the
+  authoritative check inside it.
+- **Folded in: CSV row error in a race.** If the use case refuses a locked event during CSV import,
+  the row error is `not_editable`, not `status_not_permitted` / `approvalStatus`.
+- **Folded in: `RecordSpatialObservationUseCase` checks the lock too.** 6f's
+  `POST /:id/spatial-observations` calls it directly, so without this an API key could change a
+  published event's footprint.
+- **Known limitation, deferred:** a workflow transition that commits after the in-transaction read
+  still lets the edit commit. The result is "edit, then transition", a valid serial order with no
+  data lost. Fully closing it needs a `FOR SHARE` locking read, to be decided together with delete
+  and 6m's transitions. The roadmap's earlier "closes the edit half of 6l's limitation" overstated
+  this: 6n closes the route-to-write gap and narrows the rest.
 
 **Added 2026-12-01 by user decision, from the DE/DR roadmap's 3c research.** Scheduled after the
 DE/DR planning is done and **before DE/DR refactoring starts**. Must also land before 6f ships
@@ -3250,6 +3270,8 @@ delete.
 - `app/domains/validation-workflow/domain/` — status-only lock rule + test (new)
 - `app/domains/hazardous-events/application/use-cases/UpdateHazardousEvent.ts` (+ test)
 - `app/domains/hazardous-events/application/editPolicy.ts` (delegate the status part)
+- Added at proposal review: `RecordSpatialObservation.ts` (+ test), `HazardousEventsModule.server.ts`
+  (inject the workflow lookup into it), `application/csv/importRowPolicy.ts` (race error code)
 
 **Test tier:** unit (domain rule, parity table, use case refusing a locked event with a fake
 repository); PGlite integration (use case inside a real transaction); existing `he-preview` edit
