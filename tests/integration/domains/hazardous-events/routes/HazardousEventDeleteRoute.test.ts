@@ -30,6 +30,11 @@ import {
 	seedSpecificHazard,
 	seedUser,
 } from "../../../db/models/hazardousEventTestHelpers";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import {
+	getPinoLogger,
+	LOG_SERIALIZERS,
+} from "~/infrastructure/logging/PinoLogger.server";
 import type { ErrorResponse } from "~/shared/errors/ErrorResponse";
 import { i18nextMiddleware } from "~/middleware/i18next.server";
 import { dr } from "~/db.server";
@@ -674,6 +679,126 @@ describe("Hazardous event delete route action", () => {
 			expect(body.error).not.toHaveProperty("details");
 			expect(text).not.toContain("boom-secret");
 			executeSpy.mockRestore();
+		});
+	});
+
+	describe("a corrupt workflow is treated like no workflow status (6n D16)", () => {
+		const LEVELS = ["debug", "info", "warn", "error"] as const;
+
+		/** SUBMITTED with a null submitted pair breaks WorkflowInstance's invariants. */
+		async function seedCorruptEvent(forTenantId = tenantId): Promise<string> {
+			const id = await seedDraftEvent(forTenantId);
+			await dr
+				.update(workflowInstanceTable)
+				.set({ status: "SUBMITTED" })
+				.where(eq(workflowInstanceTable.entityId, id));
+			return id;
+		}
+
+		async function workflowRows(id: string) {
+			return dr
+				.select()
+				.from(workflowInstanceTable)
+				.where(eq(workflowInstanceTable.entityId, id));
+		}
+
+		function spyOnLogger(): void {
+			for (const level of LEVELS) {
+				vi.spyOn(getPinoLogger(), level).mockImplementation(() => {});
+			}
+		}
+
+		function expectOneWarn(responseText: string, workflowRowId: string): void {
+			const errorLines = LEVELS.flatMap((level) =>
+				vi
+					.mocked(getPinoLogger()[level])
+					.mock.calls.filter(([data]) => data.err !== undefined)
+					.map(([data]) => ({ level, data })),
+			);
+			expect(errorLines).toHaveLength(1);
+			const [{ level, data }] = errorLines;
+			expect(level).toBe("warn");
+			expect(data.msg).toBe("hazardous_event.workflow_corrupted");
+			expect(data.err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+			const { message } = (data.err as Error).cause as Error;
+			expect(JSON.stringify(LOG_SERIALIZERS.err(data.err))).toContain(message);
+			expect(getPinoLogger().error).not.toHaveBeenCalled();
+			expect(responseText).not.toContain(message);
+			expect(responseText).not.toContain(workflowRowId);
+		}
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		it("refuses a data-collector with 403, deletes nothing and logs one warn", async () => {
+			const id = await seedCorruptEvent();
+			const [row] = await workflowRows(id);
+			spyOnLogger();
+
+			const result = await runAction(
+				await makeArgs(id, tenantId, "data-collector"),
+			);
+
+			expectForbidden(result);
+			expectOneWarn(JSON.stringify(result.returned), row.id);
+			expect(await hazardousEventExists(id)).toBe(true);
+			expect(await workflowRows(id)).toHaveLength(1);
+		});
+
+		it.each(["admin", "data-validator"])(
+			"lets a %s delete the event and its workflow row, logging one warn",
+			async (role) => {
+				const id = await seedCorruptEvent();
+				const [row] = await workflowRows(id);
+				spyOnLogger();
+
+				const { returned, thrown } = await runAction(
+					await makeArgs(id, tenantId, role),
+				);
+
+				expect(thrown).toBeUndefined();
+				const response = returned as Response;
+				expect(response.status).toBe(302);
+				expectOneWarn(
+					(await response.text()) +
+						JSON.stringify([...response.headers.entries()]),
+					row.id,
+				);
+				expect(await hazardousEventExists(id)).toBe(false);
+				expect(await workflowRows(id)).toHaveLength(0);
+			},
+		);
+
+		it("answers another tenant's corrupt event like an unknown id, deleting nothing", async () => {
+			const foreignId = await seedCorruptEvent(await seedCountryAccount());
+
+			const foreign = await runAction(await makeArgs(foreignId, tenantId));
+			const unknown = await runAction(await makeArgs(randomUUID(), tenantId));
+
+			expect(foreign).toEqual(unknown);
+			expectFailure(foreign.returned, ["delete.not_found"], 404);
+			expect(await hazardousEventExists(foreignId)).toBe(true);
+		});
+
+		it("two admins deleting it at once delete once and neither sees an error page", async () => {
+			const id = await seedCorruptEvent();
+			const argsA = await makeArgs(id, tenantId);
+			const argsB = await makeArgs(id, tenantId);
+
+			const outcomes = await Promise.all([runAction(argsA), runAction(argsB)]);
+
+			for (const { returned, thrown } of outcomes) {
+				expect(thrown).toBeUndefined();
+				if (!(returned instanceof Response)) {
+					expectFailure(returned, ["delete.not_found"], 404);
+				}
+			}
+			expect(
+				outcomes.filter(({ returned }) => returned instanceof Response).length,
+			).toBeGreaterThanOrEqual(1);
+			expect(await hazardousEventExists(id)).toBe(false);
+			expect(await deleteAuditRowCount(id)).toBe(1);
 		});
 	});
 });

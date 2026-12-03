@@ -22,6 +22,13 @@ import {
 	seedSpecificHazard,
 	seedUser,
 } from "../../../db/models/hazardousEventTestHelpers";
+import { HazardousEvent } from "~/domains/hazardous-events/domain/HazardousEvent";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
+import {
+	getPinoLogger,
+	LOG_SERIALIZERS,
+} from "~/infrastructure/logging/PinoLogger.server";
 import type { ErrorResponse } from "~/shared/errors/ErrorResponse";
 import { getInstance, i18nextMiddleware } from "~/middleware/i18next.server";
 import { dr } from "~/db.server";
@@ -328,6 +335,121 @@ describe("Hazardous event create route", () => {
 				expect(result?.parent).not.toBeNull();
 				expect(result?.parent?.id).toBe(parentDto.id);
 				expect(typeof result?.parent?.displayName).toBe("string");
+			});
+
+			describe("a parent whose workflow is corrupt (6n D14)", () => {
+				const LEVELS = ["debug", "info", "warn", "error"] as const;
+
+				async function seedCorruptParent(forTenantId: string) {
+					const id = randomUUID();
+					await testingModule
+						.get<IHazardousEventRepository>(HAZARDOUS_EVENT_REPOSITORY)
+						.insert(
+							HazardousEvent.create(
+								{
+									id,
+									tenantId: forTenantId,
+									specificHazardId,
+									startDate: "2026-01-01",
+									endDate: "",
+									nationalSpecification: "",
+									description: "",
+									chainsExplanation: "",
+									magnitude: "",
+									recordOriginator: "",
+									dataSource: "",
+									hazardousEventStatus: null,
+									specificHazardLocalName: null,
+									specificHazardNationalName: null,
+									apiImportId: null,
+									createdByUserId: null,
+									updatedByUserId: null,
+									submittedByUserId: null,
+									submittedAt: null,
+									createdAt: new Date("2026-01-01T00:00:00.000Z"),
+									updatedAt: null,
+									hazardDriverIds: [],
+									attachments: [],
+									fieldValues: [],
+									customFieldValues: [],
+								},
+								new Set(),
+								new Set(),
+							),
+						);
+					// No submitted pair: breaks WorkflowInstance's own invariant.
+					await dr
+						.insert(workflowInstanceTable)
+						.values({ entityId: id, entityType: "HE", status: "SUBMITTED" });
+					return id;
+				}
+
+				const argsFor = (id: string) =>
+					makeArgs(
+						`http://localhost/en/he-preview/new?parent=${id}`,
+						tenantId,
+						"data-collector",
+					);
+
+				beforeEach(() => {
+					for (const level of LEVELS) {
+						vi.spyOn(getPinoLogger(), level).mockImplementation(() => {});
+					}
+				});
+
+				afterEach(() => {
+					vi.restoreAllMocks();
+				});
+
+				it("opens the form with the parent and logs exactly one warn", async () => {
+					const id = await seedCorruptParent(tenantId);
+
+					const result = await loader(await argsFor(id));
+
+					expect(result?.parent?.id).toBe(id);
+					expect(result?.parent?.displayName).not.toBe("");
+					const errorLines = LEVELS.flatMap((level) =>
+						vi
+							.mocked(getPinoLogger()[level])
+							.mock.calls.filter(([data]) => data.err !== undefined)
+							.map(([data]) => ({ level, data })),
+					);
+					expect(errorLines).toHaveLength(1);
+					expect(getPinoLogger().warn).toHaveBeenCalledTimes(1);
+					const [{ level, data }] = errorLines;
+					expect(level).toBe("warn");
+					expect(data.msg).toBe("hazardous_event.workflow_corrupted");
+					expect(data.err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+					const { message } = (data.err as Error).cause as Error;
+					expect(JSON.stringify(LOG_SERIALIZERS.err(data.err))).toContain(
+						message,
+					);
+					expect(getPinoLogger().error).not.toHaveBeenCalled();
+					expect(JSON.stringify(result)).not.toContain(message);
+				});
+
+				it("answers another tenant's corrupt parent like an unknown id, unlogged", async () => {
+					const foreignId = await seedCorruptParent(await seedCountryAccount());
+					const answer = async (id: string) => {
+						const response = (await loader(await argsFor(id)).catch(
+							(err: unknown) => err,
+						)) as Response;
+						const { error } = (await response.json()) as ErrorResponse;
+						return {
+							status: response.status,
+							...error,
+							traceId: "",
+							timestamp: "",
+						};
+					};
+
+					const foreign = await answer(foreignId);
+
+					expect(foreign).toMatchObject({ status: 404, code: "NOT_FOUND" });
+					expect(foreign).toEqual(await answer(randomUUID()));
+					expect(getPinoLogger().warn).not.toHaveBeenCalled();
+					expect(getPinoLogger().error).not.toHaveBeenCalled();
+				});
 			});
 
 			it("404s (via throwHazardousEventLoaderError) rather than prefilling, when ?parent= names an event in a different tenant", async () => {

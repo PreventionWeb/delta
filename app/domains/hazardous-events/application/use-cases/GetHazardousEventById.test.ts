@@ -3,7 +3,8 @@ import {
 	HazardousEvent,
 	type HazardousEventProps,
 } from "../../domain/HazardousEvent";
-import { NotFoundError } from "~/shared/errors";
+import { NotFoundError, ValidationError } from "~/shared/errors";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import type { ILogger } from "~/shared/logging/ILogger";
 import { WorkflowInstance } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { IWorkflowRepository } from "~/domains/validation-workflow/application/ports/IWorkflowRepository";
@@ -1300,6 +1301,221 @@ describe("GetHazardousEventByIdUseCase", () => {
 			const result = await useCase.execute(makeQuery());
 
 			expect(result.auditLog[0].action).toBe("Submit draft");
+		});
+	});
+
+	describe("a corrupt WorkflowInstance (6n D14)", () => {
+		const CAUSE_MESSAGE = "SUBMITTED requires submittedAt";
+		const cause = new ValidationError(CAUSE_MESSAGE);
+		const corrupted = new WorkflowInstanceCorruptedError("event-A", "HE", {
+			cause,
+		});
+
+		/** "event-A"'s lookup rejects with `error`; any other event reads its own seeded instance. */
+		function makeHarness(
+			error: Error | null = corrupted,
+			seed: readonly WorkflowInstance[] = [],
+		) {
+			const logger = new FakeLogger();
+			const hazardousEventRepository = new FakeHazardousEventRepository(
+				[
+					makeEvent(),
+					makeEvent({ id: "event-B" }),
+					makeEvent({ id: "cause-X" }),
+				],
+				new Map([["event-A", makeObservationRecord()]]),
+			);
+			const workflowRepository = new FakeWorkflowRepository(seed);
+			const lookup = new GetWorkflowInstanceByEntityUseCase(workflowRepository);
+			const workflowLookup = {
+				execute: vi.fn<GetWorkflowInstanceByEntityUseCase["execute"]>(
+					async (query) => {
+						if (error !== null && query.entityId === "event-A") {
+							throw error;
+						}
+						return lookup.execute(query);
+					},
+				),
+			};
+			const causalChainRepository = new FakeCausalChainRepository(
+				{ causeId: "cause-X", causalityExplanation: "why" },
+				[{ effectId: "event-B", causalityExplanation: null }],
+			);
+			const auditLogPort = new FakeAuditLogPort([
+				{
+					id: "audit-1",
+					action: "Create hazardous event",
+					actorName: "Test",
+					timestamp: new Date("2026-01-01T00:00:00.000Z"),
+				},
+			]);
+			const useCase = new GetHazardousEventByIdUseCase(
+				logger,
+				hazardousEventRepository,
+				workflowLookup,
+				new FakeSpecificHazardTaxonomyRepository(),
+				causalChainRepository,
+				auditLogPort,
+			);
+			return {
+				logger,
+				hazardousEventRepository,
+				workflowLookup,
+				causalChainRepository,
+				auditLogPort,
+				useCase,
+			};
+		}
+
+		function expectNothingLogged(logger: FakeLogger) {
+			for (const level of ["debug", "info", "warn", "error"] as const) {
+				expect(logger[level]).not.toHaveBeenCalled();
+			}
+		}
+
+		it("returns the event with a null status and its observation, cause, effects and audit rows", async () => {
+			const h = makeHarness();
+
+			const result = await h.useCase.execute(makeQuery());
+
+			expect(result.workflowStatus).toBeNull();
+			expect(result.id).toBe("event-A");
+			expect(result.currentSpatialObservation).toEqual(
+				toSpatialObservationDto(makeObservationRecord()),
+			);
+			expect(result.cause?.id).toBe("cause-X");
+			expect(result.effects.map(({ id }) => id)).toEqual(["event-B"]);
+			expect(result.auditLog).toHaveLength(1);
+		});
+
+		it("logs one warn with the error and one info outcome line, and no error", async () => {
+			const h = makeHarness();
+
+			await h.useCase.execute(makeQuery());
+
+			expect(h.logger.warn.mock.calls).toEqual([
+				[
+					{
+						msg: "hazardous_event.workflow_corrupted",
+						hazardousEventId: "event-A",
+						tenantId: "tenant-1",
+						err: corrupted,
+					},
+				],
+			]);
+			expect(h.logger.info.mock.calls).toEqual([
+				[
+					{
+						msg: "hazardous_event.fetched",
+						hazardousEventId: "event-A",
+						tenantId: "tenant-1",
+						hasCurrentSpatialObservation: true,
+						workflowInstanceCorrupted: true,
+					},
+				],
+			]);
+			expect(h.logger.error).not.toHaveBeenCalled();
+		});
+
+		it("still logs the one warn when a later lookup fails, and rejects with that failure", async () => {
+			const h = makeHarness();
+			const later = new Error("causal lookup failed");
+			vi.spyOn(h.causalChainRepository, "findCauseEdge").mockRejectedValue(
+				later,
+			);
+
+			await expect(h.useCase.execute(makeQuery())).rejects.toBe(later);
+
+			expect(h.logger.warn).toHaveBeenCalledTimes(1);
+			expect(h.logger.info).not.toHaveBeenCalled();
+			expect(h.logger.error).not.toHaveBeenCalled();
+		});
+
+		it('lets the same error through, unlogged, with onCorruptWorkflow "reject"', async () => {
+			const h = makeHarness();
+
+			const err = await h.useCase
+				.execute(makeQuery({ onCorruptWorkflow: "reject" }))
+				.catch((e: unknown) => e);
+
+			expect(err).toBe(corrupted);
+			expect((err as Error).cause).toBe(cause);
+			expectNothingLogged(h.logger);
+		});
+
+		it.each([
+			["a missing workflow", []],
+			["a valid workflow", [makeWorkflow("event-A")]],
+		])('"reject" resolves %s as "degrade" does', async (_label, seed) => {
+			const rejecting = makeHarness(null, seed);
+			const degrading = makeHarness(null, seed);
+
+			const rejected = await rejecting.useCase.execute(
+				makeQuery({ onCorruptWorkflow: "reject" }),
+			);
+			const degraded = await degrading.useCase.execute(
+				makeQuery({ onCorruptWorkflow: "degrade" }),
+			);
+
+			expect(rejected).toEqual(degraded);
+			expect(rejecting.logger.info.mock.calls).toEqual(
+				degrading.logger.info.mock.calls,
+			);
+		});
+
+		it("gives a corrupt and a missing workflow the same result, with neither the error nor its cause", async () => {
+			const corrupt = await makeHarness().useCase.execute(makeQuery());
+			const missing = await makeHarness(null).useCase.execute(makeQuery());
+
+			expect(corrupt).toEqual(missing);
+			expect(Object.keys(corrupt)).toEqual(Object.keys(missing));
+			expect(JSON.stringify(corrupt)).not.toContain(CAUSE_MESSAGE);
+			expect(JSON.stringify(corrupt)).not.toContain(
+				"WorkflowInstanceCorruptedError",
+			);
+		});
+
+		it.each(["degrade", "reject"] as const)(
+			'propagates any other lookup error unchanged and unlogged with "%s"',
+			async (onCorruptWorkflow) => {
+				const other = new ValidationError("not a corruption");
+				const h = makeHarness(other);
+
+				await expect(
+					h.useCase.execute(makeQuery({ onCorruptWorkflow })),
+				).rejects.toBe(other);
+				expectNothingLogged(h.logger);
+			},
+		);
+
+		it("reports NotFoundError for another tenant's event, with no workflow read", async () => {
+			const h = makeHarness();
+
+			await expect(
+				h.useCase.execute(makeQuery({ tenantId: "tenant-2" })),
+			).rejects.toBeInstanceOf(NotFoundError);
+			expect(h.workflowLookup.execute).not.toHaveBeenCalled();
+			expectNothingLogged(h.logger);
+		});
+
+		it("does not mix a corrupt and a valid read at once", async () => {
+			const h = makeHarness(corrupted, [makeWorkflow("event-B")]);
+
+			const [corrupt, valid] = await Promise.all([
+				h.useCase.execute(makeQuery()),
+				h.useCase.execute(makeQuery({ id: "event-B" })),
+			]);
+
+			expect(corrupt.workflowStatus).toBeNull();
+			expect(valid.workflowStatus).toBe("DRAFT");
+			expect(h.logger.warn).toHaveBeenCalledTimes(1);
+			expect(h.logger.warn).toHaveBeenCalledWith(
+				expect.objectContaining({ hazardousEventId: "event-A" }),
+			);
+			const outcome = h.logger.info.mock.calls.find(
+				([line]) => line.hazardousEventId === "event-B",
+			);
+			expect(outcome?.[0]).not.toHaveProperty("workflowInstanceCorrupted");
 		});
 	});
 });

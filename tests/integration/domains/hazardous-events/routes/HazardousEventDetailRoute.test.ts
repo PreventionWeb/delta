@@ -16,6 +16,13 @@ import {
 	seedSpecificHazard,
 	seedUser,
 } from "../../../db/models/hazardousEventTestHelpers";
+import { dr } from "~/db.server";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
+import {
+	getPinoLogger,
+	LOG_SERIALIZERS,
+} from "~/infrastructure/logging/PinoLogger.server";
 import type { ErrorResponse } from "~/shared/errors/ErrorResponse";
 import {
 	withRequestContext,
@@ -647,5 +654,82 @@ describe("Hazardous event detail route loader", () => {
 		const text = await response.text();
 		expect((JSON.parse(text) as ErrorResponse).error.code).toBe("NOT_FOUND");
 		expect(text).not.toMatch(/select|Failed query/i);
+	});
+
+	describe("a corrupt workflow (6n D14)", () => {
+		const LEVELS = ["debug", "info", "warn", "error"] as const;
+
+		/** SUBMITTED with a null submitted pair breaks WorkflowInstance's invariants. */
+		async function seedCorruptEvent(forTenantId = tenantId) {
+			const id = await seedEventWithoutWorkflow(forTenantId, specificHazardId);
+			const [row] = await dr
+				.insert(workflowInstanceTable)
+				.values({ entityId: id, entityType: "HE", status: "SUBMITTED" })
+				.returning({ id: workflowInstanceTable.id });
+			return { id, workflowRowId: row.id };
+		}
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		it("opens with a null status and one warn, revealing neither the error, its cause nor the workflow row's id", async () => {
+			const { id, workflowRowId } = await seedCorruptEvent();
+			const missingId = await seedEventWithoutWorkflow(
+				tenantId,
+				specificHazardId,
+			);
+			for (const level of LEVELS) {
+				vi.spyOn(getPinoLogger(), level).mockImplementation(() => {});
+			}
+
+			const corrupt = await loader(await makeArgs(id, tenantId));
+
+			const errorLines = LEVELS.flatMap((level) =>
+				vi
+					.mocked(getPinoLogger()[level])
+					.mock.calls.filter(([data]) => data.err !== undefined)
+					.map(([data]) => ({ level, data })),
+			);
+			expect(errorLines).toHaveLength(1);
+			const [{ level, data }] = errorLines;
+			expect(level).toBe("warn");
+			expect(data.msg).toBe("hazardous_event.workflow_corrupted");
+			expect(data.err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+			const { message } = (data.err as Error).cause as Error;
+			expect(JSON.stringify(LOG_SERIALIZERS.err(data.err))).toContain(message);
+			expect(getPinoLogger().error).not.toHaveBeenCalled();
+
+			expect(corrupt.workflowStatus).toBeNull();
+			const missing = await loader(await makeArgs(missingId, tenantId));
+			expect(Object.keys(corrupt).sort()).toEqual(Object.keys(missing).sort());
+			const text = JSON.stringify(corrupt);
+			expect(text).not.toContain(message);
+			expect(text).not.toContain(workflowRowId);
+			expect(text).not.toContain("WorkflowInstanceCorrupted");
+		});
+
+		it("answers another tenant's corrupt event with the same 404 as an unknown id", async () => {
+			const { id: foreignId } = await seedCorruptEvent(
+				await seedCountryAccount(),
+			);
+
+			const answer = async (id: string) => {
+				const response = (await loader(await makeArgs(id, tenantId)).catch(
+					(err: unknown) => err,
+				)) as Response;
+				const { error } = (await response.json()) as ErrorResponse;
+				return {
+					status: response.status,
+					...error,
+					traceId: "",
+					timestamp: "",
+				};
+			};
+
+			const foreign = await answer(foreignId);
+			expect(foreign).toMatchObject({ status: 404, code: "NOT_FOUND" });
+			expect(foreign).toEqual(await answer(randomUUID()));
+		});
 	});
 });

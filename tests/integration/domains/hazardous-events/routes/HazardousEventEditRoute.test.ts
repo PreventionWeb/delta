@@ -19,6 +19,16 @@ import { HAZARDOUS_EVENT_REPOSITORY } from "~/domains/hazardous-events/infrastru
 import type { IHazardousEventRepository } from "~/domains/hazardous-events/application/ports/IHazardousEventRepository";
 import { HazardousEvent } from "~/domains/hazardous-events/domain/HazardousEvent";
 import { CreateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/CreateHazardousEvent";
+import { GetHazardousEventByIdUseCase } from "~/domains/hazardous-events/application/use-cases/GetHazardousEventById";
+import { UpdateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/UpdateHazardousEvent";
+import { GetHazardTaxonomyOptionsUseCase } from "~/domains/hazardous-events/application/use-cases/GetHazardTaxonomyOptionsUseCase";
+import { FindValidatorCandidatesUseCase } from "~/domains/validation-workflow/application/use-cases/FindValidatorCandidates";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
+import {
+	getPinoLogger,
+	LOG_SERIALIZERS,
+} from "~/infrastructure/logging/PinoLogger.server";
 import { ProcessWorkflowActionUseCase } from "~/domains/validation-workflow/application/use-cases/ProcessWorkflowAction";
 import type { Status } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import {
@@ -1817,6 +1827,257 @@ describe("Hazardous event edit route", () => {
 					],
 				},
 			});
+		});
+	});
+
+	describe("a corrupt workflow is refused before the form opens (6n D15)", () => {
+		const LEVELS = ["debug", "info", "warn", "error"] as const;
+
+		/** SUBMITTED with a null submitted pair breaks WorkflowInstance's invariants. */
+		async function corruptWorkflow(entityId: string): Promise<void> {
+			await dr
+				.update(workflowInstanceTable)
+				.set({ status: "SUBMITTED" })
+				.where(eq(workflowInstanceTable.entityId, entityId));
+		}
+
+		async function seedCorruptEvent(forTenantId = tenantId): Promise<string> {
+			const id = await seedEventAtStatus(
+				forTenantId,
+				specificHazardId,
+				"DRAFT",
+			);
+			await corruptWorkflow(id);
+			return id;
+		}
+
+		function spyOnLogger(): void {
+			for (const level of LEVELS) {
+				vi.spyOn(getPinoLogger(), level).mockImplementation(() => {});
+			}
+		}
+
+		/** Every line that carries an error, at any level. */
+		function errorLines() {
+			return LEVELS.flatMap((level) =>
+				vi
+					.mocked(getPinoLogger()[level])
+					.mock.calls.filter(([data]) => data.err !== undefined)
+					.map(([data]) => ({ level, data })),
+			);
+		}
+
+		async function thrownBy(run: () => Promise<unknown>): Promise<unknown> {
+			try {
+				await run();
+			} catch (err) {
+				return err;
+			}
+			return undefined;
+		}
+
+		async function expectCorruptedEnvelope(thrown: unknown, id: string) {
+			expect(thrown).toBeInstanceOf(Response);
+			const response = thrown as Response;
+			expect(response.status).toBe(500);
+			const text = await response.text();
+			const body = JSON.parse(text) as ErrorResponse;
+			expect(body.error.code).toBe("WORKFLOW_INSTANCE_CORRUPTED");
+			expect(body.error.traceId).toBeTruthy();
+			expect(body.error).not.toHaveProperty("details");
+			expect(text).not.toContain(id);
+			expect(text).not.toContain("submittedBy");
+			return body.error.traceId;
+		}
+
+		function expectLoggedOnce(traceId: string) {
+			expect(errorLines()).toHaveLength(1);
+			const [{ level, data }] = errorLines();
+			expect(level).toBe("error");
+			expect(data.traceId).toBe(traceId);
+			expect(data.err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+			const cause = (data.err as Error).cause as Error;
+			expect(JSON.stringify(LOG_SERIALIZERS.err(data.err))).toContain(
+				cause.message,
+			);
+			expect(getPinoLogger().warn).not.toHaveBeenCalled();
+		}
+
+		function postArgs(id: string, role = "data-collector", tenant = tenantId) {
+			return makeArgs(
+				id,
+				tenant,
+				role,
+				makeEditBody({ description: "changed" }, specificHazardId),
+			);
+		}
+
+		async function descriptionOf(id: string): Promise<string> {
+			const [row] = await dr
+				.select({ description: hazardousEventTable.description })
+				.from(hazardousEventTable)
+				.where(eq(hazardousEventTable.id, id));
+			return row.description;
+		}
+
+		afterEach(() => {
+			vi.restoreAllMocks();
+		});
+
+		it("the loader throws the 500 envelope, looks up no form option and logs once", async () => {
+			const id = await seedCorruptEvent();
+			const optionSpies = [
+				vi.spyOn(testingModule.get(GetHazardTaxonomyOptionsUseCase), "execute"),
+				vi.spyOn(testingModule.get(FindValidatorCandidatesUseCase), "execute"),
+			];
+			spyOnLogger();
+
+			const thrown = await thrownBy(async () =>
+				loader(await makeArgs(id, tenantId)),
+			);
+
+			expectLoggedOnce(await expectCorruptedEnvelope(thrown, id));
+			for (const spy of optionSpies) {
+				expect(spy).not.toHaveBeenCalled();
+			}
+		});
+
+		it("the action throws the same envelope, calls no write use case and logs once", async () => {
+			const id = await seedCorruptEvent();
+			const writeSpies = [
+				vi.spyOn(testingModule.get(UpdateHazardousEventUseCase), "execute"),
+				vi.spyOn(testingModule.get(ProcessWorkflowActionUseCase), "execute"),
+			];
+			spyOnLogger();
+
+			const thrown = await thrownBy(async () => action(await postArgs(id)));
+
+			expectLoggedOnce(await expectCorruptedEnvelope(thrown, id));
+			for (const spy of writeSpies) {
+				expect(spy).not.toHaveBeenCalled();
+			}
+			expect(await descriptionOf(id)).toBe("");
+		});
+
+		it.each([
+			["loader", (id: string) => makeArgs(id, tenantId, "data-viewer"), loader],
+			["action", (id: string) => postArgs(id, "data-viewer"), action],
+		] as const)(
+			"the %s refuses a session without EditData with 403 before revealing the corruption",
+			async (_label, args, run) => {
+				const id = await seedCorruptEvent();
+				spyOnLogger();
+
+				expectForbidden(await thrownBy(async () => run(await args(id))));
+				expect(errorLines()).toEqual([]);
+			},
+		);
+
+		it.each([
+			["loader", (id: string) => makeArgs(id, tenantId), loader],
+			["action", (id: string) => postArgs(id), action],
+		] as const)(
+			"the %s answers another tenant's corrupt event like an unknown id",
+			async (_label, args, run) => {
+				const foreignId = await seedCorruptEvent(await seedCountryAccount());
+				const unknownId = randomUUID();
+
+				const answer = async (id: string) => {
+					const response = (await thrownBy(async () =>
+						run(await args(id)),
+					)) as Response;
+					const { error } = (await response.json()) as ErrorResponse;
+					return {
+						status: response.status,
+						...error,
+						traceId: "",
+						timestamp: "",
+					};
+				};
+
+				const foreign = await answer(foreignId);
+				expect(foreign.status).toBe(404);
+				expect(foreign.code).toBe("NOT_FOUND");
+				expect(foreign).toEqual(await answer(unknownId));
+			},
+		);
+
+		it("the action refuses a row that becomes corrupt after the guard, writing nothing and logging once", async () => {
+			const id = await seedEventAtStatus(tenantId, specificHazardId, "DRAFT");
+			const getById = testingModule.get(GetHazardousEventByIdUseCase);
+			const read = getById.execute.bind(getById);
+			vi.spyOn(getById, "execute").mockImplementationOnce(async (query) => {
+				const event = await read(query);
+				await corruptWorkflow(id);
+				return event;
+			});
+			spyOnLogger();
+
+			const thrown = await thrownBy(async () => action(await postArgs(id)));
+
+			expectLoggedOnce(await expectCorruptedEnvelope(thrown, id));
+			expect(await descriptionOf(id)).toBe("");
+		});
+
+		it("answers 403 FORBIDDEN, unlogged and unwritten, when the event becomes locked after the guard", async () => {
+			const id = await seedEventAtStatus(tenantId, specificHazardId, "DRAFT");
+			const getById = testingModule.get(GetHazardousEventByIdUseCase);
+			const read = getById.execute.bind(getById);
+			vi.spyOn(getById, "execute").mockImplementationOnce(async (query) => {
+				const event = await read(query);
+				await dr
+					.update(workflowInstanceTable)
+					.set({
+						status: "SUBMITTED",
+						submittedByUserId: TEST_USER_ID,
+						submittedAt: new Date(),
+					})
+					.where(eq(workflowInstanceTable.entityId, id));
+				return event;
+			});
+			const updateSpy = vi.spyOn(
+				testingModule.get(UpdateHazardousEventUseCase),
+				"execute",
+			);
+			spyOnLogger();
+
+			const thrown = await thrownBy(async () => action(await postArgs(id)));
+
+			expectForbidden(thrown);
+			const body = (await (thrown as Response).json()) as ErrorResponse;
+			expect(body.error.code).toBe("FORBIDDEN");
+			expect(body.error).not.toHaveProperty("details");
+			// The refusal is the use case's, not the guard's.
+			expect(updateSpy).toHaveBeenCalledTimes(1);
+			expect(getPinoLogger().warn).not.toHaveBeenCalled();
+			expect(getPinoLogger().error).not.toHaveBeenCalled();
+			expect(await descriptionOf(id)).toBe("");
+		});
+
+		it("refuses both of two posts at once, each with its own log line", async () => {
+			const id = await seedCorruptEvent();
+			const [first, second] = [await postArgs(id), await postArgs(id)];
+			spyOnLogger();
+
+			const thrown = await Promise.all([
+				thrownBy(() => action(first)),
+				thrownBy(() => action(second)),
+			]);
+
+			const traceIds = [
+				await expectCorruptedEnvelope(thrown[0], id),
+				await expectCorruptedEnvelope(thrown[1], id),
+			];
+			expect(errorLines().map(({ level }) => level)).toEqual([
+				"error",
+				"error",
+			]);
+			expect(
+				errorLines()
+					.map(({ data }) => data.traceId)
+					.sort(),
+			).toEqual(traceIds.sort());
+			expect(await descriptionOf(id)).toBe("");
 		});
 	});
 });
