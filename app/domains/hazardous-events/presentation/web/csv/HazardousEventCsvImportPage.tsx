@@ -79,6 +79,7 @@ function ImportOutcome({ result }: { result: HazardousEventCsvImportResult }) {
 		) : null;
 
 	if (result.ok) {
+		const unlistedSkipped = result.skippedCount - result.skippedRows.length;
 		return (
 			<div role="status">
 				<p>
@@ -92,6 +93,19 @@ function ImportOutcome({ result }: { result: HazardousEventCsvImportResult }) {
 						interpolation: { escapeValue: false },
 					})}
 				</p>
+				{result.skippedCount > 0 ? (
+					<>
+						<p>{t("csv.skipped_summary", { count: result.skippedCount })}</p>
+						<ul className="list-disc pl-6">
+							{result.skippedRows.map((row) => (
+								<ErrorItem key={row.line} error={row} />
+							))}
+						</ul>
+						{unlistedSkipped > 0 ? (
+							<p>{t("csv.more_skipped", { count: unlistedSkipped })}</p>
+						) : null}
+					</>
+				) : null}
 				{ignored}
 			</div>
 		);

@@ -208,6 +208,8 @@ describe("an exported file re-imports with no change", () => {
 			created: 0,
 			updated: 0,
 			unchanged: rowCount,
+			skippedCount: 0,
+			skippedRows: [],
 			ignoredColumns: expect.any(Array),
 		});
 		expect(await tenantSnapshot(tenantId)).toEqual(before);
@@ -236,6 +238,8 @@ describe("an exported file re-imports with no change", () => {
 			created: 0,
 			updated: 0,
 			unchanged: rowCount,
+			skippedCount: 0,
+			skippedRows: [],
 			ignoredColumns: expect.any(Array),
 		});
 		expect(await tenantSnapshot(tenantId)).toEqual(before);

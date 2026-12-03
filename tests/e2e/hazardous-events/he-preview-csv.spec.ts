@@ -492,6 +492,125 @@ test.describe("he-preview CSV import/export (6d-1)", () => {
 		expect(violations).toEqual([]);
 	});
 
+	for (const [lang, copy] of [
+		[
+			"en",
+			{
+				option: "Update",
+				submit: "Import",
+				counts: "0 events created, 1 updated, 0 unchanged.",
+				summary: "1 row was not imported:",
+				item: "Line 3: The workflow status of this event could not be read. Contact support to have the record checked.",
+			},
+		],
+		[
+			"fr",
+			{
+				option: "Mettre à jour",
+				submit: "Importer",
+				counts: "0 événement créé, 1 mis à jour, 0 inchangé.",
+				summary: "1 ligne n'a pas été importée :",
+				item: "Ligne 3 : Le statut de flux de travail de cet événement n'a pas pu être lu. Contactez le support pour faire vérifier l'enregistrement.",
+			},
+		],
+	] as const) {
+		test(`a row for a corrupt workflow is skipped and listed, the rest is imported (6n, ${lang})`, async ({
+			page,
+		}) => {
+			const validId = randomUUID();
+			const corruptId = randomUUID();
+			await dr.insert(eventTable).values([{ id: validId }, { id: corruptId }]);
+			await dr.insert(hazardousEventTable).values(
+				[validId, corruptId].map((id) => ({
+					id,
+					countryAccountsId: countryAccountId,
+					specificHazardId,
+					startDate: "2026-01-01",
+					description: "before",
+				})),
+			);
+			await dr.insert(workflowInstanceTable).values([
+				{ entityId: validId, entityType: "HE", status: "DRAFT" },
+				// No submitted pair: breaks WorkflowInstance's own invariant.
+				{ entityId: corruptId, entityType: "HE", status: "SUBMITTED" },
+			]);
+
+			await page.setViewportSize({ width: 1280, height: 900 });
+			await openImportPage(page, lang);
+			await page.getByRole("button", { name: /Type/ }).click();
+			await page
+				.getByRole("option", { name: copy.option, exact: true })
+				.click();
+			await page.locator('input[name="file"]').setInputFiles({
+				name: "skipped.csv",
+				mimeType: "text/csv",
+				buffer: Buffer.from(
+					`id,description
+${validId},after
+${corruptId},after`,
+					"utf-8",
+				),
+			});
+			await page
+				.getByRole("button", { name: copy.submit, exact: true })
+				.click();
+
+			const status = page.getByRole("status").filter({ hasText: copy.summary });
+			await expect(status).toContainText(copy.counts);
+			await expect(status.getByRole("listitem")).toHaveText([copy.item]);
+			await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+			await expect(page.locator('input[name="file"]')).toHaveValue("");
+			await expect(status).not.toBeFocused();
+
+			const violations: string[] = [];
+			await audit(page, `skipped-${lang}`, violations);
+			expect(violations).toEqual([]);
+			for (const [label, width] of [
+				["desktop", 1280],
+				["375px", 375],
+			] as const) {
+				await page.setViewportSize({ width, height: 900 });
+				await page.screenshot({
+					path: `test-results/gate-9/ca-he-use-case-edit-lock/csv-skipped-${lang}-${label}.png`,
+					fullPage: true,
+				});
+			}
+			const listBox = await status.getByRole("list").boundingBox();
+			expect((listBox?.x ?? 0) + (listBox?.width ?? 0)).toBeLessThanOrEqual(
+				375,
+			);
+			await audit(page, `skipped-${lang}-375px`, violations);
+			expect(violations).toEqual([]);
+
+			await page.setViewportSize({ width: 1280, height: 900 });
+			await page.getByRole("heading", { level: 1 }).click();
+			await verifyKeyboardSequence(
+				page,
+				[
+					{ key: "Tab", expectedFocusedSelector: 'input[name="file"]' },
+					{ key: "Tab", expectedFocusedSelector: "button.dts-select-trigger" },
+					{ key: "Tab", expectedFocusedSelector: 'button[type="submit"]' },
+					{
+						key: "Tab",
+						expectedFocusedSelector: `a[href="/${lang}/he-preview"]`,
+					},
+				],
+				`csv-skipped-${lang}`,
+			);
+
+			const stored = await dr
+				.select({
+					id: hazardousEventTable.id,
+					description: hazardousEventTable.description,
+				})
+				.from(hazardousEventTable)
+				.where(inArray(hazardousEventTable.id, [validId, corruptId]));
+			expect(
+				Object.fromEntries(stored.map((row) => [row.id, row.description])),
+			).toEqual({ [validId]: "after", [corruptId]: "before" });
+		});
+	}
+
 	// Last: fills the tenant with LARGE_ROWS events; timings are logged, not asserted (OD-15).
 	test("a large create file imports and the export is timed", async ({
 		page,

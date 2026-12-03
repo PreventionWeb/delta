@@ -8,7 +8,10 @@ import {
 } from "./attachmentsCsv";
 
 function timestampCell(value: Date | null): string {
-	return value === null ? "" : value.toISOString();
+	// A stored `infinity` arrives as an invalid Date, whose toISOString() throws.
+	return value === null || Number.isNaN(value.getTime())
+		? ""
+		: value.toISOString();
 }
 
 /** Uses the WorkflowInstance pair when one exists, else the legacy columns (NOD-9). */

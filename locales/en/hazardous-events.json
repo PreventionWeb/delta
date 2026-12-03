@@ -348,6 +348,10 @@
 		"failure_summary_other": "The file was not imported. Fix {{count}} problems and upload it again.",
 		"more_errors_one": "…and {{count}} more problem.",
 		"more_errors_other": "…and {{count}} more problems.",
+		"skipped_summary_one": "{{count}} row was not imported:",
+		"skipped_summary_other": "{{count}} rows were not imported:",
+		"more_skipped_one": "…and {{count}} more row.",
+		"more_skipped_other": "…and {{count}} more rows.",
 		"ignored_columns": "Columns not imported: {{columns}}",
 		"location": {
 			"line": "Line {{line}}",
@@ -396,6 +400,7 @@
 			"invalid_attachments": "These attachments are not valid. Enter a JSON array of link and file items.",
 			"invalid_attachment_url": "Attachment links must start with http:// or https://.",
 			"file_reference_not_supported": "A file can only be kept if this event already has it. Upload new files in the app.",
+			"workflow_corrupted": "The workflow status of this event could not be read. Contact support to have the record checked.",
 			"validation": "This row is not valid."
 		}
 	}

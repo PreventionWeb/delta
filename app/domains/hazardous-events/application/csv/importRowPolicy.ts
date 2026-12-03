@@ -9,9 +9,11 @@ import {
 } from "~/shared/errors";
 import {
 	STATUS_CHANGE_NOT_SUPPORTED,
+	WorkflowInstanceCorruptedError,
 	WorkflowInstanceNotFoundError,
 } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import type { Status } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import { EDIT_LOCKED } from "../assertNotEditLocked";
 import { causalConflictKind } from "../causalConflictKind";
 import type { HazardousEventAttachmentInput } from "../dto/HazardousEventAttachmentInput";
 import {
@@ -346,10 +348,16 @@ export function rowErrorForDomainError(
 	row: Pick<MappedCsvRow, "id" | "causeId">,
 ): RowCode {
 	if (err instanceof AuthorizationError) {
+		if (err.context?.reason === EDIT_LOCKED) {
+			return { code: "not_editable" };
+		}
 		return { code: "status_not_permitted", column: "approvalStatus" };
 	}
 	if (err instanceof ConcurrentModificationError) {
 		return { code: "concurrent_modification" };
+	}
+	if (err instanceof WorkflowInstanceCorruptedError) {
+		return { code: "workflow_corrupted" };
 	}
 	if (err instanceof WorkflowInstanceNotFoundError) {
 		return { code: "status_change_not_supported", column: "approvalStatus" };

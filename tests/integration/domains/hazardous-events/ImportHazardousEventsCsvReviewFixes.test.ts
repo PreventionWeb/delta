@@ -15,6 +15,8 @@ import {
 	vi,
 } from "vitest";
 import { dr } from "~/db.server";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import { hazardousEventTable } from "~/drizzle/schema/hazardousEventTable";
 import { hazardousEventCausalityTable } from "~/domains/hazardous-events/infrastructure/hazardousEventCausalityTable";
 import { ConcurrentModificationError } from "~/shared/errors";
@@ -24,16 +26,21 @@ import {
 } from "../../db/models/hazardousEventTestHelpers";
 import {
 	RecordingLogger,
+	attachmentRowsOf,
 	buildCsvHarness,
 	causalityForEffect,
+	corruptWorkflow,
 	csvTable,
 	exportAndReparse,
+	observationCount,
 	runImport,
 	seedCaEvent,
+	seedCaEventWithFile,
 	seedLegacyEvent,
 	seedLegacyParentLink,
 	seedTaxonomyWithRefs,
 	seedUser,
+	setInfiniteSubmittedAt,
 	tenantSnapshot,
 	type CsvHarness,
 } from "./hazardousEventCsvTestHarness";
@@ -926,4 +933,688 @@ describe("gate 10: a NUL character is a row error, not a 500 (finding 2)", () =>
 			expect(await tenantSnapshot(tenantId)).toEqual(before);
 		},
 	);
+});
+
+describe("6n: the event is locked between the import's status check and the write", () => {
+	it("a write-raised lock refusal gives not_editable and rolls the file back", async () => {
+		harness.cleanup();
+		let lockedId: string | undefined;
+		let actor = "";
+		harness = buildCsvHarness(new RecordingLogger(), {
+			// On one PGlite connection, the same-tx change stands in for another commit.
+			wrapImportWorkflowLookup: (lookup, workflowRepository) => ({
+				async execute(query) {
+					const seen = await lookup.execute(query);
+					if (seen !== null && query.entityId === lockedId) {
+						await workflowRepository.update(
+							seen.submit({ userId: actor, now: new Date() }),
+							seen.updatedAt,
+							query.tx,
+						);
+					}
+					return seen;
+				},
+			}),
+		});
+		const { tenantId, userId, tax } = await setupTenant();
+		actor = userId;
+		const [other, id] = await Promise.all(
+			[0, 1].map(() =>
+				seedCaEvent(harness, {
+					tenantId,
+					specificHazardId: tax.specificHazardId,
+				}),
+			),
+		);
+		lockedId = id;
+		const before = await tenantSnapshot(tenantId);
+
+		const result = await runImport(harness, {
+			tenantId,
+			actingUserId: userId,
+			mode: "update",
+			...csvTable(
+				["id", "description"],
+				[
+					{ id: other, description: "changed first" },
+					{ id, description: "changed" },
+				],
+			),
+		});
+
+		expect(result.ok === false && result.rowErrors).toStrictEqual([
+			{ line: 3, code: "not_editable" },
+		]);
+		expect(await tenantSnapshot(tenantId)).toEqual(before);
+	});
+});
+
+describe("6n: a row that would change an event whose workflow is corrupt", () => {
+	const SKIP_MSG = "hazardous_events.csv_row_skipped";
+	const REJECTED_MSG = "hazardous_events.csv_import_rejected";
+	const IMPORTED_MSG = "hazardous_events.csv_imported";
+
+	type Tenant = Awaited<ReturnType<typeof setupTenant>>;
+
+	function seed(
+		{ tenantId, tax }: Tenant,
+		overrides: Parameters<typeof seedCaEvent>[1]["overrides"] = {},
+	) {
+		return seedCaEvent(harness, {
+			tenantId,
+			specificHazardId: tax.specificHazardId,
+			overrides,
+		});
+	}
+
+	async function seedCorrupt(
+		tenant: Tenant,
+		overrides: Parameters<typeof seedCaEvent>[1]["overrides"] = {},
+	) {
+		const id = await seed(tenant, overrides);
+		await corruptWorkflow(id);
+		return id;
+	}
+
+	function importRows(
+		{ tenantId, userId }: Tenant,
+		columns: string[],
+		records: Record<string, string>[],
+		mode = "update",
+		role: string | null = "admin",
+	) {
+		return runImport(harness, {
+			tenantId,
+			actingUserId: userId,
+			mode,
+			role,
+			...csvTable(columns, records),
+		});
+	}
+
+	function rebuild(options: Parameters<typeof buildCsvHarness>[1]) {
+		harness.cleanup();
+		harness = buildCsvHarness(new RecordingLogger(), options);
+	}
+
+	const linesOf = (
+		level: "infoCalls" | "warnCalls" | "errorCalls",
+		msg: string,
+	) => harness.logger[level].filter((line) => line.msg === msg);
+
+	async function stateOf(id: string) {
+		const workflow = await dr
+			.select()
+			.from(workflowInstanceTable)
+			.where(eq(workflowInstanceTable.entityId, id));
+		return { event: await rowOf(id), workflow };
+	}
+
+	function expectCauseLogged(err: unknown) {
+		expect(err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+		const cause = (err as Error).cause as Error;
+		expect(cause.message).not.toBe("");
+		expect(JSON.stringify(LOG_SERIALIZERS.err(err))).toContain(cause.message);
+		return cause.message;
+	}
+
+	it("Scenario: A corrupt record's row is skipped and the rest is imported", async () => {
+		const tenant = await setupTenant();
+		const a = await seed(tenant);
+		const b = await seedCorrupt(tenant);
+		const c = await seed(tenant);
+		const before = await stateOf(b);
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			[a, b, c].map((id) => ({ id, description: "changed" })),
+		);
+
+		expect(result).toMatchObject({
+			ok: true,
+			updated: 2,
+			created: 0,
+			unchanged: 0,
+			skippedCount: 1,
+			skippedRows: [{ line: 3, code: "workflow_corrupted" }],
+		});
+		expect((await rowOf(a)).description).toBe("changed");
+		expect((await rowOf(c)).description).toBe("changed");
+		expect(await stateOf(b)).toEqual(before);
+
+		const warns = linesOf("warnCalls", SKIP_MSG);
+		expect(warns).toEqual([
+			{
+				msg: SKIP_MSG,
+				tenantId: tenant.tenantId,
+				mode: "update",
+				line: 3,
+				hazardousEventId: b,
+				err: expect.any(WorkflowInstanceCorruptedError),
+			},
+		]);
+		const causeMessage = expectCauseLogged(warns[0].err);
+		expect(harness.logger.warnCalls).toHaveLength(1);
+		expect(harness.logger.errorCalls).toEqual([]);
+		expect(linesOf("infoCalls", IMPORTED_MSG)).toEqual([
+			{
+				msg: IMPORTED_MSG,
+				tenantId: tenant.tenantId,
+				mode: "update",
+				created: 0,
+				updated: 2,
+				unchanged: 0,
+				skipped: 1,
+			},
+		]);
+		const text = JSON.stringify(result);
+		expect(text).not.toContain(causeMessage);
+		expect(text).not.toContain(b);
+		expect(text).not.toContain("CorruptedError");
+	});
+
+	it("Scenario: A status-only change is skipped too", async () => {
+		const tenant = await setupTenant();
+		const b = await seedCorrupt(tenant);
+		const before = await stateOf(b);
+
+		const result = await importRows(
+			tenant,
+			["id", "approvalStatus"],
+			[{ id: b, approvalStatus: "published" }],
+		);
+
+		expect(result).toMatchObject({ ok: true, updated: 0, skippedCount: 1 });
+		expect(await stateOf(b)).toEqual(before);
+	});
+
+	it("Scenario: An upsert match is skipped too", async () => {
+		const tenant = await setupTenant();
+		const b = await seedCorrupt(tenant, { apiImportId: "B1" });
+		const before = await stateOf(b);
+
+		const result = await importRows(
+			tenant,
+			[
+				"apiImportId",
+				"specificHazardId",
+				"startDate",
+				"endDate",
+				"recordOriginator",
+				"description",
+			],
+			[
+				{
+					apiImportId: "B1",
+					specificHazardId: tenant.tax.specificHazardId,
+					startDate: "2025-01-01",
+					endDate: "2025-01-05",
+					recordOriginator: "Field survey",
+					description: "changed",
+				},
+			],
+			"upsert",
+		);
+
+		expect(result).toMatchObject({
+			ok: true,
+			mode: "upsert",
+			created: 0,
+			updated: 0,
+			skippedRows: [{ line: 2, code: "workflow_corrupted" }],
+		});
+		expect(await stateOf(b)).toEqual(before);
+	});
+
+	it("skips before another row rule is applied (Q9)", async () => {
+		const tenant = await setupTenant();
+		const b = await seedLegacyEvent({ tenantId: tenant.tenantId });
+		await dr
+			.insert(workflowInstanceTable)
+			.values({ entityId: b, entityType: "HE", status: "SUBMITTED" });
+		const unmigrated = await seedLegacyEvent({ tenantId: tenant.tenantId });
+		const row = (id: string) => [{ id, description: "changed" }];
+
+		const skipped = await importRows(tenant, ["id", "description"], row(b));
+		// Proves the same row breaks a rule when the workflow is not corrupt.
+		const refused = await importRows(
+			tenant,
+			["id", "description"],
+			row(unmigrated),
+		);
+
+		expect(skipped).toMatchObject({ ok: true, skippedCount: 1 });
+		expect(refused.ok === false && refused.rowErrors).toMatchObject([
+			{ line: 2, code: "not_migrated" },
+		]);
+	});
+
+	it("deletes no file for a skipped row that removes an attachment", async () => {
+		const tenant = await setupTenant();
+		const { id } = await seedCaEventWithFile(harness, {
+			tenantId: tenant.tenantId,
+			specificHazardId: tenant.tax.specificHazardId,
+		});
+		const exported = await exportAndReparse(harness, tenant.tenantId);
+		await corruptWorkflow(id);
+		const at = exported.header.indexOf("attachments");
+
+		const result = await runImport(harness, {
+			tenantId: tenant.tenantId,
+			actingUserId: tenant.userId,
+			mode: "update",
+			header: ["id", "attachments"],
+			rows: [[id, "[]"]],
+		});
+
+		expect(at).toBeGreaterThan(-1);
+		expect(exported.rows[0][at]).not.toBe("[]");
+		expect(result).toMatchObject({ ok: true, skippedCount: 1 });
+		expect(harness.storageEvents.filter(({ op }) => op === "delete")).toEqual(
+			[],
+		);
+		expect(await attachmentRowsOf(id)).toHaveLength(1);
+	});
+
+	it("Scenario: An unchanged row for a corrupt record stays unchanged", async () => {
+		const tenant = await setupTenant();
+		const b = await seedCorrupt(tenant);
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			[{ id: b, description: "d1" }],
+		);
+
+		expect(result).toMatchObject({
+			ok: true,
+			unchanged: 1,
+			skippedCount: 0,
+			skippedRows: [],
+		});
+		expect(harness.logger.warnCalls).toEqual([]);
+	});
+
+	it("Scenario: An unchanged row stays unchanged when the workflow has an infinite timestamp", async () => {
+		const tenant = await setupTenant();
+		const b = await seed(tenant);
+		await setInfiniteSubmittedAt(b);
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			[{ id: b, description: "d1" }],
+		);
+
+		expect(result).toMatchObject({ ok: true, unchanged: 1, skippedCount: 0 });
+		// Proves the row really is corrupt.
+		await expect(
+			harness.workflowRepository.findByEntity(b, "HE"),
+		).rejects.toBeInstanceOf(WorkflowInstanceCorruptedError);
+	});
+
+	it.each([
+		["a null submitted pair", corruptWorkflow],
+		["an infinite timestamp", setInfiniteSubmittedAt],
+	])(
+		"re-imports the exported row of a record with %s as unchanged",
+		async (_label, corrupt) => {
+			const tenant = await setupTenant();
+			await corrupt(await seed(tenant));
+			const exported = await exportAndReparse(harness, tenant.tenantId);
+
+			const result = await runImport(harness, {
+				tenantId: tenant.tenantId,
+				actingUserId: tenant.userId,
+				mode: "update",
+				header: exported.header,
+				rows: exported.rows,
+			});
+
+			expect(exported.rows).toHaveLength(1);
+			expect(result).toMatchObject({ ok: true, unchanged: 1, skippedCount: 0 });
+			expect(harness.logger.warnCalls).toEqual([]);
+		},
+	);
+
+	it("Scenario: A corrupt record the file does not name has no effect", async () => {
+		const tenant = await setupTenant();
+		const a = await seed(tenant);
+		await seedCorrupt(tenant);
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			[{ id: a, description: "changed" }],
+		);
+
+		expect(result).toMatchObject({ ok: true, updated: 1, skippedCount: 0 });
+	});
+
+	it("Scenario: Every row is skipped", async () => {
+		const tenant = await setupTenant();
+		const ids = [await seedCorrupt(tenant), await seedCorrupt(tenant)];
+		const before = await tenantSnapshot(tenant.tenantId);
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			ids.map((id) => ({ id, description: "changed" })),
+		);
+
+		expect(result).toEqual({
+			ok: true,
+			mode: "update",
+			created: 0,
+			updated: 0,
+			unchanged: 0,
+			skippedCount: 2,
+			skippedRows: [
+				{ line: 2, code: "workflow_corrupted" },
+				{ line: 3, code: "workflow_corrupted" },
+			],
+			ignoredColumns: [],
+		});
+		expect(await tenantSnapshot(tenant.tenantId)).toEqual(before);
+		expect(linesOf("infoCalls", IMPORTED_MSG)).toMatchObject([
+			{ created: 0, updated: 0, unchanged: 0, skipped: 2 },
+		]);
+		expect(linesOf("warnCalls", SKIP_MSG)).toHaveLength(2);
+		expect(harness.logger.errorCalls).toEqual([]);
+	});
+
+	function expectOneErrorRejection(tenant: Tenant, line: number) {
+		const rejected = linesOf("errorCalls", REJECTED_MSG);
+		expect(rejected).toEqual([
+			{
+				msg: REJECTED_MSG,
+				tenantId: tenant.tenantId,
+				mode: "update",
+				fileErrorCount: 0,
+				rowErrorCount: 1,
+				line,
+				err: expect.any(WorkflowInstanceCorruptedError),
+			},
+		]);
+		expectCauseLogged(rejected[0].err);
+		expect(harness.logger.errorCalls).toHaveLength(1);
+		expect(harness.logger.warnCalls).toEqual([]);
+		expect(linesOf("infoCalls", REJECTED_MSG)).toEqual([]);
+		expect(linesOf("infoCalls", IMPORTED_MSG)).toEqual([]);
+	}
+
+	it("Scenario: Corruption first detected by a write rolls the file back", async () => {
+		let target = "";
+		rebuild({
+			// On one PGlite connection, the same-tx change stands in for another commit.
+			wrapImportWorkflowLookup: (lookup) => ({
+				async execute(query) {
+					const seen = await lookup.execute(query);
+					if (query.entityId === target) {
+						await corruptWorkflow(target, query.tx);
+					}
+					return seen;
+				},
+			}),
+		});
+		const tenant = await setupTenant();
+		const a = await seed(tenant);
+		target = await seed(tenant);
+		const before = await tenantSnapshot(tenant.tenantId);
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			[a, target].map((id) => ({ id, description: "changed" })),
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			mode: "update",
+			fileErrors: [],
+			rowErrors: [{ line: 3, code: "workflow_corrupted" }],
+			errorCount: 1,
+			ignoredColumns: [],
+		});
+		expect(await tenantSnapshot(tenant.tenantId)).toEqual(before);
+		expectOneErrorRejection(tenant, 3);
+	});
+
+	it("Scenario: Corruption detected after the row's field write rolls the file back", async () => {
+		const inTx: string[] = [];
+		rebuild({
+			beforeApplyStatus: async (entityId, tx) => {
+				const [row] = await tx
+					.select({ description: hazardousEventTable.description })
+					.from(hazardousEventTable)
+					.where(eq(hazardousEventTable.id, entityId));
+				inTx.push(row.description);
+				await corruptWorkflow(entityId, tx);
+			},
+		});
+		const tenant = await setupTenant();
+		const b = await seed(tenant);
+		const before = await tenantSnapshot(tenant.tenantId);
+
+		const result = await importRows(
+			tenant,
+			["id", "description", "approvalStatus"],
+			[{ id: b, description: "changed", approvalStatus: "published" }],
+		);
+
+		// Proves the field was written before the status change met the corruption.
+		expect(inTx).toEqual(["changed"]);
+		expect(result.ok === false && result.rowErrors).toStrictEqual([
+			{ line: 2, code: "workflow_corrupted" },
+		]);
+		expect(await tenantSnapshot(tenant.tenantId)).toEqual(before);
+		expectOneErrorRejection(tenant, 2);
+	});
+
+	it("rolls the file back when only the nested spatial call meets the corruption", async () => {
+		const tenant = await setupTenant();
+		const b = await seed(tenant);
+		const before = await tenantSnapshot(tenant.tenantId);
+		const record = harness.recordSpatialObservationUseCase;
+		const execute = record.execute.bind(record);
+		const recordSpy = vi
+			.spyOn(record, "execute")
+			.mockImplementation(async (command) => {
+				await corruptWorkflow(b, command.tx);
+				return execute(command);
+			});
+
+		const result = await importRows(
+			tenant,
+			["id", "description", "spatialFootprint"],
+			[
+				{
+					id: b,
+					description: "changed",
+					spatialFootprint: JSON.stringify([
+						{
+							map_option: "Map coordinates",
+							geojson: {
+								type: "Feature",
+								geometry: { type: "Point", coordinates: [77, 28] },
+								properties: {},
+							},
+						},
+					]),
+				},
+			],
+		);
+
+		expect(recordSpy).toHaveBeenCalledTimes(1);
+		expect(result.ok === false && result.rowErrors).toStrictEqual([
+			{ line: 2, code: "workflow_corrupted" },
+		]);
+		expect(await tenantSnapshot(tenant.tenantId)).toEqual(before);
+		expect(await observationCount(b)).toBe(0);
+		expectOneErrorRejection(tenant, 2);
+	});
+
+	it("Scenario: A later failing row rolls back a file that also has skipped rows", async () => {
+		const tenant = await setupTenant();
+		const b = await seedCorrupt(tenant);
+		const a = await seed(tenant);
+		const before = await tenantSnapshot(tenant.tenantId);
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			[b, a, randomUUID()].map((id) => ({ id, description: "changed" })),
+		);
+
+		expect(result).toEqual({
+			ok: false,
+			mode: "update",
+			fileErrors: [],
+			rowErrors: [{ line: 4, code: "not_found", column: "id" }],
+			errorCount: 1,
+			ignoredColumns: [],
+		});
+		expect(await tenantSnapshot(tenant.tenantId)).toEqual(before);
+		expect(linesOf("warnCalls", SKIP_MSG)).toHaveLength(1);
+		expect(linesOf("infoCalls", REJECTED_MSG)).toHaveLength(1);
+		expect(harness.logger.errorCalls).toEqual([]);
+	});
+
+	it("Scenario: Other rows may name a skipped row's event as parent -- linked by its stored values", async () => {
+		const tenant = await setupTenant();
+		const b = await seedCorrupt(tenant, { startDate: "2024-01-01" });
+		const a = await seed(tenant);
+
+		// The file's startDate for B would be after A's; it does not apply.
+		const result = await importRows(
+			tenant,
+			["id", "startDate", "parent"],
+			[
+				{ id: b, startDate: "2025-01-04", parent: "" },
+				{ id: a, startDate: "2025-01-01", parent: b },
+			],
+		);
+
+		expect(result).toMatchObject({ ok: true, updated: 1, skippedCount: 1 });
+		expect(await causalityForEffect(a)).toMatchObject([
+			{ causeHazardousEventId: b },
+		]);
+	});
+
+	it.each([
+		["cause_after_effect", { startDate: "2025-01-04" }, false],
+		["conflict", { startDate: "2025-01-01" }, true],
+	] as const)(
+		"rolls back with %s when a skipped parent's stored values do not allow the link",
+		async (code, overrides, cyclic) => {
+			const tenant = await setupTenant();
+			const b = await seedCorrupt(tenant, overrides);
+			const a = await seed(tenant);
+			if (cyclic) {
+				await seedExplainedCause(a, b);
+			}
+			const before = await tenantSnapshot(tenant.tenantId);
+
+			const result = await importRows(
+				tenant,
+				["id", "startDate", "parent"],
+				[
+					{ id: b, startDate: "2024-01-01", parent: "" },
+					{ id: a, startDate: "2025-01-01", parent: b },
+				],
+			);
+
+			expect(result.ok === false && result.rowErrors).toMatchObject([
+				{ line: 3, code, column: "parent" },
+			]);
+			expect(await tenantSnapshot(tenant.tenantId)).toEqual(before);
+		},
+	);
+
+	it("Scenario: Another tenant's corrupt event is not found, not skipped", async () => {
+		const tenant = await setupTenant();
+		const foreign = await seedCorrupt(await setupTenant());
+		const answer = (id: string) =>
+			importRows(
+				tenant,
+				["id", "description"],
+				[{ id, description: "changed" }],
+			);
+
+		const result = await answer(foreign);
+
+		expect(result.ok === false && result.rowErrors).toEqual([
+			{ line: 2, code: "not_found", column: "id" },
+		]);
+		expect(result).toEqual(await answer(randomUUID()));
+		expect(harness.logger.warnCalls).toEqual([]);
+	});
+
+	it("Scenario: Two imports that skip the same corrupt record", async () => {
+		const tenant = await setupTenant();
+		const b = await seedCorrupt(tenant);
+		const [a, c] = [await seed(tenant), await seed(tenant)];
+		const before = await stateOf(b);
+
+		const results = await Promise.all(
+			[a, c].map((id) =>
+				importRows(
+					tenant,
+					["id", "description"],
+					[
+						{ id, description: "changed" },
+						{ id: b, description: "changed" },
+					],
+				),
+			),
+		);
+
+		for (const result of results) {
+			expect(result).toMatchObject({
+				ok: true,
+				updated: 1,
+				skippedRows: [{ line: 3, code: "workflow_corrupted" }],
+			});
+		}
+		expect(await stateOf(b)).toEqual(before);
+	});
+
+	it("Scenario: Many skipped rows are each logged", async () => {
+		const tenant = await setupTenant();
+		const ids: string[] = [];
+		for (let i = 0; i < 250; i += 1) {
+			ids.push(await seedCorrupt(tenant));
+		}
+
+		const result = await importRows(
+			tenant,
+			["id", "description"],
+			ids.map((id) => ({ id, description: "changed" })),
+		);
+
+		expect(result).toMatchObject({ ok: true, updated: 0, skippedCount: 250 });
+		expect(
+			result.ok === true && result.skippedRows.map(({ line }) => line),
+		).toEqual(Array.from({ length: 200 }, (_, i) => i + 2));
+		expect(linesOf("warnCalls", SKIP_MSG).map(({ line }) => line)).toEqual(
+			Array.from({ length: 250 }, (_, i) => i + 2),
+		);
+	});
+
+	it("Scenario: Skipped rows are counted in the success log", async () => {
+		const tenant = await setupTenant();
+		const a = await seed(tenant);
+		const ids = [await seedCorrupt(tenant), await seedCorrupt(tenant)];
+
+		await importRows(
+			tenant,
+			["id", "description"],
+			[a, ...ids].map((id) => ({ id, description: "changed" })),
+		);
+
+		expect(linesOf("infoCalls", IMPORTED_MSG)).toMatchObject([{ skipped: 2 }]);
+		expect(linesOf("warnCalls", SKIP_MSG)).toHaveLength(2);
+		expect(harness.logger.errorCalls).toEqual([]);
+	});
 });

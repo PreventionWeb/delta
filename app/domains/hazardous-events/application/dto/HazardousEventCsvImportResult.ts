@@ -41,6 +41,7 @@ export type HazardousEventCsvRowErrorCode =
 	| "invalid_attachments"
 	| "invalid_attachment_url"
 	| "file_reference_not_supported"
+	| "workflow_corrupted"
 	| "validation";
 
 export interface HazardousEventCsvRowError {
@@ -50,6 +51,12 @@ export interface HazardousEventCsvRowError {
 	code: HazardousEventCsvRowErrorCode;
 	/** Echoed only for cell-level codes, truncated to 100 characters (D6). */
 	value?: string;
+}
+
+/** A row of an imported file that was left out; nothing was written for it. */
+export interface HazardousEventCsvSkippedRow {
+	line: number;
+	code: "workflow_corrupted";
 }
 
 export type HazardousEventCsvImportMode = CsvImportMode;
@@ -62,6 +69,10 @@ export type HazardousEventCsvImportResult =
 			created: number;
 			updated: number;
 			unchanged: number;
+			/** Every skipped row, including those left out of `skippedRows`. */
+			skippedCount: number;
+			/** In file order, at most `MAX_REPORTED_CSV_ERRORS`. */
+			skippedRows: HazardousEventCsvSkippedRow[];
 			ignoredColumns: string[];
 	  }
 	| {

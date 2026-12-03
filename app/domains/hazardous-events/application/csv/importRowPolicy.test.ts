@@ -10,12 +10,14 @@ import {
 } from "~/shared/errors";
 import {
 	STATUS_CHANGE_NOT_SUPPORTED,
+	WorkflowInstanceCorruptedError,
 	WorkflowInstanceNotFoundError,
 } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import type { Status } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { HazardousEventAttachmentInput } from "../dto/HazardousEventAttachmentInput";
 import type { HazardousEventCsvRowError } from "../dto/HazardousEventCsvImportResult";
 import type { HazardousEventExportRow } from "../dto/HazardousEventExportRow";
+import { EDIT_LOCKED } from "../assertNotEditLocked";
 import { API_IMPORT_ID_CONFLICT } from "../ports/IHazardousEventRepository";
 import type { MappedColumn } from "./hazardousEventCsvColumns";
 import type { CsvEventFields, MappedCsvRow } from "./mapCsvRowToCommand";
@@ -1655,6 +1657,39 @@ describe("importRowPolicy: rowErrorForDomainError", () => {
 					code: "status_not_permitted",
 					column: "approvalStatus",
 				});
+			});
+
+			it("maps an edit-lock refusal to not_editable with no column (6n)", () => {
+				const err = new AuthorizationError(
+					"Record cannot be edited in its current workflow status",
+					{
+						reason: EDIT_LOCKED,
+						hazardousEventId: EVENT_ID,
+						workflowStatus: "SUBMITTED",
+					},
+				);
+				expect(rowErrorForDomainError(err, updateRow)).toStrictEqual({
+					code: "not_editable",
+				});
+			});
+
+			it("keeps status_not_permitted for any other reason (6n)", () => {
+				const err = new AuthorizationError("no", { reason: "OTHER" });
+				expect(rowErrorForDomainError(err, updateRow)).toStrictEqual({
+					code: "status_not_permitted",
+					column: "approvalStatus",
+				});
+			});
+		});
+
+		it("maps a corrupt workflow to workflow_corrupted with no column (6n)", () => {
+			const err = new WorkflowInstanceCorruptedError(EVENT_ID, "HE", {
+				cause: new ValidationError("SUBMITTED requires submittedAt", {
+					field: "approvalStatus",
+				}),
+			});
+			expect(rowErrorForDomainError(err, updateRow)).toStrictEqual({
+				code: "workflow_corrupted",
 			});
 		});
 
