@@ -4,6 +4,8 @@ import type {
 	EventCausalityReferenceCounts,
 	IEventCausalityRepository,
 } from "~/domains/event-causality/application/ports/IEventCausalityRepository";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import type { WorkflowInstance } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { DeleteWorkflowInstanceUseCase } from "~/domains/validation-workflow/application/use-cases/DeleteWorkflowInstance";
 import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import type { ILogger } from "~/shared/logging/ILogger";
@@ -104,11 +106,26 @@ export class DeleteHazardousEventUseCase {
 			command.actingUserRole !== undefined &&
 			this.getWorkflowInstanceByEntityUseCase
 		) {
-			const existingWorkflow =
-				await this.getWorkflowInstanceByEntityUseCase.execute({
-					entityId: command.id,
-					entityType: "HE",
+			let existingWorkflow: WorkflowInstance | null;
+			try {
+				existingWorkflow =
+					await this.getWorkflowInstanceByEntityUseCase.execute({
+						entityId: command.id,
+						entityType: "HE",
+					});
+			} catch (err) {
+				if (!(err instanceof WorkflowInstanceCorruptedError)) {
+					throw err;
+				}
+				// Swallowed, so logged here: the role rule below decides on an unknown status (6n D22).
+				this.logger.warn({
+					msg: "hazardous_event.workflow_corrupted",
+					hazardousEventId: command.id,
+					tenantId: command.tenantId,
+					err,
 				});
+				existingWorkflow = null;
+			}
 			if (
 				isStatusAwareDeleteBlocked(
 					command.actingUserRole,

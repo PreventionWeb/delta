@@ -25,7 +25,14 @@ import { auditLogsTable } from "~/drizzle/schema/auditLogsTable";
 import { DeleteHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEvent";
 import { LocalDiskAttachmentStorageAdapter } from "~/domains/shared/attachments/infrastructure/LocalDiskAttachmentStorageAdapter.server";
 import { DrizzleAuditLogAdapter } from "~/domains/shared/audit-log/infrastructure/DrizzleAuditLogAdapter.server";
-import { ConflictError, NotFoundError } from "~/shared/errors";
+import {
+	AuthorizationError,
+	ConflictError,
+	NotFoundError,
+} from "~/shared/errors";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
 import type { ILogger } from "~/shared/logging/ILogger";
 import {
 	seedCountryAccount,
@@ -38,7 +45,10 @@ class RecordingLogger implements ILogger {
 	info(data: Record<string, unknown>): void {
 		this.infoCalls.push(data);
 	}
-	warn(): void {}
+	warnCalls: Record<string, unknown>[] = [];
+	warn(data: Record<string, unknown>): void {
+		this.warnCalls.push(data);
+	}
 	error(): void {}
 	debug(): void {}
 }
@@ -188,6 +198,7 @@ async function seedEventWithWorkflow(
 		transactionRunner,
 		attachmentStoragePort,
 		new DrizzleAuditLogAdapter(dr),
+		new GetWorkflowInstanceByEntityUseCase(workflowRepository),
 	);
 
 	return {
@@ -419,5 +430,88 @@ describe("DeleteHazardousEventUseCase attachment file cleanup (ca-shared-attachm
 			.where(eq(hazardousEventAttachmentTable.hazardousEventId, id));
 		expect(attachmentRows).toHaveLength(1);
 		expect(fs.existsSync(filePath)).toBe(true);
+	});
+});
+
+describe("DeleteHazardousEventUseCase with a corrupt workflow row and a role (6n D22)", () => {
+	async function seedCorruptEvent() {
+		const seeded = await seedEventWithWorkflow();
+		// SUBMITTED with a null submitted pair breaks WorkflowInstance's invariants.
+		await dr
+			.update(workflowInstanceTable)
+			.set({ status: "SUBMITTED" })
+			.where(eq(workflowInstanceTable.entityId, seeded.id));
+		return seeded;
+	}
+
+	async function workflowRowCount(id: string): Promise<number> {
+		const rows = await dr
+			.select({ id: workflowInstanceTable.id })
+			.from(workflowInstanceTable)
+			.where(eq(workflowInstanceTable.entityId, id));
+		return rows.length;
+	}
+
+	it("lets an admin delete the event and its workflow row, with one warn", async () => {
+		const { id, tenantId, harness } = await seedCorruptEvent();
+
+		await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId: await seedUser(),
+			actingUserRole: "admin",
+		});
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).rejects.toThrow(NotFoundError);
+		expect(await workflowRowCount(id)).toBe(0);
+		expect(harness.logger.warnCalls).toEqual([
+			{
+				msg: "hazardous_event.workflow_corrupted",
+				hazardousEventId: id,
+				tenantId,
+				err: expect.any(WorkflowInstanceCorruptedError),
+			},
+		]);
+	});
+
+	it("refuses a data-collector and keeps both rows", async () => {
+		const { id, tenantId, harness } = await seedCorruptEvent();
+
+		await expect(
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "data-collector",
+			}),
+		).rejects.toThrow(AuthorizationError);
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).resolves.toBeDefined();
+		expect(await workflowRowCount(id)).toBe(1);
+		expect(harness.logger.warnCalls).toHaveLength(1);
+	});
+
+	it("is NotFoundError for another tenant, with both rows kept and nothing logged", async () => {
+		const { id, tenantId, harness } = await seedCorruptEvent();
+
+		await expect(
+			harness.useCase.execute({
+				id,
+				tenantId: (await seedCountryAccount()) as string,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
+		).rejects.toThrow(NotFoundError);
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).resolves.toBeDefined();
+		expect(await workflowRowCount(id)).toBe(1);
+		expect(harness.logger.warnCalls).toEqual([]);
+		expect(harness.logger.infoCalls).toEqual([]);
 	});
 });
