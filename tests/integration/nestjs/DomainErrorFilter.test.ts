@@ -8,9 +8,20 @@ import {
 	Controller,
 	Get,
 	Module,
+	Param,
+	ParseUUIDPipe,
+	Post,
+	UnauthorizedException,
+	UseGuards,
+	UseInterceptors,
+	type CanActivate,
+	type ExecutionContext,
 	type INestApplication,
+	type MiddlewareConsumer,
+	type NestModule,
 	NotFoundException,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { APP_FILTER } from "@nestjs/core";
 import supertest from "supertest";
 import {
@@ -33,11 +44,14 @@ import {
 } from "~/shared/errors/DomainError";
 import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import {
+	contextMixin,
 	getPinoLogger,
 	LOG_SERIALIZERS,
 } from "~/infrastructure/logging/PinoLogger.server";
 import { InvalidLocaleTagError } from "~/shared/i18n/resolveLocale";
 import { DomainErrorFilter } from "~/infrastructure/DomainErrorFilter.server";
+import { RequestContextMiddleware } from "~/infrastructure/RequestContextMiddleware.server";
+import { getRequestContext } from "~/utils/requestContext.server";
 
 // ---------------------------------------------------------------------------
 // Stub controller — one GET route per error type tested
@@ -153,6 +167,78 @@ class NestedModule {}
 	],
 })
 class TestModule {}
+
+// ---------------------------------------------------------------------------
+// Second module — the same filter, behind RequestContextMiddleware (6n D26)
+// ---------------------------------------------------------------------------
+
+/** One entry per place that saw a request's context. */
+const contextsSeen: { url: string; traceId?: string }[] = [];
+
+/** Runs first, so guard, pipe and multipart failures are recorded too. */
+class RecordContextGuard implements CanActivate {
+	canActivate(context: ExecutionContext): boolean {
+		const { url } = context.switchToHttp().getRequest<{ url: string }>();
+		contextsSeen.push({
+			url,
+			traceId: getRequestContext()?.traceId,
+		});
+		return true;
+	}
+}
+
+class RefusingGuard implements CanActivate {
+	canActivate(): boolean {
+		throw new UnauthorizedException();
+	}
+}
+
+const THROWN: Record<string, () => Error> = {
+	"domain-4xx": () => new ConflictError("Notice already exists"),
+	"domain-5xx": () => new WorkflowInstanceCorruptedError("he-1", "HE"),
+	"invalid-locale": () => new InvalidLocaleTagError(["en"]),
+	"http-exception": () => new NotFoundException(),
+	"plain-error": () => new Error("Database connection lost"),
+};
+
+@Controller("/context")
+@UseGuards(RecordContextGuard)
+class ContextController {
+	@Get("/throw/:kind")
+	throwKind(@Param("kind") kind: string) {
+		contextsSeen.push({
+			url: `/context/throw/${kind}`,
+			traceId: getRequestContext()?.traceId,
+		});
+		getPinoLogger().info({ msg: "handler line" });
+		throw THROWN[kind]();
+	}
+
+	@Get("/guarded")
+	@UseGuards(RefusingGuard)
+	guarded() {}
+
+	@Get("/piped/:id")
+	piped(@Param("id", new ParseUUIDPipe()) id: string) {
+		return id;
+	}
+
+	@Post("/upload")
+	@UseInterceptors(FileInterceptor("file", { limits: { fileSize: 16 } }))
+	upload() {
+		throw new ConflictError("Attachment already exists");
+	}
+}
+
+@Module({
+	controllers: [ContextController],
+	providers: [{ provide: APP_FILTER, useClass: DomainErrorFilter }],
+})
+class ContextTestModule implements NestModule {
+	configure(consumer: MiddlewareConsumer) {
+		consumer.apply(RequestContextMiddleware).forRoutes(ContextController);
+	}
+}
 
 // ---------------------------------------------------------------------------
 // Test suite
@@ -548,5 +634,153 @@ describe("DomainErrorFilter", () => {
 		const res = await request.get("/test/not-found");
 		expect(res.status).toBe(404);
 		expect(res.body).not.toHaveProperty("documentationUrl");
+	});
+});
+
+describe("DomainErrorFilter: the request context's traceId (6n D26)", () => {
+	const UUID = /^[0-9a-f-]{36}$/i;
+
+	let app: INestApplication;
+	let request: ReturnType<typeof supertest>;
+	/** Logger lines as Pino would write them, context mixin included; console.error lines raw. */
+	let lines: Record<string, unknown>[];
+
+	beforeAll(async () => {
+		const moduleRef = await Test.createTestingModule({
+			imports: [TestModule, ContextTestModule],
+		}).compile();
+		app = moduleRef.createNestApplication();
+		await app.listen(0);
+		request = supertest(app.getHttpServer());
+	});
+
+	afterAll(async () => {
+		await app.close();
+	});
+
+	beforeEach(() => {
+		contextsSeen.length = 0;
+		lines = [];
+		for (const level of ["debug", "info", "warn", "error"] as const) {
+			vi.spyOn(getPinoLogger(), level).mockImplementation((data) => {
+				lines.push({ level, ...contextMixin(), ...data });
+			});
+		}
+		vi.spyOn(console, "error").mockImplementation((data) => {
+			lines.push({ level: "console.error", ...data });
+		});
+	});
+
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
+	function contextTraceId(url: string): string {
+		const ids = new Set(
+			contextsSeen
+				.filter((seen) => seen.url === url)
+				.map(({ traceId }) => traceId),
+		);
+		expect(ids.size).toBe(1);
+		const [traceId] = ids;
+		expect(traceId).toMatch(UUID);
+		return traceId as string;
+	}
+
+	function failureLines() {
+		return lines.filter(({ level }) => level !== "info");
+	}
+
+	it.each([
+		["domain-4xx", 409, null],
+		["domain-5xx", 500, "error"],
+		["invalid-locale", 400, null],
+		["http-exception", 404, null],
+		["plain-error", 500, "console.error"],
+	] as const)(
+		"%s: the body and every line carry the context's traceId",
+		async (kind, status, level) => {
+			const url = `/context/throw/${kind}`;
+
+			const res = await request.get(url);
+
+			expect(res.status).toBe(status);
+			const traceId = contextTraceId(url);
+			expect(res.body.error.traceId).toBe(traceId);
+			expect(failureLines().map((line) => line.level)).toEqual(
+				level === null ? [] : [level],
+			);
+			expect(lines[0].msg).toBe("handler line");
+			for (const line of lines) {
+				expect(line.traceId).toBe(traceId);
+			}
+		},
+	);
+
+	it.each([
+		["guard 401", "/context/guarded", 401],
+		["pipe 400", "/context/piped/not-a-uuid", 400],
+	])("a %s carries the context's traceId", async (_label, url, status) => {
+		const res = await request.get(url);
+
+		expect(res.status).toBe(status);
+		expect(res.body.error.traceId).toBe(contextTraceId(url));
+	});
+
+	it.each([
+		["a failing handler", 4, 409],
+		["an oversized file", 64, 413],
+	])("a multipart request keeps its context: %s", async (_l, size, status) => {
+		const res = await request
+			.post("/context/upload")
+			.attach("file", Buffer.alloc(size, 0x61), "file.txt");
+
+		expect(res.status).toBe(status);
+		expect(res.body.error.traceId).toBe(contextTraceId("/context/upload"));
+	});
+
+	it("two requests at once each carry their own context's traceId", async () => {
+		const urls = ["/context/throw/domain-5xx", "/context/throw/plain-error"];
+
+		const responses = await Promise.all(urls.map((url) => request.get(url)));
+
+		const bodyIds = responses.map((res) => res.body.error.traceId);
+		expect(bodyIds).toEqual(urls.map(contextTraceId));
+		expect(bodyIds[0]).not.toBe(bodyIds[1]);
+		const lineIds = ["error", "console.error"].map(
+			(level) => lines.find((line) => line.level === level)?.traceId,
+		);
+		expect(lineIds).toEqual(bodyIds);
+	});
+
+	describe("with no request context", () => {
+		it("an unmatched route gets a generated UUID", async () => {
+			const res = await request.get("/no-such-route");
+
+			expect(res.status).toBe(404);
+			expect(res.body.error.traceId).toMatch(UUID);
+			expect(contextsSeen).toEqual([]);
+		});
+
+		it.each([
+			["workflow-corrupted", "error"],
+			["unknown", "console.error"],
+		])("the body and the line share it for /test/%s", async (path, level) => {
+			const res = await request.get(`/test/${path}`);
+
+			expect(res.body.error.traceId).toMatch(UUID);
+			expect(lines.map((line) => [line.level, line.traceId])).toEqual([
+				[level, res.body.error.traceId],
+			]);
+		});
+
+		it("two requests at once get different ids", async () => {
+			const [first, second] = await Promise.all([
+				request.get("/no-such-route"),
+				request.get("/no-such-route"),
+			]);
+
+			expect(first.body.error.traceId).not.toBe(second.body.error.traceId);
+		});
 	});
 });

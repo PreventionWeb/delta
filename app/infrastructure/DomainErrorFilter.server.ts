@@ -14,6 +14,7 @@ import { DomainError } from "~/shared/errors/DomainError";
 import { toErrorResponseDetails } from "~/shared/errors/toErrorResponseDetails";
 import { InvalidLocaleTagError } from "~/shared/i18n/resolveLocale";
 import { OPENAPI_DOCS_PATH } from "~/shared/openApiDocsPath";
+import { getRequestContext } from "~/utils/requestContext.server";
 
 // Structural, not `import { Request } from "express"` — @types/express isn't installed.
 interface StructuredRequest {
@@ -57,7 +58,8 @@ export class DomainErrorFilter implements ExceptionFilter<unknown> {
 			status(code: number): { json(body: unknown): void };
 		}>();
 
-		const traceId = crypto.randomUUID();
+		// The request's own id, so the response matches every line the request logged (6n D26).
+		const traceId = getRequestContext()?.traceId ?? crypto.randomUUID();
 		const timestamp = new Date().toISOString();
 
 		if (exception instanceof DomainError) {
