@@ -11,8 +11,8 @@ import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-wo
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
 import { assertNonEmptyString } from "../assertNonEmptyString";
-import { isStatusAwareEditBlocked } from "../editPolicy";
-import { AuthorizationError, ValidationError } from "~/shared/errors";
+import { assertNotEditLocked } from "../assertNotEditLocked";
+import { ValidationError } from "~/shared/errors";
 
 export interface AddHazardousEventAttachmentCommand {
 	tenantId: string;
@@ -32,7 +32,6 @@ export interface AddHazardousEventAttachmentCommand {
 		buffer: Buffer;
 	};
 	actingUserId?: string;
-	actingUserRole?: string | null;
 	auditAction?: string;
 }
 
@@ -92,6 +91,10 @@ export class AddHazardousEventAttachmentUseCase {
 			"findById"
 		>,
 		private readonly attachmentRepository: IHazardousEventAttachmentRepository,
+		private readonly getWorkflowInstanceByEntityUseCase: Pick<
+			GetWorkflowInstanceByEntityUseCase,
+			"execute"
+		>,
 		private readonly storageService?: Pick<
 			IHazardousEventAttachmentStorageService,
 			"storeAttachmentFile" | "deleteAttachmentFile"
@@ -99,10 +102,6 @@ export class AddHazardousEventAttachmentUseCase {
 		private readonly taxonomyRepository?: Pick<
 			ISpecificHazardTaxonomyRepository,
 			"findSectorsByIds"
-		>,
-		private readonly getWorkflowInstanceByEntityUseCase?: Pick<
-			GetWorkflowInstanceByEntityUseCase,
-			"execute"
 		>,
 		private readonly auditLogPort?: Pick<IAuditLogPort, "record">,
 	) {}
@@ -140,25 +139,12 @@ export class AddHazardousEventAttachmentUseCase {
 			command.tenantId,
 		);
 
-		if (
-			command.actingUserRole !== undefined &&
-			this.getWorkflowInstanceByEntityUseCase
-		) {
-			const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
-				entityId: command.hazardousEventId,
-				entityType: "HE",
-			});
-			if (
-				isStatusAwareEditBlocked(
-					command.actingUserRole,
-					workflow?.status ?? null,
-				)
-			) {
-				throw new AuthorizationError(
-					"Record cannot be edited in its current workflow status",
-				);
-			}
-		}
+		const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
+			entityId: command.hazardousEventId,
+			entityType: "HE",
+		});
+		// Before the file is stored: a refused upload must leave nothing to clean up (6n D20).
+		assertNotEditLocked(workflow, command.hazardousEventId);
 
 		const resolvedTags = await this.resolveTags(command.tagIds);
 

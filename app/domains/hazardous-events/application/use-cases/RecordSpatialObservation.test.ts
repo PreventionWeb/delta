@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	expectTypeOf,
+	it,
+	vi,
+} from "vitest";
 import {
 	HazardousEvent,
 	type HazardousEventProps,
@@ -1044,6 +1052,12 @@ describe("RecordSpatialObservationUseCase: workflow edit lock (6n)", () => {
 			expectNoSpatialWork(harness);
 		},
 	);
+
+	it("has no role in its command type (checked by tsc, 6n D21)", () => {
+		expectTypeOf<RecordSpatialObservationCommand>().not.toHaveProperty(
+			"actingUserRole",
+		);
+	});
 
 	it("refuses a confirmed replace on a PUBLISHED event", async () => {
 		const harness = createHarness({ workflow: makeWorkflowIn("PUBLISHED") });

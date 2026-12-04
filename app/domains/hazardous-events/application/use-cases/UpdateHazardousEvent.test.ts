@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	expectTypeOf,
+	it,
+	vi,
+} from "vitest";
 import {
 	HazardousEvent,
 	type HazardousEventProps,
@@ -2604,6 +2612,25 @@ describe("UpdateHazardousEventUseCase: workflow edit lock (6n)", () => {
 		expectLockRefusal(error, "SUBMITTED");
 		expect(harness.causalChainRepository.replaceCauseEdgeCalls).toEqual([]);
 		expect(harness.recordSpatialObservationUseCase.executeCalls).toEqual([]);
+	});
+
+	it("ignores a leftover actingUserRole on the caller's object (6n D21)", async () => {
+		const harness = createHarness({ seedWorkflows: [makeWorkflowIn("DRAFT")] });
+		const callerInput = { ...command, actingUserRole: "data-viewer" };
+
+		await harness.useCase.execute(callerInput);
+
+		const persisted = await harness.hazardousEventRepository.findById(
+			"event-A",
+			"tenant-1",
+		);
+		expect(persisted.description).toBe("Updated");
+	});
+
+	it("has no role in its command type (checked by tsc, 6n D21)", () => {
+		expectTypeOf<UpdateHazardousEventCommand>().not.toHaveProperty(
+			"actingUserRole",
+		);
 	});
 
 	it.each(["DRAFT", "REVISION_REQUESTED", "REJECTED", null] as const)(

@@ -30,8 +30,6 @@ export interface RecordSpatialObservationCommand {
 	confirmReplace?: boolean;
 	/** Participates in a caller's own open transaction when present (threaded in Section 9). */
 	tx?: Tx;
-	/** When provided alongside `getWorkflowInstanceByEntityUseCase`, enforces status-aware edit policy. */
-	actingUserRole?: string | null;
 	/** When provided alongside `auditAction` and `auditLogPort`, records an audit_logs entry. */
 	actingUserId?: string;
 	auditAction?: string;

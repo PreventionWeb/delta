@@ -9,7 +9,7 @@ const DATA_COLLECTOR_DELETABLE: ReadonlySet<Status> = new Set([
 ]);
 
 /** canEditDataCollectionRecord (roles.ts:487-520) in CA's Status vocabulary. Application-layer
- * so the CSV import and REST/web callers share the same rule (OD-7). */
+ * so the CSV import and web callers share the same rule (OD-7). */
 export function isStatusAwareEditBlocked(
 	role: string | undefined | null,
 	workflowStatus: Status | null,
