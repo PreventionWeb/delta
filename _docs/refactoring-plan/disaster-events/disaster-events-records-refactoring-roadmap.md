@@ -172,6 +172,27 @@ was too big). Branch naming: `feature/ca-de-<intent-slug>`.
 in validation-workflow's domain, enforced inside `UpdateHazardousEventUseCase`) merges after DE/DR
 planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern HE already uses.
 
+**Must-fix tests before DE/DR execution starts (carried from HE 6n, 2026-12-04).** Fix or explain
+each in the next intent, so DE/DR's characterization work starts from a green baseline.
+
+- `yarn test:run2`. These three also fail alone: `UnifiedSinglePortServer` (the hook starts Vite
+  and Nest inside a 10 s limit), `settingsService.languagePersistence` (`zh`), and
+  `checkDesignSystem` (prototype-evidence paths). These time out only in the full run:
+  `HazardousEventDivisionListDialog.dom`, `access-management.dom`, `api-keys.dom`,
+  `system-settings.dom` and `countryAccountService.clone`. Also watch `HttpServerBootstrap`.
+- `yarn test:e2e tests/e2e/hazardous-events`:
+  - `playwright.config.ts`: `webServer` has no `url` or `port`, so tests start before the server
+    listens. 7 of 58 failed with `ERR_CONNECTION_REFUSED` on a cold start and passed on re-run.
+  - `he-preview.spec.ts` "list page renders the seeded events …": also fails on `dev` without 6n.
+    It logs in as a data viewer and expects an event with no workflow row, which viewers have not
+    seen since 6h's status filter.
+  - `he-preview-error-boundary.spec.ts`, the English and French not-found tests: the test navigates
+    while the post-login page is still fetching React Router's `/__manifest`. The aborted fetch logs
+    "Failed to fetch manifest patches", which the test treats as a runtime error. It is a timing
+    race: they fail in the main checkout and pass in a separate worktree on both `dev` and 6n.
+  - `he-preview-error-boundary.spec.ts` "the error reference is shown and the copy button copies
+    exactly it": failed once (empty status), passed on re-run; not investigated.
+
 ## Phase 0 — Characterization tests + verification
 
 Two branches instead of HE's one, so the early track (decision 7) isn't held up by the whole audit:
