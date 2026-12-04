@@ -9,6 +9,7 @@ import {
 	WorkflowInstance,
 	type EntityType,
 } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import {
 	ConcurrentModificationError,
 	ConflictError,
@@ -82,6 +83,26 @@ async function insertInvalidRow(
 	});
 }
 
+/** The value a promise rejects with; fails the test when it resolves. */
+async function rejection(promise: Promise<unknown>): Promise<unknown> {
+	return promise.then(
+		(value) => {
+			throw new Error(`expected a rejection, resolved ${String(value)}`);
+		},
+		(err: unknown) => err,
+	);
+}
+
+function spyOnLogger() {
+	const spies = (["debug", "info", "warn", "error"] as const).map((level) =>
+		vi.spyOn(getPinoLogger(), level).mockImplementation(() => {}),
+	);
+	return {
+		calls: () => spies.reduce((sum, spy) => sum + spy.mock.calls.length, 0),
+		restore: () => spies.forEach((spy) => spy.mockRestore()),
+	};
+}
+
 /** Raw insert bypassing insert(): a DRAFT row with sub-millisecond `updated_at` precision (a
  * JS Date can't produce it) — the only way to exercise update()'s date_trunc tolerance
  * (design.md Decision 3). */
@@ -128,37 +149,34 @@ describe("DrizzleWorkflowRepository", () => {
 			).resolves.not.toBeNull();
 		});
 
-		it("resolves null, without throwing, when the persisted row fails WorkflowInstance.create()'s own invariant", async () => {
+		it("rejects with WorkflowInstanceCorruptedError, not a ValidationError, when the persisted row fails WorkflowInstance.create()'s own invariant", async () => {
 			const entityId = randomUUID();
 			await insertInvalidRow(entityId);
 
-			await expect(repository.findByEntity(entityId, "HE")).resolves.toBeNull();
+			const err = await rejection(repository.findByEntity(entityId, "HE"));
+
+			expect(err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+			expect(err).not.toBeInstanceOf(ValidationError);
+			expect(err).toMatchObject({ context: { entityId, entityType: "HE" } });
 		});
 
-		it("logs a WARN for a row that fails invariant validation, matching findByEntityIds's own skip pattern", async () => {
+		it("keeps the original ValidationError as the cause and logs nothing at any level", async () => {
 			const entityId = randomUUID();
 			await insertInvalidRow(entityId);
 
-			const warnSpy = vi
-				.spyOn(getPinoLogger(), "warn")
-				.mockImplementation(() => {});
+			const logs = spyOnLogger();
 			try {
-				await repository.findByEntity(entityId, "HE");
+				const err = await rejection(repository.findByEntity(entityId, "HE"));
 
-				expect(warnSpy).toHaveBeenCalledTimes(1);
-				expect(warnSpy).toHaveBeenCalledWith(
-					expect.objectContaining({
-						msg: "workflow_instance.invariant_violation_skipped",
-						entityId,
-						entityType: "HE",
-					}),
-				);
+				expect(err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+				expect((err as Error).cause).toBeInstanceOf(ValidationError);
+				expect(logs.calls()).toBe(0);
 			} finally {
-				warnSpy.mockRestore();
+				logs.restore();
 			}
 		});
 
-		it("propagates a non-ValidationError thrown during row mapping, rather than swallowing it (per ADR-003)", async () => {
+		it("propagates a non-ValidationError thrown during row mapping, rather than swallowing it (per ADR-003), and logs nothing", async () => {
 			const entityId = randomUUID();
 			await repository.insert(draft(entityId));
 
@@ -168,14 +186,63 @@ describe("DrizzleWorkflowRepository", () => {
 				.mockImplementation(() => {
 					throw programmerError;
 				});
+			const logs = spyOnLogger();
 
 			try {
 				await expect(repository.findByEntity(entityId, "HE")).rejects.toBe(
 					programmerError,
 				);
+				expect(logs.calls()).toBe(0);
 			} finally {
+				logs.restore();
 				createSpy.mockRestore();
 			}
+		});
+
+		it("leaves the caller's transaction usable after the caught rejection", async () => {
+			const entityId = randomUUID();
+			const otherId = randomUUID();
+			await insertInvalidRow(entityId);
+
+			await dr.transaction(async (tx) => {
+				const err = await rejection(
+					repository.findByEntity(entityId, "HE", tx),
+				);
+				expect(err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+				await repository.insert(draft(otherId), tx);
+			});
+
+			expect(await rowsFor(otherId, "HE")).toHaveLength(1);
+		});
+
+		it("rejects both of two reads at once and leaves the row unchanged", async () => {
+			const entityId = randomUUID();
+			await insertInvalidRow(entityId);
+			const before = await rowsFor(entityId, "HE");
+
+			const results = await Promise.allSettled([
+				repository.findByEntity(entityId, "HE"),
+				repository.findByEntity(entityId, "HE"),
+			]);
+
+			for (const result of results) {
+				expect(result.status).toBe("rejected");
+				expect((result as PromiseRejectedResult).reason).toBeInstanceOf(
+					WorkflowInstanceCorruptedError,
+				);
+			}
+			expect(await rowsFor(entityId, "HE")).toEqual(before);
+		});
+
+		it("still resolves another entity's valid row", async () => {
+			const corruptId = randomUUID();
+			const validId = randomUUID();
+			await insertInvalidRow(corruptId);
+			await repository.insert(draft(validId));
+
+			const found = await repository.findByEntity(validId, "HE");
+
+			expect(found?.entityId).toBe(validId);
 		});
 	});
 

@@ -198,6 +198,7 @@ export class HazardousEventsController {
 		return this.getHazardousEventByIdUseCase.execute({
 			id: params.id,
 			tenantId: req.tenantId,
+			onCorruptWorkflow: "degrade",
 		});
 	}
 
@@ -266,7 +267,6 @@ export class HazardousEventsController {
 			id: params.id,
 			tenantId: req.tenantId,
 			actingUserId: req.userId,
-			actingUserRole: req.role ?? null,
 			specificHazardId: body.specificHazardId,
 			startDate: body.startDate,
 			endDate: body.endDate,
@@ -361,7 +361,6 @@ export class HazardousEventsController {
 			geometries: body.geometries,
 			divisionIds: body.divisionIds,
 			actingUserId: req.userId,
-			actingUserRole: req.role ?? null,
 			auditAction: "API: Record spatial observation",
 		});
 	}
@@ -484,7 +483,6 @@ export class HazardousEventsController {
 				buffer: file.buffer,
 			},
 			actingUserId: req.userId,
-			actingUserRole: req.role ?? null,
 			auditAction: "API: Add file attachment",
 		});
 	}
@@ -526,7 +524,6 @@ export class HazardousEventsController {
 			url: body.url,
 			tagIds: body.tagIds,
 			actingUserId: req.userId,
-			actingUserRole: req.role ?? null,
 			auditAction: "API: Add link attachment",
 		});
 	}
@@ -589,7 +586,6 @@ export class HazardousEventsController {
 			hazardousEventId: params.id,
 			attachmentId: params.attachmentId,
 			actingUserId: req.userId,
-			actingUserRole: req.role ?? null,
 			auditAction: "API: Delete attachment",
 		});
 	}

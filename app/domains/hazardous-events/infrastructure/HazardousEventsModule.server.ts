@@ -361,28 +361,28 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 			useFactory: (
 				hazardousEventRepository: IHazardousEventRepository,
 				attachmentRepository: IHazardousEventAttachmentRepository,
-				storageService: IHazardousEventAttachmentStorageService,
-				taxonomyRepository: ISpecificHazardTaxonomyRepository,
 				getWorkflowInstanceByEntityUseCase: Pick<
 					GetWorkflowInstanceByEntityUseCase,
 					"execute"
 				>,
+				storageService: IHazardousEventAttachmentStorageService,
+				taxonomyRepository: ISpecificHazardTaxonomyRepository,
 				auditLogPort: IAuditLogPort,
 			) =>
 				new AddHazardousEventAttachmentUseCase(
 					hazardousEventRepository,
 					attachmentRepository,
+					getWorkflowInstanceByEntityUseCase,
 					storageService,
 					taxonomyRepository,
-					getWorkflowInstanceByEntityUseCase,
 					auditLogPort,
 				),
 			inject: [
 				HAZARDOUS_EVENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY,
+				GetWorkflowInstanceByEntityUseCase,
 				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
 				SPECIFIC_HAZARD_TAXONOMY_REPOSITORY,
-				GetWorkflowInstanceByEntityUseCase,
 				AUDIT_LOG_PORT,
 			],
 		},
@@ -406,25 +406,25 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 			useFactory: (
 				hazardousEventRepository: IHazardousEventRepository,
 				attachmentRepository: IHazardousEventAttachmentRepository,
-				storageService: IHazardousEventAttachmentStorageService,
 				getWorkflowInstanceByEntityUseCase: Pick<
 					GetWorkflowInstanceByEntityUseCase,
 					"execute"
 				>,
+				storageService: IHazardousEventAttachmentStorageService,
 				auditLogPort: IAuditLogPort,
 			) =>
 				new DeleteHazardousEventAttachmentUseCase(
 					hazardousEventRepository,
 					attachmentRepository,
-					storageService,
 					getWorkflowInstanceByEntityUseCase,
+					storageService,
 					auditLogPort,
 				),
 			inject: [
 				HAZARDOUS_EVENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY,
-				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
 				GetWorkflowInstanceByEntityUseCase,
+				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
 				AUDIT_LOG_PORT,
 			],
 		},

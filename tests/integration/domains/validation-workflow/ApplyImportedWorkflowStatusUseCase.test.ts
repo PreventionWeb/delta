@@ -14,7 +14,13 @@ import {
 	ApplyImportedWorkflowStatusUseCase,
 	type ImportedWorkflowStatus,
 } from "~/domains/validation-workflow/application/use-cases/ApplyImportedWorkflowStatus";
-import { STATUS_CHANGE_NOT_SUPPORTED } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import {
+	STATUS_CHANGE_NOT_SUPPORTED,
+	WorkflowInstanceCorruptedError,
+} from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
+import { hazardousEventTable } from "~/drizzle/schema/hazardousEventTable";
+import { getPinoLogger } from "~/infrastructure/logging/PinoLogger.server";
 import { DrizzleAuditLogAdapter } from "~/domains/shared/audit-log/infrastructure/DrizzleAuditLogAdapter.server";
 import {
 	AuthorizationError,
@@ -475,6 +481,117 @@ describe("ApplyImportedWorkflowStatusUseCase (ca-he-csv-migration D12)", () => {
 			});
 
 			expect((await storedInstance(entityId)).status).toBe("APPROVED");
+		});
+	});
+
+	describe("Requirement: a corrupt instance refuses the imported status (6n)", () => {
+		async function seedCorrupt() {
+			const { id: entityId, countryAccountsId: tenantId } =
+				await seedHazardousEvent();
+			const actingUserId = await seedUser();
+			await dr.insert(workflowInstanceTable).values({
+				entityId,
+				entityType: "HE",
+				status: "SUBMITTED",
+				submittedByUserId: null,
+				submittedAt: null,
+			});
+			return { entityId, tenantId, actingUserId };
+		}
+
+		const rowsOf = (entityId: string) =>
+			dr
+				.select()
+				.from(workflowInstanceTable)
+				.where(eq(workflowInstanceTable.entityId, entityId));
+
+		async function rejectionOf(
+			seed: Awaited<ReturnType<typeof seedCorrupt>>,
+			target: ImportedWorkflowStatus,
+		): Promise<unknown> {
+			return dr.transaction((tx) =>
+				useCase.execute(command(seed, target, tx)).then(
+					() => null,
+					(err: unknown) => err,
+				),
+			);
+		}
+
+		it.each([
+			"DRAFT",
+			"SUBMITTED",
+			"REVISION_REQUESTED",
+			"APPROVED",
+			"PUBLISHED",
+		] as const)(
+			"Scenario: A corrupt instance is not changed -- target %s",
+			async (target) => {
+				const seed = await seedCorrupt();
+				const before = await rowsOf(seed.entityId);
+				const spies = (["debug", "info", "warn", "error"] as const).map(
+					(level) =>
+						vi.spyOn(getPinoLogger(), level).mockImplementation(() => {}),
+				);
+
+				try {
+					const err = await rejectionOf(seed, target);
+
+					expect(err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+					expect((err as Error).cause).toBeInstanceOf(ValidationError);
+					for (const spy of spies) {
+						expect(spy).not.toHaveBeenCalled();
+					}
+				} finally {
+					spies.forEach((spy) => spy.mockRestore());
+				}
+				expect(await rowsOf(seed.entityId)).toEqual(before);
+				expect(await auditRowsFor(seed.entityId)).toHaveLength(0);
+			},
+		);
+
+		it("Scenario: A non-admin is refused before the read", async () => {
+			const seed = await seedCorrupt();
+
+			await dr.transaction(async (tx) => {
+				await expect(
+					useCase.execute(command(seed, "PUBLISHED", tx, "data-collector")),
+				).rejects.toBeInstanceOf(AuthorizationError);
+			});
+		});
+
+		it("Scenario: The caller's transaction rolls back", async () => {
+			const seed = await seedCorrupt();
+
+			await expect(
+				dr.transaction(async (tx) => {
+					await tx
+						.update(hazardousEventTable)
+						.set({ description: "written by the caller" })
+						.where(eq(hazardousEventTable.id, seed.entityId));
+					await useCase.execute(command(seed, "PUBLISHED", tx));
+				}),
+			).rejects.toBeInstanceOf(WorkflowInstanceCorruptedError);
+
+			const [event] = await dr
+				.select({ description: hazardousEventTable.description })
+				.from(hazardousEventTable)
+				.where(eq(hazardousEventTable.id, seed.entityId));
+			expect(event.description).not.toBe("written by the caller");
+		});
+
+		it("Scenario: Two concurrent calls on a corrupt instance", async () => {
+			const seed = await seedCorrupt();
+			const before = await rowsOf(seed.entityId);
+
+			const errors = await Promise.all([
+				rejectionOf(seed, "PUBLISHED"),
+				rejectionOf(seed, "PUBLISHED"),
+			]);
+
+			for (const err of errors) {
+				expect(err).toBeInstanceOf(WorkflowInstanceCorruptedError);
+			}
+			expect(await rowsOf(seed.entityId)).toEqual(before);
 		});
 	});
 });

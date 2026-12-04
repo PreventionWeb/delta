@@ -7,32 +7,49 @@ import { getPinoLogger } from "~/infrastructure/logging/PinoLogger.server";
 const INTERNAL_ERROR_MESSAGE =
 	"An unexpected error occurred. Please try again later.";
 
+function currentTraceId(): string {
+	return getRequestContext()?.traceId ?? crypto.randomUUID();
+}
+
 function errorEnvelope(
 	error: Pick<ErrorResponse["error"], "code" | "message" | "details">,
+	traceId = currentTraceId(),
 ): ErrorResponse {
 	return {
 		success: false,
 		error: {
 			...error,
-			traceId: getRequestContext()?.traceId ?? crypto.randomUUID(),
+			traceId,
 			timestamp: new Date().toISOString(),
 		},
 	};
 }
 
-/** Maps a route failure to an ADR-003 error Response: DomainError by status, a thrown Response passes through, anything else is logged and masked as a 500. */
+/** Throws an ADR-003 error Response, logging only a 5xx (ADR-004); a thrown Response passes through unlogged. */
 export function throwHazardousEventLoaderError(
 	err: unknown,
 	context: { logMsg: string; url: string },
 ): never {
 	if (err instanceof DomainError) {
 		const details = toErrorResponseDetails(err);
+		const traceId = currentTraceId();
+		if (err.statusHint >= 500) {
+			getPinoLogger().error({
+				msg: context.logMsg,
+				err,
+				url: context.url,
+				traceId,
+			});
+		}
 		throw Response.json(
-			errorEnvelope({
-				code: err.code,
-				message: err.message,
-				...(details !== undefined ? { details } : {}),
-			}),
+			errorEnvelope(
+				{
+					code: err.code,
+					message: err.message,
+					...(details !== undefined ? { details } : {}),
+				},
+				traceId,
+			),
 			{ status: err.statusHint },
 		);
 	}

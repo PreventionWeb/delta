@@ -2105,6 +2105,7 @@ describe("the import logs one outcome line after commit", () => {
 				created: 2,
 				updated: 0,
 				unchanged: 0,
+				skipped: 0,
 			},
 		]);
 		// Create keeps its own per-event info line inside the caller tx (user decision).

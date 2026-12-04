@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { STATUS_VALUES } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import { isEditLocked } from "~/domains/validation-workflow/domain/EditLock";
+import { roleHasPermission, roles } from "~/frontend/user/roles";
 import {
 	canImportNonDraftStatus,
 	isStatusAwareEditBlocked,
@@ -40,6 +43,62 @@ describe("isStatusAwareEditBlocked", () => {
 		expect(isStatusAwareEditBlocked(null, "DRAFT")).toBe(false);
 		expect(isStatusAwareEditBlocked(undefined, "DRAFT")).toBe(false);
 	});
+});
+
+describe("isStatusAwareEditBlocked: edge/domain split (6n)", () => {
+	const LOCKED: readonly unknown[] = ["SUBMITTED", "APPROVED", "PUBLISHED"];
+	const ROLES = Object.keys(roles);
+	const STATUSES = [...STATUS_VALUES, null];
+	const editDataRoles = ROLES.filter((role) =>
+		roleHasPermission(role, "EditData"),
+	);
+	function pairs<R>(roleList: readonly R[]) {
+		return roleList.flatMap((role) =>
+			STATUSES.map((status) => ({ role, status })),
+		);
+	}
+
+	it.each(pairs([...ROLES, null, undefined]))(
+		"keeps its result for role $role and status $status",
+		({ role, status }) => {
+			expect(isStatusAwareEditBlocked(role, status)).toBe(
+				role === "data-viewer" || LOCKED.includes(status),
+			);
+		},
+	);
+
+	it.each(pairs(editDataRoles))(
+		"equals EditData plus the edit lock for role $role and status $status",
+		({ role, status }) => {
+			expect(roleHasPermission(role, "EditData") && !isEditLocked(status)).toBe(
+				!isStatusAwareEditBlocked(role, status),
+			);
+		},
+	);
+
+	it("EditData is held by exactly the three editing roles", () => {
+		expect([...editDataRoles].sort()).toEqual([
+			"admin",
+			"data-collector",
+			"data-validator",
+		]);
+	});
+
+	it.each(["data-viewer", "super_admin", null, undefined])(
+		"role %s does not hold EditData",
+		(role) => {
+			expect(roleHasPermission(role, "EditData")).toBe(false);
+		},
+	);
+
+	it.each(
+		pairs([...ROLES.filter((role) => role !== "data-viewer"), null, undefined]),
+	)(
+		"equals the edit lock for role $role and status $status",
+		({ role, status }) => {
+			expect(isStatusAwareEditBlocked(role, status)).toBe(isEditLocked(status));
+		},
+	);
 });
 
 describe("canImportNonDraftStatus", () => {

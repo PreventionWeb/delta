@@ -37,14 +37,10 @@ import type {
 import type { Tx } from "~/db.server";
 import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
-import {
-	AuthorizationError,
-	ConcurrentModificationError,
-	ValidationError,
-} from "~/shared/errors";
+import { ConcurrentModificationError, ValidationError } from "~/shared/errors";
 import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNotEditLocked } from "../assertNotEditLocked";
 import { assertAttachmentInputsAllowed } from "../attachmentInputPolicy";
-import { isStatusAwareEditBlocked } from "../editPolicy";
 
 // Local override, not HazardousEventDetailDto/HazardousEventListItemDto (wrong semantics for
 // Update) -- same Omit-and-override shape as both, repeated rather than generalized (design.md Decision 3).
@@ -90,8 +86,6 @@ export interface UpdateHazardousEventCommand {
 	expectedUpdatedAt?: Date | null;
 	/** Optional override for the audit_logs.action label (defaults to "Update hazardous event"). */
 	auditAction?: string;
-	/** When provided, enforces status-aware edit policy before mutating. */
-	actingUserRole?: string | null;
 }
 
 /** Locks against the caller's own earlier read, not only this use case's fresh one. */
@@ -262,18 +256,8 @@ export class UpdateHazardousEventUseCase {
 				entityType: "HE",
 				tx: command.tx,
 			});
-
-		if (
-			command.actingUserRole !== undefined &&
-			isStatusAwareEditBlocked(
-				command.actingUserRole,
-				existingWorkflow?.status ?? null,
-			)
-		) {
-			throw new AuthorizationError(
-				"Record cannot be edited in its current workflow status",
-			);
-		}
+		// Fail-fast only: reports the lock before field validation; the in-transaction check decides (6n D3).
+		assertNotEditLocked(existingWorkflow, existingEvent.id);
 
 		const causeAction = resolveCauseAction(command);
 
@@ -332,8 +316,16 @@ export class UpdateHazardousEventUseCase {
 
 		// Whole write sequence is one transaction (DEF-026) -- a failure partway rolls back every
 		// earlier write in this same call, including the delegated spatial-observation attempt.
-		const { saved, savedSpatialObservation, fileKeysToDelete } =
+		const { saved, savedSpatialObservation, fileKeysToDelete, workflow } =
 			await this.transactionRunner.run(async (tx) => {
+				// Re-read before promote(), whose files a later refusal would orphan (6n D3/D4).
+				const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
+					entityId: existingEvent.id,
+					entityType: "HE",
+					tx,
+				});
+				assertNotEditLocked(workflow, existingEvent.id);
+
 				// promote()/delete() run inside the transaction (Decision 7); delete() happens
 				// after the row write below, not here -- so a losing concurrent caller (rejected
 				// by update()'s optimistic lock) can't delete a file the winner's row still points at.
@@ -413,7 +405,7 @@ export class UpdateHazardousEventUseCase {
 				// A caller tx is still open: deleting now would leave rows pointing at missing files
 				// if it rolls back, so the keys go back to the caller (6d-2 D7).
 				if (command.tx !== undefined) {
-					return { saved, savedSpatialObservation, fileKeysToDelete };
+					return { saved, savedSpatialObservation, fileKeysToDelete, workflow };
 				}
 
 				// Last in the transaction, after every step that can still throw (Gate 5 finding) --
@@ -429,7 +421,12 @@ export class UpdateHazardousEventUseCase {
 					fileKeysToDelete,
 				);
 
-				return { saved, savedSpatialObservation, fileKeysToDelete: [] };
+				return {
+					saved,
+					savedSpatialObservation,
+					fileKeysToDelete: [],
+					workflow,
+				};
 			}, command.tx);
 
 		// With a caller `tx` this logs at savepoint release, before the caller commits.
@@ -439,7 +436,7 @@ export class UpdateHazardousEventUseCase {
 			tenantId: command.tenantId,
 			causeAction: causeAction.kind,
 			spatialObservationIncluded: command.spatialObservation !== undefined,
-			...(existingWorkflow === null ? { workflowStatusMissing: true } : {}),
+			...(workflow === null ? { workflowStatusMissing: true } : {}),
 		});
 
 		// Moved here from RecordSpatialObservationUseCase (Decision 6 addendum); logs after the write
@@ -455,7 +452,7 @@ export class UpdateHazardousEventUseCase {
 
 		return {
 			...mapHazardousEventFields(saved),
-			workflowStatus: existingWorkflow?.status ?? null,
+			workflowStatus: workflow?.status ?? null,
 			fileKeysToDelete,
 		};
 	}

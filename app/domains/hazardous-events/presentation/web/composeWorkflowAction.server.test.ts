@@ -13,6 +13,10 @@ import { getAppContext } from "~/init.server";
 import { getPinoLogger } from "~/infrastructure/logging/PinoLogger.server";
 import { GetHazardousEventByIdUseCase } from "~/domains/hazardous-events/application/use-cases/GetHazardousEventById";
 import { FindValidatorCandidatesUseCase } from "~/domains/validation-workflow/application/use-cases/FindValidatorCandidates";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { ProcessWorkflowActionUseCase } from "~/domains/validation-workflow/application/use-cases/ProcessWorkflowAction";
+import { HazardousEvent } from "~/domains/hazardous-events/domain/HazardousEvent";
+import { ValidationError } from "~/shared/errors";
 import {
 	composeWorkflowAction,
 	buildWorkflowComposerCallbacks,
@@ -446,5 +450,148 @@ describe("buildWorkflowComposerCallbacks", () => {
 			excludingUserId: "user-acting",
 		});
 		expect(ids).toEqual(["validator-1", "validator-2"]);
+	});
+});
+
+describe("a workflow that becomes corrupt after the save (6n D13)", () => {
+	const corrupted = new WorkflowInstanceCorruptedError("event-1", "HE", {
+		cause: new ValidationError("SUBMITTED requires submittedAt"),
+	});
+
+	function makeHarness() {
+		const logger = {
+			debug: vi.fn(),
+			info: vi.fn(),
+			warn: vi.fn(),
+			error: vi.fn(),
+		};
+		mockGetPinoLogger.mockReturnValue(logger);
+		const repository = {
+			findByEntity: vi.fn().mockRejectedValue(corrupted),
+			findByEntityIds: vi.fn(),
+			insert: vi.fn(),
+			update: vi.fn(),
+			deleteByEntity: vi.fn(),
+		};
+		const processWorkflowActionUseCase = new ProcessWorkflowActionUseCase(
+			logger,
+			repository,
+			{ notify: vi.fn() },
+			{ record: vi.fn() },
+		);
+		return { logger, repository, processWorkflowActionUseCase };
+	}
+
+	const base = {
+		entityId: "event-1",
+		tenantId: "tenant-1",
+		actingUserId: "user-1",
+		actingUserRole: "admin",
+	};
+
+	it("is a partial success with one warn and no error", async () => {
+		const { logger, processWorkflowActionUseCase } = makeHarness();
+
+		const result = await composeWorkflowAction({
+			...base,
+			processWorkflowActionUseCase,
+			mappedAction: "direct-publish",
+			parsed: parsed(),
+			getRecordDisplayName: vi.fn(),
+			validatorUserIds: [],
+		});
+
+		expect(result).toEqual({ attempted: true, outcome: "failed" });
+		expect(logger.warn.mock.calls).toEqual([
+			[
+				{
+					msg: "hazardous_event.workflow_action_failed",
+					err: corrupted,
+					entityId: "event-1",
+					action: "direct-publish",
+				},
+			],
+		]);
+		expect(logger.error).not.toHaveBeenCalled();
+	});
+
+	it("logs one warn for the name lookup and one for the action of a submit-validation, and no error", async () => {
+		const { logger, repository, processWorkflowActionUseCase } = makeHarness();
+		const event = HazardousEvent.create(
+			{
+				id: "event-1",
+				tenantId: "tenant-1",
+				specificHazardId: "hazard-1",
+				startDate: "2026-01-01",
+				endDate: "",
+				nationalSpecification: "",
+				description: "",
+				chainsExplanation: "",
+				magnitude: "",
+				recordOriginator: "",
+				dataSource: "",
+				hazardousEventStatus: null,
+				specificHazardLocalName: null,
+				specificHazardNationalName: null,
+				apiImportId: null,
+				createdByUserId: null,
+				updatedByUserId: null,
+				submittedByUserId: null,
+				submittedAt: null,
+				createdAt: new Date("2026-01-01T00:00:00.000Z"),
+				updatedAt: null,
+				hazardDriverIds: [],
+				attachments: [],
+				fieldValues: [],
+				customFieldValues: [],
+			},
+			new Set(),
+			new Set(),
+		);
+		const unused = vi.fn().mockRejectedValue(new Error("not used"));
+		const getById = new GetHazardousEventByIdUseCase(
+			logger,
+			{
+				findById: vi.fn().mockResolvedValue(event),
+				findCurrentSpatialObservation: vi.fn().mockResolvedValue(null),
+				findAll: unused,
+				countAll: unused,
+				delete: unused,
+				countReferencingDisasterEvents: unused,
+				findByIdForUpdate: unused,
+				findSpatialObservations: unused,
+				findSpatialObservationByTime: unused,
+				findIdByApiImportId: unused,
+				findExportRows: unused,
+				saveSpatialObservation: unused,
+				insert: unused,
+				update: unused,
+			},
+			{ execute: () => repository.findByEntity() },
+			{ findNamesByIds: vi.fn().mockResolvedValue(new Map()) },
+		);
+		mockGetAppContext.mockReturnValue({
+			get: () => getById,
+		} as unknown as INestApplicationContext);
+		const { getRecordDisplayName } = buildWorkflowComposerCallbacks({
+			tenantId: "tenant-1",
+			actingUserId: "user-1",
+		});
+
+		const result = await composeWorkflowAction({
+			...base,
+			processWorkflowActionUseCase,
+			mappedAction: "submit-validation",
+			parsed: parsed(),
+			getRecordDisplayName: () => getRecordDisplayName("event-1"),
+			validatorUserIds: ["validator-1"],
+		});
+
+		expect(result).toEqual({ attempted: true, outcome: "failed" });
+		expect(logger.warn.mock.calls.map(([line]) => line.msg)).toEqual([
+			"hazardous_event.workflow_corrupted",
+			"hazardous_event.workflow_action_failed",
+		]);
+		expect(logger.error).not.toHaveBeenCalled();
 	});
 });

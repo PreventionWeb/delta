@@ -42,6 +42,7 @@ const ROW_CODES: Record<HazardousEventCsvRowErrorCode, true> = {
 	invalid_attachments: true,
 	invalid_attachment_url: true,
 	file_reference_not_supported: true,
+	workflow_corrupted: true,
 	validation: true,
 };
 

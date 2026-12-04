@@ -5,15 +5,14 @@ import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-wo
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
 import { assertNonEmptyString } from "../assertNonEmptyString";
-import { isStatusAwareEditBlocked } from "../editPolicy";
-import { AuthorizationError, NotFoundError } from "~/shared/errors";
+import { assertNotEditLocked } from "../assertNotEditLocked";
+import { NotFoundError } from "~/shared/errors";
 
 export interface DeleteHazardousEventAttachmentCommand {
 	tenantId: string;
 	hazardousEventId: string;
 	attachmentId: string;
 	actingUserId?: string;
-	actingUserRole?: string | null;
 	auditAction?: string;
 }
 
@@ -27,13 +26,13 @@ export class DeleteHazardousEventAttachmentUseCase {
 			IHazardousEventAttachmentRepository,
 			"delete"
 		>,
+		private readonly getWorkflowInstanceByEntityUseCase: Pick<
+			GetWorkflowInstanceByEntityUseCase,
+			"execute"
+		>,
 		private readonly storageService?: Pick<
 			IHazardousEventAttachmentStorageService,
 			"deleteAttachmentFile"
-		>,
-		private readonly getWorkflowInstanceByEntityUseCase?: Pick<
-			GetWorkflowInstanceByEntityUseCase,
-			"execute"
 		>,
 		private readonly auditLogPort?: Pick<IAuditLogPort, "record">,
 	) {}
@@ -49,25 +48,12 @@ export class DeleteHazardousEventAttachmentUseCase {
 			command.tenantId,
 		);
 
-		if (
-			command.actingUserRole !== undefined &&
-			this.getWorkflowInstanceByEntityUseCase
-		) {
-			const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
-				entityId: command.hazardousEventId,
-				entityType: "HE",
-			});
-			if (
-				isStatusAwareEditBlocked(
-					command.actingUserRole,
-					workflow?.status ?? null,
-				)
-			) {
-				throw new AuthorizationError(
-					"Record cannot be edited in its current workflow status",
-				);
-			}
-		}
+		const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
+			entityId: command.hazardousEventId,
+			entityType: "HE",
+		});
+		// Before the attachment lookup: a locked event must not reveal which ids exist (6n D20).
+		assertNotEditLocked(workflow, command.hazardousEventId);
 
 		const deleted = await this.attachmentRepository.delete(
 			command.hazardousEventId,

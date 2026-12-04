@@ -3,6 +3,8 @@ import type { ICausalChainRepository } from "../ports/ICausalChainRepository";
 import type { HazardousEventDetailDto } from "../dto/HazardousEventDetailDto";
 import { toHazardousEventDetailDto } from "../dto/HazardousEventDetailDto";
 import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import type { WorkflowInstance } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import type {
 	ISpecificHazardTaxonomyRepository,
@@ -17,6 +19,8 @@ import { NotFoundError } from "~/shared/errors";
 export interface GetHazardousEventByIdQuery {
 	id: string;
 	tenantId: string;
+	/** "reject": for a caller that must not read a corrupt row as "no status" (6n D14). Default "degrade". */
+	onCorruptWorkflow?: "degrade" | "reject";
 }
 
 /** Same specificHazardName -> hazardClusterName -> hazardTypeName fallback as the event; "" when no match. */
@@ -79,13 +83,31 @@ export class GetHazardousEventByIdUseCase {
 			query.tenantId,
 		);
 
-		const workflowInstance =
-			await this.getWorkflowInstanceByEntityUseCase.execute({
+		let workflowInstance: WorkflowInstance | null;
+		let workflowInstanceCorrupted = false;
+		try {
+			workflowInstance = await this.getWorkflowInstanceByEntityUseCase.execute({
 				entityId: event.id,
 				entityType: "HE",
 			});
-		// null is ambiguous: a real data-integrity gap vs. a not-yet-backfilled legacy row --
-		// indistinguishable from here (DEF-031; degrades gracefully rather than throwing).
+		} catch (err) {
+			if (
+				!(err instanceof WorkflowInstanceCorruptedError) ||
+				query.onCorruptWorkflow === "reject"
+			) {
+				throw err;
+			}
+			// Logged here, not on the outcome line: a later lookup may still throw.
+			this.logger.warn({
+				msg: "hazardous_event.workflow_corrupted",
+				hazardousEventId: event.id,
+				tenantId: query.tenantId,
+				err,
+			});
+			workflowInstance = null;
+			workflowInstanceCorrupted = true;
+		}
+		// In the result, null also covers a lost or un-backfilled legacy row (DEF-031); only the log differs.
 
 		const currentObservation =
 			await this.hazardousEventRepository.findCurrentSpatialObservation(
@@ -157,7 +179,11 @@ export class GetHazardousEventByIdUseCase {
 			hazardousEventId: event.id,
 			tenantId: query.tenantId,
 			hasCurrentSpatialObservation: currentObservation !== null,
-			...(workflowInstance === null ? { workflowStatusMissing: true } : {}),
+			...(workflowInstanceCorrupted
+				? { workflowInstanceCorrupted: true }
+				: workflowInstance === null
+					? { workflowStatusMissing: true }
+					: {}),
 		});
 
 		const cause =
