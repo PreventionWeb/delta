@@ -99,7 +99,7 @@
 		"remix-i18next": "8.0.0",
 		"rxjs": "^7.8.2",
 		"tailwindcss": "^4.2.1",
-		"undici": "^7.28.0",
+		"undici": "^7.30.1",
 		"winston": "^3.19.0",
 		"winston-daily-rotate-file": "^5.0.0",
 		"zod": "^3.24.1"
@@ -157,7 +157,7 @@
 		"nodemailer": "^9.0.3",
 		"protocol-buffers-schema": "^3.6.1",
 		"qs": "^6.15.3",
-		"undici": "^7.28.0",
+		"undici": "^7.30.1",
 		"picomatch": "^4.0.4",
 		"postcss": "^8.5.18",
 		"minimatch": "^10.2.3",
