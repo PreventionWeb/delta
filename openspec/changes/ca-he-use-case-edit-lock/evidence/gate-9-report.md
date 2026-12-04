@@ -36,10 +36,17 @@ Screenshots (`test-results/gate-9/ca-he-use-case-edit-lock/`, not committed):
 | Finding | Severity | Summary                                                                       | Status                       |
 | ------- | -------- | ----------------------------------------------------------------------------- | ---------------------------- |
 | F1      | Low      | No gap between the result block and the form; same at HEAD                    | Accepted (human, 2026-12-03) |
-| F2      | Low      | FR "le support", while the page footer says "Soutien"                         | FR copy to translator review |
+| F2      | Low      | FR "le support", while the page footer says "Soutien"                         | Wording accepted; check open |
 | F3      | Low      | On a rollback the alert says "Fix 1 problem", which the uploader cannot do    | Accepted (human, 2026-12-03) |
 | F4      | Info     | The result block moves the form down; inherited                               | Accepted (human, 2026-12-03) |
 | F5      | Info     | The skipped summary is plain text, the failure summary is bold; D18 as stated | Accepted (human, 2026-12-03) |
 | F6      | Info     | The status region mounts with its text, so its announcement is unproven       | Accepted (human, 2026-12-03) |
 
 Not verified: screen-reader announcement, and a pixel comparison with HEAD.
+
+## Delta after the 6f rebase (2026-12-03, task 23.9)
+
+Presentation files in this delta: `HazardousEventsController.server.ts` only. It renders nothing (Q23).
+
+- 9a: both commands above, run again on this delta: PASS.
+- 9b and 9c: not applicable, because no rendered output changes.

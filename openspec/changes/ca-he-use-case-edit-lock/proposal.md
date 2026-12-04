@@ -11,13 +11,13 @@ edited. `UpdateHazardousEventUseCase` already loads the event's `WorkflowInstanc
 `RecordSpatialObservationUseCase`, which changes an event's spatial footprint, does not check the
 lock either.
 
-Any new entry point skips the lock unless it remembers to add the check. 6f's REST controller adds
-two such entry points: `PUT /api/v2/hazardous-events/:id` and `POST /:id/spatial-observations`. Both
-authenticate with an API key, and the current rule `isStatusAwareEditBlocked(role, status)` needs a
-role, which an API key does not have.
+Any new entry point skips the lock unless it remembers to add the check. 6f's REST controller
+(PR #866) adds five such entry points: `PUT /api/v2/hazardous-events/:id`,
+`POST /:id/spatial-observations`, `POST /:id/attachments/files`, `POST /:id/attachments/links` and
+`DELETE /:id/attachments/:attachmentId`.
 
-Roadmap intent: `6n`. It must land before 6f ships either endpoint, and before DE/DR refactoring
-starts. The research basis is the DE/DR roadmap, section 3c. It places tenant ownership at the
+Roadmap intent: `6n`. It was to land before 6f; 6f reached `dev` first (see "Revision after the 6f
+rebase"). It must land before DE/DR refactoring starts. The research basis is the DE/DR roadmap, section 3c. It places tenant ownership at the
 resource load, the role permission (`EditData`) at the edge, and the approval lock in the domain,
 where every caller gets the same answer.
 
@@ -26,6 +26,12 @@ for a stored row that breaks `WorkflowInstance`'s invariants. Commit 4b29f63c in
 changed the test but not the spec, which requires a rejection. `null` means "no instance, editable"
 (DEF-031), so the lock this change adds fails open on such a row. The human decided to resolve it
 here.
+
+**Revision after the 6f rebase (2026-12-03).** Before this round, 6f's status checks ran
+only when the caller passed a role, and did not know 6n's corrupt-row error. The human approved extending 6n: the lock in the two
+attachment use cases, removal of the role inputs, delete on a corrupt row, and an explicit `GET /:id`
+result. design.md, "State after the 6f rebase, before this round" and D20 to D26, has the code reading. "Today" and line
+numbers elsewhere in this file, the Why included, describe the code before 6n.
 
 ## What Changes
 
@@ -39,7 +45,7 @@ here.
   an `AuthorizationError` with the message "Record cannot be edited in its current workflow
   status" and the context `{ reason: EDIT_LOCKED, hazardousEventId, workflowStatus }`.
   - The message is the one HE's edit-route guard already uses.
-  - Both write use cases use this helper, so the message and context shape cannot drift.
+  - All four edit use cases use this helper, so the message and context shape cannot drift.
 - **`UpdateHazardousEventUseCase` enforces the lock for every caller.**
   - **Early check:** the existing workflow read before the transaction now refuses a locked event,
     so the lock is reported before any taxonomy or cause validation error (decided: Q1).
@@ -86,6 +92,17 @@ here.
   made before its transaction. A transition that commits after the in-transaction read is a
   recorded known limitation. The outcome is a valid serial order ("edit, then transition"). A
   locking read is deferred (decided: Q3; see design.md D4).
+- **After the 6f rebase:**
+  - `AddHazardousEventAttachmentUseCase` and `DeleteHazardousEventAttachmentUseCase` enforce the lock for
+    every caller, right after the tenant-scoped load. A refusal, a corrupt row included, stores, writes and
+    deletes nothing. Their workflow dependency becomes required (D20).
+  - 6f's second check in Update and the `actingUserRole` fields of the four edit commands are removed, with
+    their controller arguments. 6f's audit fields stay. `EditData` stays at the edge (D21).
+  - `DeleteHazardousEventUseCase` treats a corrupt workflow as an unknown status and logs one `warn`. Its
+    role rule is unchanged (D22).
+  - `GET /:id` asks for `"degrade"` explicitly: 200 with a null status (D23).
+  - `DomainErrorFilter` uses the request context's `traceId`, or a generated one without a context, in every
+    branch (D26, Q21).
 - **Corrects existing tests whose expectations encode the bypass or the old shape:**
   - an Update unit test that updates a SUBMITTED event successfully;
   - an Update unit test that asserts exactly one workflow read;
@@ -106,18 +123,21 @@ here.
   `ApplyImportedWorkflowStatus` let the error propagate and write nothing.
 - **The detail page still opens** with the existing missing-status indicator. `GetHazardousEventById`
   degrades to a null status by default, or rejects when the caller asks. Only the edit route asks, and
-  its loader and action refuse. Delete behaves as today.
+  its loader and action refuse. The web delete behaves as before 6n; the API delete does the same
+  (D22).
 - **The CSV import skips a row that would change a corrupt record**, imports the rest, and lists the
   skipped lines. This is a narrow exception to all-or-nothing. If corruption is first detected by a
   write, the file rolls back with the new row code `workflow_corrupted`.
 
 ### Out of scope
 
-- **Delete.** `isStatusAwareDeleteBlocked` depends on role by design: admin and data-validator may
-  delete in any status. It stays unchanged. The status-only API-key delete rule decided 2026-12-01
-  belongs to 6f, not 6n. That rule refuses anything other than DRAFT, REVISION_REQUESTED and
-  REJECTED.
-- **6f's REST controller itself**, and any HTTP mapping of `AuthorizationError` for it.
+- **Delete's role rule.** `isStatusAwareDeleteBlocked` depends on role by design: admin and data-validator
+  may delete in any status. It stays unchanged. The status-only API delete rule decided 2026-12-01 was not
+  implemented by 6f, which uses the key owner's role. This is recorded for 6f's author (Q24).
+- **The rest of 6f's REST controller**, and legacy routes and the legacy API.
+- **The attachment lost update** between an event update and the attachment use cases. Pre-existing on `dev`;
+  a must-fix before release for 6f's author (design.md, Risks).
+- **Notices code.**
 - **Any DE/DR code.** This includes DE/DR's own lock (3c) and lifting
   `legacyApprovalStatusToStatus` out of HE (see design.md Q4).
 - **Workflow transitions.** The code and rules of `ProcessWorkflowActionUseCase` and
@@ -137,12 +157,20 @@ here.
 - `hazardous-event-edit-policy`: HE's role-aware edit predicate `isStatusAwareEditBlocked`.
   - It covers the predicate's full role × status table (unchanged), its delegation of the status
     part to `isEditLocked`, and the parity rule with `roleHasPermission(role, "EditData")`.
-  - No current spec owns this predicate directly. `hazardous-event-write-route-adapter`,
+  - No current spec owned this predicate directly. `hazardous-event-write-route-adapter`,
     `hazardous-event-csv-import`, `hazardous-event-list-filters` and
     `hazardous-event-presentation-module-boundaries` all reference it, and none of their
     requirements about it change.
 
+- `add-hazardous-event-attachment` and `delete-hazardous-event-attachment`: the edit lock and the
+  corrupt-workflow refusal only. The rest stays in `hazardous-events-controller`.
+
 ### Modified Capabilities
+
+- `hazardous-events-controller` (6f): MODIFIED "Workflow Status Mutation Guards"; ADDED the API results for
+  a corrupt workflow on edits, `GET /:id` and `DELETE /:id`. Two more requirements are MODIFIED only to add a
+  missing scenario, without which the rebuilt spec is not valid (D24).
+- `delete-hazardous-event`: ADDED the corrupt-workflow behaviour; MODIFIED the logging requirement.
 
 - `update-hazardous-event`:
   - ADDED: a locked event is refused with `AuthorizationError` for every caller, inside the
@@ -168,8 +196,8 @@ here.
     logs one outcome line after commit".
 - `hazardous-events-module-wiring`:
   - MODIFIED: "Each of the six Phase 4 use cases resolves with correctly-wired dependencies".
-    `RecordSpatialObservationUseCase` now has three dependencies, including
-    `GetWorkflowInstanceByEntityUseCase`.
+    `RecordSpatialObservationUseCase` now resolves with `GetWorkflowInstanceByEntityUseCase`.
+  - ADDED: the two attachment write use cases and their required workflow lookup.
 
 - `workflow-repository-port`: ADDED the error; MODIFIED both `findByEntity` requirements, so code and
   spec agree again.
@@ -178,13 +206,15 @@ here.
 - `get-hazardous-event-by-id`: ADDED the degrade and reject behaviour; MODIFIED the missing-instance and
   logging requirements.
 - `hazardous-event-detail-page`: ADDED the missing-status indicator for a corrupt workflow.
-- `hazardous-event-write-route-adapter`: ADDED the edit refusal; MODIFIED the status-aware requirement.
-- `hazardous-event-delete-action`: ADDED a requirement that pins today's behaviour for a corrupt
+- `hazardous-event-write-route-adapter`: ADDED the edit refusal, the 403 for an event locked after the guard,
+  and the corrupt parent prefill; MODIFIED the status-aware requirement.
+- `hazardous-event-delete-action`: ADDED a requirement that pins the existing behaviour for a corrupt
   workflow.
 - `hazardous-event-csv-export`: ADDED: a corrupt workflow row, including one with an invalid timestamp,
   does not stop the export.
 - `domain-error-filter` and `hazardous-event-error-boundary`: ADDED: log a `DomainError` once when its
   status hint is 500 or above.
+- `domain-error-filter`: ADDED and MODIFIED: the `traceId` is the request context's.
 - `domain-error-hierarchy`: ADDED: an optional `cause`.
 
 ## Impact
@@ -256,30 +286,51 @@ Added on 2026-12-03:
   (`ImportHazardousEventsCsvUseCase.test.ts` included), export and round-trip suites and their harness,
   `csvLocales.test.ts`, `HazardousEventCsvImportPage.dom.test.tsx` and `he-preview-csv.spec.ts`.
 
+Added after the 6f rebase:
+
+- `hazardous-events/application/use-cases/AddHazardousEventAttachment.ts` and
+  `DeleteHazardousEventAttachment.ts`: the lock, the required dependency, no role.
+- Their new colocated `*.test.ts` files.
+- `UpdateHazardousEvent.ts` and `RecordSpatialObservation.ts`: the role inputs and 6f's check are removed.
+  Their unit tests: a type-level assertion.
+- `DeleteHazardousEvent.ts` and `DeleteHazardousEvent.test.ts`: the corrupt-row catch.
+- `hazardous-events/infrastructure/HazardousEventsModule.server.ts`: the two factories' argument order.
+- `hazardous-events/presentation/HazardousEventsController.server.ts`: five role arguments removed, and
+  `onCorruptWorkflow`. This is the only presentation file of this delta; it renders nothing.
+- `app/infrastructure/DomainErrorFilter.server.ts`, `tests/integration/nestjs/DomainErrorFilter.test.ts` and
+  `tests/integration/domains/divisions/DivisionsController.test.ts`: the trace id.
+- `openspec/specs/domain-error-filter/spec.md` and `openspec/specs/domain-error-hierarchy/spec.md`: title,
+  Purpose and heading only, by hand before the archive (Q26).
+- `tests/integration/domains/hazardous-events/HazardousEventsControllerEditLock.test.ts` (new),
+  `DeleteHazardousEventUseCase.test.ts` and `HazardousEventsModule.test.ts`.
+
 **Existing scenarios stay green; only additions and the typed literals of design.md D19 change:**
 
 - `HazardousEventEditRoute.test.ts`;
 - `isStatusAwareEditBlocked.test.ts`;
 - the list page tests;
 - `CreateHazardousEvent.test.ts`;
-- every existing CSV import scenario.
+- every existing CSV import scenario;
+- `HazardousEventsController.test.ts`, unchanged.
 
 **DB migration:** 6n adds none. Existing migrations `20261015100122` and `20261026185058` can leave rows
-that break `WorkflowInstance.create()`, which 6n refuses. **HARD PREREQUISITE before HE cutover or 6f:** a
-read-only count per status and broken rule on real data, and a repair agreed with the Phase M owner
-(design.md, Migration Plan).
+that break `WorkflowInstance.create()`, which 6n refuses. **HARD PREREQUISITE, overdue since 6f shipped in
+`dev`, before any release that contains the API:** a read-only count per status and broken rule on real
+data, a repair agreed with the Phase M owner, and legacy approval writers stopped or synchronised
+(design.md, Migration Plan). Whether the API is deployed or used has not been checked.
 
 **Test approach:**
 
 - Unit (Vitest, colocated, HE precedent): the domain rule, the parity table, the shared refusal,
-  both use cases with in-memory fakes, and the CSV mapping.
+  the four edit use cases and delete with in-memory fakes, and the CSV mapping.
 - PGlite integration (`yarn test:run2`): both use cases against real adapters and real
-  transactions, the module wiring, and the CSV race code.
+  transactions, the module wiring, the CSV race code, and the REST results over HTTP.
 - DOM (`yarn vitest run`) and E2E (`he-preview-csv.spec.ts`): only for the import page's skipped-rows
   list.
 
 **Security-sensitive:** yes. This change moves an authorization rule (the approval lock) into the
-two HE write use cases that change an event's data, so that every entry point enforces it.
+four HE write use cases that change an existing event's data, so that every entry point enforces it. It
+removes role inputs from them, which is safe because `EditData` is enforced at every edge (D21).
 Multi-tenancy is unchanged:
 
 - each use case still loads the event with `findById(id, tenantId)`, and a missing or foreign event
@@ -292,11 +343,6 @@ It also closes a fail-open path (CWE-636): a corrupt workflow row no longer coun
 **ui-classification:** `legacy-exempt` (design.md, metadata and Q8). The CSV import result page
 changes, so Gate 9 applies.
 
-**Coordinate with:** 6f's owner. design.md, Migration Plan has the full list, including the hard
-prerequisite and the legacy-writer precondition.
-
-- After this change, both `PUT /:id` and `POST /:id/spatial-observations` get the lock from their
-  use cases without a role.
-- 6f must map `AuthorizationError` to 403.
-- 6f should log a refused request at its edge (Q5).
-- 6f gets `WORKFLOW_INSTANCE_CORRUPTED` (500) for a corrupt workflow row (design.md D13, Q13).
+**Coordinate with:** 6f's author and the Phase M owner. design.md, Migration Plan has the full list,
+including the two overdue prerequisites, the attachment lost update (must-fix before release), the delete-rule
+mismatch (Q24) and the defects of Q25.

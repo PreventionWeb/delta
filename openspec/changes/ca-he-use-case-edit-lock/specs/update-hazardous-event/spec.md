@@ -12,8 +12,9 @@ is locked by the validation-workflow edit lock (`isEditLocked`: `SUBMITTED`, `AP
   `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`: the reason discriminator, the event id, and the workflow status that locked
   it. `RecordSpatialObservationUseCase` refuses a locked event with the same message and context
   shape.
-- The refusal SHALL apply to every caller: the `he-preview` edit route, the CSV import, and any
-  future caller such as 6f's REST controller. The command carries no role and needs none.
+- The refusal SHALL apply to every caller: the `he-preview` edit route, the CSV import and the REST
+  API's `PUT /:id`. The command SHALL carry no role field, and no second status check SHALL depend on
+  one.
 - A refused call SHALL have no side effects:
   - no `HazardousEvent` row update;
   - no audit-log entry;

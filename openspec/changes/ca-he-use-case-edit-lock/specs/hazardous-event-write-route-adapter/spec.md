@@ -74,10 +74,33 @@ SHALL treat `WorkflowInstanceCorruptedError` like any other failed transition (d
 - **THEN** the name lookup logs its one `warn`, the failed action logs its one `warn`, and no
   error-level line is logged (two reads, each handled once; design.md Q19)
 
-#### Scenario: The create route's parent prefill tolerates a corrupt parent
+### Requirement: The create route's parent prefill tolerates a corrupt parent
 
-- **WHEN** `new.tsx`'s loader prefills from a parent whose workflow row is corrupt
+`new.tsx`'s `loader` SHALL prefill from a parent whose workflow row is corrupt as from one with no
+workflow row. Prefilling reads the parent and never edits it.
+
+#### Scenario: A corrupt parent is prefilled
+
+- **WHEN** `new.tsx`'s loader prefills from a parent in the session tenant whose workflow row is corrupt
 - **THEN** the form opens with the parent, and exactly one `warn` line is logged
+
+#### Scenario: Another tenant's corrupt parent is not found
+
+- **WHEN** a user in T1 opens `new.tsx` with a corrupt parent in T2
+- **THEN** the result is the same as for an unknown parent id, and no corruption is logged
+
+### Requirement: A status that becomes locked after the edit guard is refused with 403
+
+When the event passes the edit guard and becomes locked before `UpdateHazardousEventUseCase` reads its
+status, `edit.$id.tsx`'s `action` SHALL throw the same `403` `FORBIDDEN` `ErrorResponse` as the guard.
+
+#### Scenario: Locked after the guard
+
+- **GIVEN** an event that is `DRAFT` when the guard reads it, and whose transition to `SUBMITTED` commits
+  before the use case reads the status
+- **WHEN** the action calls `UpdateHazardousEventUseCase.execute`
+- **THEN** it MUST throw a `403` `FORBIDDEN` `ErrorResponse` with no `details`
+- **AND** nothing is written, and no `warn` or `error` line is logged
 
 ## MODIFIED Requirements
 

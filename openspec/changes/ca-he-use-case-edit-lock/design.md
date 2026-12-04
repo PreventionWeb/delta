@@ -24,6 +24,9 @@ from `_docs/design/tokens.css` line 1.
 See proposal.md (Why) for the motivation. This section covers only the current state the design
 depends on.
 
+This section describes the code before 6n. For the code after the rebase onto 6f, see "State after the
+6f rebase" at its end.
+
 - **`UpdateHazardousEventUseCase.execute`** loads the event's `WorkflowInstance` at L250 via
   `GetWorkflowInstanceByEntityUseCase`.
   - It does this **before** `transactionRunner.run(...)`, on `command.tx` when the caller gave one.
@@ -44,7 +47,7 @@ depends on.
       `InitializeWorkflowInstanceUseCase` has inserted the event's instance via
       `WorkflowInstance.createDraft` on the same `tx` (L264–269).
     - `UpdateHazardousEventUseCase` (L384).
-    - The module export, which 6f's `POST /:id/spatial-observations` will call directly.
+    - The module export, which 6f's `POST /:id/spatial-observations` calls directly (since the rebase).
 - **The lock** lives today in `application/editPolicy.ts` as `isStatusAwareEditBlocked(role, status)`,
   backed by a private `BLOCKED_STATUSES` set. It has two kinds of caller:
   - **Guards:** `requireStatusAwareEditPermission`, used by the `edit.$id.tsx` loader and action,
@@ -108,13 +111,57 @@ depends on.
   that the OWASP API1 page must be read directly before DE's spec is approved. That obligation
   belongs to DE's 3c, not to 6n.
 
+### State after the 6f rebase, before this round (read at `0262a453`, 2026-12-03)
+
+6f (PR #866) shipped in `dev` before 6n. 6n was then rebased onto it (`0262a453`). What follows about 6f's
+checks, role inputs and tests describes that commit; tasks 19 to 22 have since changed it (D20 to D26).
+
+- **Controller.** `HazardousEventsController` accepts an API key or a session.
+  `ApiKeyAuthGuard` sets `req.role` from the key owner's membership, so an API caller has a role.
+  `PermissionsGuard` refuses a missing role, and any role without the required permission.
+- **Every endpoint that can change an event after it is created:**
+
+| Endpoint                                | `EditData` at the edge | Lock in the use case after this round |
+| --------------------------------------- | ---------------------- | ------------------------------------- |
+| `PUT /:id`                              | yes                    | Update (D3)                           |
+| `POST /:id/spatial-observations`        | yes                    | RecordSpatialObservation (D10)        |
+| `POST /:id/attachments/files`           | yes                    | AddHazardousEventAttachment (D20)     |
+| `POST /:id/attachments/links`           | yes                    | AddHazardousEventAttachment (D20)     |
+| `DELETE /:id/attachments/:attachmentId` | yes                    | DeleteHazardousEventAttachment (D20)  |
+| `DELETE /:id`                           | yes                    | delete rule, unchanged (D22)          |
+
+- `POST /` creates a new event, so there is nothing to lock. Its `causeId` may name a locked event; that
+  writes an edge to the new event and changes no row of the cause, as in the web form.
+- `GET` endpoints and `DivisionsController` (GET only) write nothing. No other CA endpoint writes HE data.
+  Legacy routes and the legacy API (`api+/hazardous-event+`) write the same table without this lock: see
+  Risks.
+- **6f's checks were opt-in.** They ran only when the caller passed `actingUserRole` and the optional
+  workflow dependency was present. Update ran 6n's check and then 6f's; 6f's could refuse nothing that
+  6n's check and `EditData` had not refused, because its only extra clause was `data-viewer`.
+- **No caller relied on the role check.** Only the controller passed `actingUserRole` to these use cases.
+  The `he-preview` edit route and the CSV import never do: their `actingUserRole` goes to
+  `composeWorkflowAction` and `ApplyImportedWorkflowStatusUseCase`, which keep it. The web delete route
+  calls Delete without a role.
+- **Tests.** No unit test existed for the two attachment use cases, and no test passed `actingUserRole` to
+  an HE write use case directly. Only `HazardousEventsController.test.ts` covered 6f's checks, over HTTP.
+
+**Unrelated changes in `dev`, checked against 6n's specs (none needs a change):**
+
+- `getUserRoleFromSession` and `ApiKeyAuthGuard` now give no role, or 403, for an inactive country
+  account. The "no `EditData`: 403" scenarios still hold.
+- `SessionAuthGuard` refuses a session that still owes its TOTP step, and a session with no role.
+- `_authenticated.tsx` returns only safe user fields. HE routes call `requireUser` themselves.
+- CSRF and session rotation touch no HE route. Tenant scoping in the legacy models does not change which
+  columns they write.
+
 ## Goals / Non-Goals
 
 **Goals:**
 
-- Make HE's two write use cases that change an event's data the authority for the approval lock, so
-  a caller with no role (6f's API key) gets the same lock as the web route. Those use cases are
-  `UpdateHazardousEventUseCase` and `RecordSpatialObservationUseCase`.
+- Make HE's four use cases that change an existing event's data the authority for the approval lock, so
+  that every caller gets the same lock, whatever role it carries or omits. Those are
+  `UpdateHazardousEventUseCase`, `RecordSpatialObservationUseCase`, `AddHazardousEventAttachmentUseCase`
+  and `DeleteHazardousEventAttachmentUseCase`.
 - Keep one definition of "which statuses lock", shared by the use cases, the guards and the list
   page's UI gate.
 - Keep the existing guards as they are, so users see the same messages and CSV codes. A
@@ -125,7 +172,8 @@ depends on.
 **Non-Goals:**
 
 - Changing who may edit. Role permission stays at the edge.
-- Delete rules, the workflow transition rules, 6f's controller and its HTTP mapping, and DE/DR code.
+- Delete's role rule, the workflow transition rules, 6f's HTTP contract beyond the cases specified here,
+  and DE/DR code.
 - Repairing corrupt workflow rows, or finding how they came about.
 - Making the lock check fully serializable against concurrent workflow transitions. This is a known
   limitation (D4).
@@ -260,7 +308,7 @@ Details:
 
 - **One helper for all checks.** Both of Update's checks and `RecordSpatialObservationUseCase`'s
   check call it. The message, the context shape and the reason therefore cannot drift between the
-  two use cases (one of the human's requirements for Q7).
+  use cases (one of the human's requirements for Q7). The attachment use cases call it too (D20).
 - **Placement.** It lives in HE's `application/`, next to `assertNonEmptyString.ts` and
   `attachmentInputPolicy.ts`, which are the precedents for small shared application-layer
   assertions. It is not in validation-workflow, because the error's context names the HE event.
@@ -269,14 +317,13 @@ Details:
   `err.context?.reason`.
 - **Message.** It is the same message `requireStatusAwareEditPermission` throws, so all callers
   report the lock the same way. `AuthorizationError` carries `statusHint 403`, and
-  `DomainErrorFilter.server.ts` sends `exception.statusHint` as the HTTP status (its L81). That is
+  `DomainErrorFilter.server.ts` sends `exception.statusHint` as the HTTP status (in its `DomainError` branch, L92). That is
   relevant for 6f, and no change is needed.
 - **Context fields.** There is no `tenantId`, because the caller already has it. The status is
   included. That reveals nothing to a caller who owns the event, and a foreign event is
   `NotFoundError` first anyway.
-- **No refusal log in the use cases.** The callers log their own failures: the route through
-  `throwHazardousEventLoaderError`, and the CSV import as a row error. 6f should log at its edge
-  (Q5).
+- **No refusal log in the use cases.** A 403 is an expected outcome (D12). The web route and
+  `DomainErrorFilter` return it unlogged, and the CSV import reports it as a row error (Q5, Q22).
 
 ### D6 — Visible behaviour of existing callers
 
@@ -505,7 +552,7 @@ must act: `error`. A 403, 404, 409 or 422 is an expected outcome and stays unlog
 | `CreateHazardousEventUseCase`                  | never calls `findByEntity` itself; its cause check uses only HE's `findById`                                                     | none                                       |
 | Create's nested spatial call                   | reads the DRAFT row inserted on the same `tx`                                                                                    | none (D10)                                 |
 | `FindValidatorCandidates`, list, picker, `new` | do not use `findByEntity` (`new`'s parent prefill uses GetById, D14)                                                             | none                                       |
-| NestJS controllers                             | none uses these use cases today; 6f will                                                                                         | note to 6f (Migration, Q13)                |
+| NestJS controllers                             | 6f's controller, through `DomainErrorFilter`: 500 for the five edit endpoints                                                    | GET and delete: D22, D23                   |
 | `composeWorkflowAction`                        | catches every error, logs one `warn` with `err`, returns `failed`                                                                | none; see below and Q15                    |
 
 **Where each failure is logged.** Exactly once, by the code that decides its fate (ADR-004):
@@ -520,7 +567,9 @@ must act: `error`. A 403, 404, 409 or 422 is an expected outcome and stays unlog
 | CSV file rolled back, including nested spatial and `applyStatus` | `execute`, after the rollback    | one `error` (D17)                               |
 | `ProcessWorkflowAction` through `composeWorkflowAction`          | that helper's catch              | its existing `warn` only                        |
 | `getRecordDisplayName` (GetById)                                 | GetById catch                    | one `warn`; see Q19                             |
-| Any use case through a NestJS controller (6f)                    | `DomainErrorFilter`              | one `error`                                     |
+| API edit: `PUT`, spatial, attachment add or delete               | `DomainErrorFilter`              | one `error`                                     |
+| API `GET /:id`                                                   | GetById catch                    | one `warn` (D23)                                |
+| API `DELETE /:id`, allowed or 403                                | Delete use case catch            | one `warn` (D22)                                |
 | List page                                                        | `findByEntityIds`                | its existing `warn`, unchanged                  |
 
 - Repositories and use cases that let the error through log nothing.
@@ -529,9 +578,11 @@ must act: `error`. A 403, 404, 409 or 422 is an expected outcome and stays unlog
 - **Trace id.** The helper computes the envelope's `traceId` once and logs the same value as an
   explicit field; so does the filter. An explicit field wins over Pino's `contextMixin`
   (`defaultMixinMergeStrategy` assigns the log object over the mixin). On NestJS the line therefore
-  matches the response, while other lines of that request still carry the context's id (Q13, 6f).
+  matches the response. Since Q21 the filter takes the context's id, so the request's other lines match
+  too (D26).
 - **Filter logger.** The new line uses `getPinoLogger()`, because the filter's isolated tests register
-  it without other providers. The existing `console.error` branch is not rewritten.
+  it without other providers. The existing `console.error` branch is not rewritten; it logs the same id
+  as the body (D26).
 - `throwNoticeLoaderError` is not changed: no notices path can raise this error.
 
 **`composeWorkflowAction`.** If the row became corrupt between the save and the transition, the user is
@@ -576,7 +627,9 @@ DTO flag, with the human's approval (Q18, 2026-12-03): the flag would have logge
 then a second line for a rebuilt, cause-less error. `EditData` and `NotFoundError` still come first. The use-case checks stay the
 authority for a row that becomes corrupt later.
 
-### D16 — Delete is unchanged (verified in code)
+### D16 — The web delete is unchanged (verified in code)
+
+This covers the web path. 6f added a second path, with a role; D22 covers it.
 
 `delete.$id.tsx` reads the status through GetById with the default `"degrade"`, which resolves `null` (D14), the value it gets
 today. `isStatusAwareDeleteBlocked` refuses `null` for data-collector and allows admin and
@@ -650,7 +703,7 @@ Files: the page, and `locales/en|fr/hazardous-events.json`.
 | 10  | File input after `ok`  | cleared            | unchanged                                                                                                 |
 | 11  | Colours, targets, keys | as 6d-2            | unchanged; no new interactive control, token or component                                                 |
 
-Keys (EN draft; FR draft goes to translator review; sentence case, no em dash):
+Keys (EN draft; FR wording accepted by the human, translator check still open; sentence case, no em dash):
 
 - `csv.skipped_summary_one`: "{{count}} row was not imported:", and `_other`: "{{count}} rows were not
   imported:";
@@ -661,7 +714,7 @@ Keys (EN draft; FR draft goes to translator review; sentence case, no em dash):
 Responsive: the list wraps as the error list does (check at 375 px). The edit route is affected only
 by its existing error boundary, and the detail page only by its existing missing-status indicator.
 
-### D19 — Test infrastructure for D12 to D18
+### D19 — Test infrastructure for D12 to D18 (done)
 
 - **Unit:** the error class; the four validation-workflow/HE use cases with fakes that reject;
   `rowErrorForDomainError`; `DomainErrorFilter` (existing suite) and
@@ -670,15 +723,22 @@ by its existing error boundary, and the detail page only by its existing missing
   A corrupt row is a raw `SUBMITTED` insert with a null submitted pair, the existing
   `insertInvalidRow` technique, needed because the table's CHECKs do not cover attribution.
 - **Race staging on one connection:** `wrapImportWorkflowLookup` (8.3) corrupts the row on the same
-  `tx` after the import's read. A new optional harness hook runs just before
-  `applyStatus`. PGlite has one connection, so "concurrent" cases use `Promise.allSettled` or
+  `tx` after the import's read. The harness hook `beforeApplyStatus` runs just before
+  `applyStatus`. The harness also exports `corruptWorkflow` and `setInfiniteSubmittedAt`. PGlite
+  has one connection, so "concurrent" cases use `Promise.allSettled` or
   deterministic interleavings, as in D8.
 - **DOM** for the page (`yarn vitest run` on its `*.dom.test.tsx`; `package.json` has no `test:dom`
   script) and **E2E (`he-preview-csv.spec.ts`)** for Gate 9b/9c.
 - **Log assertions on every path of D13's table:** exactly one line carries the error, its level, the
   cause's message in the serialized line, and neither cause nor ids in the response or result. Spies on
   `getPinoLogger()` or the injected `ILogger`; the serializer is tested through `LOG_SERIALIZERS.err`.
+- **Tests added late, after the first Gate 8:** the edit action's "locked after the guard" 403; the
+  nested-spatial-only rollback; a skipped row that removes an attachment; the re-import, as unchanged, of
+  the exported row of a record with an invalid workflow timestamp; the export with an infinite timestamp;
+  another tenant's corrupt parent in `new`; the page's "no more line" and `workflow_corrupted` cases.
 - **Corrected existing tests:**
+  - `composeWorkflowAction.server.test.ts`'s repository fake gains `findSpatialObservations`, a port
+    method 6f added (after the rebase);
   - `DrizzleWorkflowRepository.test.ts` "resolves null, without throwing, when the persisted row
     fails …" (4b29f63c, about L131): reject with the new error;
   - the same file's "logs a WARN for a row that fails invariant validation …" (about L138): no log line
@@ -689,6 +749,133 @@ by its existing error boundary, and the detail page only by its existing missing
     `HazardousEventCsvImportPage.dom.test.tsx`;
   - `ImportHazardousEventsCsvUseCase.test.ts`, the exact `csv_imported` log line: add `skipped: 0`
     (approved by the human, 2026-12-03).
+
+### D20 — The attachment use cases enforce the lock (approved by the human, 2026-12-03)
+
+- **Position.** Right after the tenant-scoped `findById`: one workflow read, then
+  `assertNotEditLocked(workflow, command.hazardousEventId)`. This replaces 6f's conditional block. A
+  corrupt row's error propagates, unlogged.
+- **Required dependency.** In both constructors the workflow lookup sits behind optional parameters, so it
+  moves to third position, and the module factories follow. The new parameter orders are:
+  - `AddHazardousEventAttachmentUseCase`: `hazardousEventRepository`, `attachmentRepository`,
+    `getWorkflowInstanceByEntityUseCase`, `storageService?`, `taxonomyRepository?`, `auditLogPort?`;
+  - `DeleteHazardousEventAttachmentUseCase`: `hazardousEventRepository`, `attachmentRepository`,
+    `getWorkflowInstanceByEntityUseCase`, `storageService?`, `auditLogPort?`.
+
+  Only the module constructs them. The other dependencies keep their optionality.
+
+- **Error order.** Edge validation (400, 413, 422) comes before the use case. Then: command shape,
+  `NotFoundError`, the lock or the corruption, then tags, link or file checks, and the attachment's own
+  existence. A locked event therefore answers 403 for any attachment id and reveals no attachment.
+- **Files on refusal.** An upload is an in-memory buffer until `storeAttachmentFile`, which runs after the
+  check. A refusal stores nothing, so nothing can be orphaned. On delete, the row goes before the file, so
+  a refusal keeps both.
+- **Foreign ids.** A foreign event is `NotFoundError` before the workflow read. An attachment of another
+  event, of any tenant, is `NotFoundError` on an unlocked event: the repository deletes by event id and
+  attachment id together.
+- **Race: known limitation, as in D4.** There is no transaction. For an add, the window runs from the
+  status read through the tag lookup and the file write to the insert; for a delete, to the row delete. A
+  transition inside it gives a valid serial order ("attachment change, then transition"), as for a
+  spatial reading without `tx`. A transaction is feasible (both repository writes, the audit port and the
+  workflow read accept `tx`, and the runner is in the module), but under READ COMMITTED it would not close
+  the window without D4's locking read. See Q20.
+- **Event deleted meanwhile.** The insert's foreign key fails, the repository gives `NotFoundError`, and
+  the existing cleanup removes the stored file. Unchanged.
+
+### D21 — The role inputs are removed from the edit use cases (approved by the human, 2026-12-03)
+
+- Removed: 6f's second status check in Update, with any import it leaves unused; `actingUserRole` from
+  `UpdateHazardousEventCommand`, `RecordSpatialObservationCommand`,
+  `AddHazardousEventAttachmentCommand` and `DeleteHazardousEventAttachmentCommand`; and the five controller
+  arguments (`PUT`, spatial, file, link, attachment delete).
+- Kept: `actingUserId`, `auditAction` and `auditLogPort` (6f's audit), and `DeleteHazardousEventCommand`'s
+  `actingUserRole`.
+- **Safe because** every one of those endpoints has `@RequirePermission("EditData")`, the guards run before
+  the pipes and the handler, and `roles.ts` gives `EditData` to admin, data-collector and data-validator
+  only. `HazardousEventsController.test.ts` already asserts the data-viewer 403 on all of them. No caller
+  relies on the removed checks (Context).
+- The `data-viewer` clause of `isStatusAwareEditBlocked` stays (Q6).
+
+### D22 — Delete treats a corrupt workflow as an unknown status (approved by the human, 2026-12-03)
+
+- `DeleteHazardousEventUseCase` wraps only its workflow read. It catches only
+  `WorkflowInstanceCorruptedError`, logs one `warn` `hazardous_event.workflow_corrupted` (same message and
+  fields as GetById), and passes `null` to `isStatusAwareDeleteBlocked`. Anything else propagates.
+- The rule, its position, and the optional dependency do not change.
+- **One line per path.** The web route calls GetById (one `warn`) and then Delete without a role, which
+  reads nothing. The API calls Delete with a role (one `warn`). A 403, 404 or 409 is not logged.
+- **API delete rule mismatch, recorded only.** On 2026-12-01 the human decided that an API delete is
+  status-only (DE/DR decision 11). 6f uses the key owner's role, so an admin's key can delete a published
+  event. To be agreed with 6f's author (Q24).
+
+### D23 — `GET /:id` degrades, explicitly
+
+- The controller passes `onCorruptWorkflow: "degrade"`. A corrupt event answers 200 with
+  `workflowStatus: null`, which the response schema already allows, and logs GetById's one `warn`.
+- Why: reading is safe, it is how a client identifies the record to report, it matches the web detail page
+  (D14), and only a caller whose decision must not read "corrupt" as "no status" asks for `"reject"`.
+- Cost: a client cannot tell corrupt from missing, and its next edit answers 500.
+- Rejected: `"reject"`, which would make the record unreadable over the API and log an `error` per read.
+
+### D24 — Main specs of 6f
+
+- `hazardous-events-controller`: "Workflow Status Mutation Guards" is MODIFIED; the corrupt-row results are
+  ADDED.
+- That main spec fails `openspec validate --type spec --strict` today: three requirements have no scenario.
+  `openspec archive` validates the rebuilt spec (`dist/core/archive.js`, about L1280). The other two, "Audit
+  Logging for Mutating REST Endpoints" and "POST …/attachments/files", are therefore MODIFIED only to add
+  one scenario each for behaviour 6f already tests. Their text is unchanged. Confirmed in Q26.
+- `domain-error-filter` and `domain-error-hierarchy` (not 6f's) also block the archive: see Q26.
+- `delete-hazardous-event`: its logging requirement is MODIFIED for D22's `warn`.
+- `hazardous-events-module-wiring`: ADDED for the attachment use cases. Its "exports only the six use
+  cases" text was already stale before 6n and is not changed.
+
+### D25 — Test infrastructure for D20 to D23 and D26 (done)
+
+- **Unit (new):** `AddHazardousEventAttachment.test.ts` and `DeleteHazardousEventAttachment.test.ts`,
+  colocated, with call-recording fakes. Red: no role in the command, locked or corrupt.
+- **Unit:** `DeleteHazardousEvent.test.ts` gains an optional workflow-lookup fake; default unchanged.
+- **PGlite, new file** `tests/integration/domains/hazardous-events/HazardousEventsControllerEditLock.test.ts`:
+  real HTTP, real corrupt rows, upload directory checked and cleaned. It is a new file so that
+  `HazardousEventsController.test.ts` stays unchanged.
+- **Filter trace id:** `DomainErrorFilter.test.ts` gains cases with `RequestContextMiddleware` in a second
+  test module; its existing cases, which have no context, stay unchanged. HE and divisions are covered over
+  HTTP: in the new edit-lock file, and in new cases of `DivisionsController.test.ts`.
+- **PGlite:** `DeleteHazardousEventUseCase.test.ts` (corrupt row, with a role) and
+  `HazardousEventsModule.test.ts` (two wiring cases).
+- **6f tests to correct: none.** 6f had no test of the opt-in path below HTTP. These must stay green
+  unchanged: `HazardousEventsController.test.ts` (including "Workflow Status Mutation Guards", whose
+  seeded rows satisfy `REQUIRED_SET` and `REQUIRED_NULL`, and "API Audit Logging"),
+  `ListSpatialObservations.test.ts`, the existing cases of `DeleteHazardousEvent.test.ts`,
+  `DeleteHazardousEventUseCase.test.ts` and `HazardousEventDeleteRoute.test.ts`, and the guard suites.
+- Over HTTP, most new cases passed before the change, because the controller passed a role. Only delete's
+  500, the explicit `onCorruptWorkflow` argument and the trace ids are Red there. The Red proof of D20 is at
+  unit level.
+- **Presentation files in the new delta:** `HazardousEventsController.server.ts` only. It renders nothing
+  (Q23).
+- **Types changed:** the four commands in D21 and the two constructors in D20. No DTO, schema, port or
+  `fieldsDef` changes, and no migration.
+
+### D26 — The filter uses the request context's traceId (Q21, approved by the human, 2026-12-03)
+
+`DomainErrorFilter` computes `getRequestContext()?.traceId ?? crypto.randomUUID()` once, before its
+branches, as `throwHazardousEventLoaderError` does. Nothing else in the filter changes.
+
+Facts, read in code unless stated:
+
+- `RequestContextMiddleware` is applied to `HazardousEventsController`, `DivisionsController` and
+  `NoticesController`, by their modules.
+- It calls `next()` inside `als.run`, and guards, interceptors, pipes, the handler and the filter run
+  downstream of it, so guard and pipe failures have the context.
+- **Multer keeps it.** Nest's `FileInterceptor` awaits a promise around multer, and `await` restores the
+  caller's context. Checked by running the installed multer and Express in that shape: three concurrent
+  uploads, one over the size limit, each kept its own context, also in the `catch`.
+- **No context** where no module applies the middleware: an unmatched route, and an error raised before the
+  middleware, such as a JSON body that does not parse. The generated id then applies. Where an
+  `InvalidLocaleTagError` is raised relative to the middleware was not traced; both cases are specified.
+- Tenant and user are `null` on lines logged before authentication. That is unchanged.
+- Notices: its code is not edited. Its envelopes change only in where the id comes from, and its specs
+  require only that an id is present and distinct per request.
 
 ## Risks / Trade-offs
 
@@ -730,17 +917,34 @@ by its existing error boundary, and the detail page only by its existing missing
 - **[Corrupt rows may be common, not rare, on migrated data]** → See Migration Plan. Fail-closed stays;
   a count and a repair are a hard prerequisite before HE cutover or 6f.
 - **[Legacy approval writes never update `workflow_instance`]** → Known limitation, verified in code on
-  2026-12-03 (Gate 10 F3). Every legacy write of an HE approval status leaves `workflow_instance` alone,
-  and no database trigger mirrors it: the detail-page actions (`hazardousEventService.ts` L53-60 →
-  `models/event.ts` L1029, L1050, L1070, L1090), the form workflow (`approvalWorkflowService.ts` L235,
-  L274, L316, L349, L375), create (L669), update (L960) and API update (L1270) in `models/event.ts`,
-  and tenant cloning (`countryAccountService.ts` L859). A record published in the legacy UI can
-  therefore still read as unlocked, and one returned or saved as draft there can stay locked. Precondition for HE cutover and 6f:
-  legacy approval writes stop, or the statuses are synchronised.
+  2026-12-03 (Gate 10 F3), and line numbers re-read after the rebase. Every legacy write of an HE approval
+  status leaves `workflow_instance` alone, and no database trigger mirrors it: the detail-page actions
+  (`hazardousEventService.ts` L53-60 → `models/event.ts` L1027, L1041, L1062, L1082, L1102), the form
+  workflow (`approvalWorkflowService.ts` L237, L276, L318, L351, L377), create (L669), update (L964) and API
+  update (L1283) in `models/event.ts`, its split copies under `models/event/` (their callers were not
+  traced), and tenant cloning (`countryAccountService.ts` L859). A record published in the legacy UI can
+  therefore still read as unlocked, and one returned or saved as draft there can stay locked. This holds for the API's lock with or without 6n.
+  Precondition, now overdue because 6f has shipped: before a release that contains the API, legacy approval
+  writes stop, or the statuses are synchronised.
+- **[The legacy API and forms edit the same rows without this lock]** → Out of scope; legacy code.
+- **[MUST-FIX BEFORE RELEASE, for 6f's author: attachment lost update]** → Pre-existing on `dev`, not fixed
+  in 6n (human, 2026-12-03). `DrizzleHazardousEventRepository.update` deletes every attachment row of the
+  event and reinserts those of the entity. When the command has no attachments, as in the API's `PUT`, those
+  are `existingEvent.attachments`, read before the transaction. The attachment use cases do not change the
+  event's `updatedAt`, so the optimistic check does not see them. An attachment added in between vanishes and
+  its file is orphaned; one deleted in between reappears and points at a missing file. The edit lock does not
+  help, because the event is unlocked. The reinsert also never keeps `attachment.id`, so an id a client holds
+  stops working after any update.
+- **[6f's attachment writes are not transactional]** → Not changed by 6n. A storage or audit failure after
+  the row write leaves the write in place and answers 500 (Q25).
 - **[Gate 5 L1 to L3: extract methods in `GetHazardousEventById` and `ImportHazardousEventsCsv`]** →
   Declined by the human, 2026-12-03.
 - **[Gate 8 F6, F7, F8 and S2: log wording, the plain-`Error` trace id, repeated test helpers, the
   250-row test's duration]** → Accepted as they are by the human, 2026-12-03.
+
+- **[Gate findings of the round after the 6f rebase]** → Decided by the human, 2026-12-04, as recommended:
+  Add's wide repository port is passed to 6f's author (Q25); Delete's optional role check is settled with
+  Q24; older stale comments and titles, and test nits, are accepted as they are.
 
 ## Mutation testing
 
@@ -757,8 +961,9 @@ testing for the rest of 6n, new files included.
 6n itself adds no data or schema migration. Deploy is a code change, and rollback is reverting the
 commit, because no persisted state depends on it.
 
-**HARD PREREQUISITE before HE cutover or 6f.** Existing migrations can leave rows that break
-`WorkflowInstance.create()`, and 6n now refuses them:
+**HARD PREREQUISITE, OVERDUE.** It was set "before HE cutover or 6f", and 6f has shipped in `dev`. It must
+be met before any release that contains the API, and before HE cutover. Existing migrations can leave rows
+that break `WorkflowInstance.create()`, and 6n refuses them:
 
 - `20261015100122_migrate_validation_workflow.sql` inserts or overwrites one instance per event. It puts the latest
   rejection in `rejected_*`, the legacy validator in `approved_*`, and copies the submitted and
@@ -772,44 +977,58 @@ commit, because no persisted state depends on it.
   detail view logs a `warn`. A migrated draft that is editable today becomes uneditable.
 - Required: (1) a read-only count per status and broken rule on real data; (2) a repair agreed with the
   Phase M owner, and run. Fail-closed stays as it is (human, 2026-12-03).
-- Today's reach is limited because `he-preview` is still hidden from users (confirmed by the human,
-  2026-12-03). A count on the local development database found 0 broken attribution rows of 39 (reported
-  by the coordinating session); that says nothing about production.
+- Reach: `he-preview` is still hidden from users (confirmed by the human, 2026-12-03), but it is no longer
+  the only way in. The REST API reaches the same records with an API key or a session. **Whether the API is
+  deployed, or used by any customer, has not been checked.** A count on the local development database
+  found 0 broken attribution rows of 39 (reported by the coordinating session); that says nothing about
+  production.
 
-Tell 6f's owner seven things:
+**What the API does with and without 6n:**
 
-- `PUT /:id` and `POST /:id/spatial-observations` both get the lock from their use cases, with no
-  role needed;
-- `AuthorizationError` must surface as 403;
-- refused requests should be logged at 6f's edge (Q5);
-- a corrupt workflow row surfaces as `WORKFLOW_INSTANCE_CORRUPTED`, 500. `DomainErrorFilter` now logs
-  it, as any `DomainError` of 500 or above; controllers must not log it too, and must choose GetById's
-  `onCorruptWorkflow`;
-- `DomainErrorFilter`'s `traceId` matches its own new log line, but not the request's other lines (Q13);
-- the hard prerequisite above applies to 6f;
-- the legacy-writer limitation (Risks) is a 6f precondition: until it is closed, the lock does not see an
-  approval made in the legacy UI.
+| Case                                 | 6f without 6n                                     | With 6n                                |
+| ------------------------------------ | ------------------------------------------------- | -------------------------------------- |
+| Edit of a corrupt row                | `findByEntity` gives `null`: the lock is bypassed | 500, nothing written, one `error` line |
+| Read of a corrupt row                | 200, null status                                  | 200, null status, one `warn` (D23)     |
+| Delete of a corrupt row              | as a null status                                  | as a null status, one `warn` (D22)     |
+| Approved or published only in legacy | not seen by the lock                              | not seen by the lock                   |
+
+**Both prerequisites must be met before release:**
+
+1. The count and repair above, with the Phase M owner.
+2. Legacy approval writers must stop, or the statuses must be synchronised (Risks).
+
+Not shipping 6n is not a way round them: without it, broken rows are editable over the API.
+
+**Tell 6f's author:**
+
+- the lock is now in the four edit use cases, and their commands no longer take a role (D20, D21);
+- a corrupt row answers 500 on edits, 200 on `GET /:id`, and follows the null-status rule on delete;
+- `DomainErrorFilter` logs a `DomainError` of 500 or above; controllers must not log it too;
+- the API delete rule differs from the 2026-12-01 decision (Q24);
+- the attachment lost update (Risks) is a must-fix before release;
+- the defects in Q25;
+- `DomainErrorFilter` now uses the request context's `traceId` (D26).
 
 ## Open Questions
 
 Q1, Q2, Q3 and Q7 were decided by the human on 2026-12-02 and are recorded in the decisions above.
-Q4, Q5 and Q6 are for the human to decide, and none of them is included in this change.
+Q4 and Q5 are settled by the roadmaps. Q6 stays as it is. None of the three changes code here.
 
 - **Q1 — decided: keep two status reads** (D3).
 - **Q2 — decided: folded into 6n** (D11). A write-raised lock refusal in CSV reports
   `not_editable`.
 - **Q3 — decided: deferred, not in 6n** (D4, known limitation). `FOR SHARE` is to be decided
   together with delete and 6m's transitions.
-- **Q4 — DE/DR reuse (recorded only; no change in 6n).**
+- **Q4 — settled by the DE/DR roadmap (3c, decided 2026-12-02): DE/DR reuse; no change in 6n.** 3c lifts the
+  mapping into validation-workflow and reuses `isEditLocked`. The points as first recorded:
   - DE/DR's 3c plans to reuse `isEditLocked` by mapping legacy approval strings to `Status`. The
     existing mapping is `legacyApprovalStatusToStatus` in
     `app/domains/hazardous-events/application/csv/approvalStatusMapping.ts`.
   - Lifting that mapping out of HE, to a place DE can import, belongs to DE's 3c, not to 6n.
   - DE's 3c may also want to reuse or generalize `assertNotEditLocked`, whose context names an HE
     event. That too is DE's decision.
-- **Q5 — Refusal logging for API callers.** The use cases do not log refusals (D5).
-  **Recommendation:** 6f should log refused `PUT` and `POST …/spatial-observations` requests at its
-  edge, as the web route does. Pass this to 6f's owner with the 403 mapping.
+- **Q5 — settled by the HE roadmap (6f, "Depends on"): refusal logging belongs to 6f's edge, not to 6n's use
+  cases.** 403 stays unlogged everywhere (Q22).
 - **Q6 — `data-viewer` clause.** The clause is defensive only: every current caller already
   requires `EditData`, which data-viewer cannot hold.
   - The edit route requires it first.
@@ -841,9 +1060,12 @@ session). The human decided Q18 and Q19 the same day (also relayed).
 - **Q12 — decided: log once, where the failure is handled** (D12, D13, D14, D17). An earlier revision
   recorded "keep `error` in the repository" as decided before the human had answered. That was wrong
   and is replaced: it also broke ADR-004 (log or throw, never both). ADR-003 is not changed.
-- **Q13 — decided: handed to 6f.** `DomainErrorFilter` makes its own `traceId`, different from the
-  request context's. The filter's new line carries the response's id, so the two match; the request's other
-  lines still differ. Pre-existing.
+- **Q13 — decided: handed to 6f; 6f did not change it, so Q21 closes it here (D26).** As found:
+  `DomainErrorFilter` made its own `traceId`, different from the request context's, so the request's other
+  lines differed. Pre-existing. **Changed by 6f:** `RequestContextMiddleware` now
+  covers the HE controller, and both guards write the tenant and user, so the filter's line should carry
+  them too when the context is active (not run). The mismatch is now real for HE requests that log other
+  lines. The context survives multer (D26).
 - **Q14 — decided: unchanged.** A post-write `create()` failure in `insert()`/`update()` needs a
   database trigger that does not exist (D13).
 - **Q15 — decided: accepted.** `composeWorkflowAction` turns the propagated error into a partial
@@ -863,3 +1085,43 @@ session). The human decided Q18 and Q19 the same day (also relayed).
   read the corrupt row and each log one `warn`: two reads, two errors, each handled once. It needs a row
   corrupted between the save and the transition. Making the name lookup reject would turn a saved
   record into a 500.
+
+Q20 to Q26 came from the revision after the 6f rebase. The human decided all of them on 2026-12-03 (relayed
+by the coordinating session): Q21 is approved into 6n; the others as recommended.
+
+- **Q20 — decided as recommended. Should the attachment use cases re-read the status inside a transaction?** It would narrow the
+  window (most for uploads, whose window includes the file write) and make row and audit atomic, but it
+  would not close the window, and it changes 6f's write sequence. **Recommendation:** no. Keep one read, as
+  a D4 known limitation, and decide it together with `FOR SHARE`. The specs state this.
+- **Q21 — decided: APPROVED into 6n (D26); Notices will be discarded, divisions matter. Should `DomainErrorFilter` use the request context's `traceId`?** That is one line
+  (`getRequestContext()?.traceId ?? crypto.randomUUID()`) and one test, and it meets ADR-003 rule 5. It also
+  changes the notices and divisions controllers' envelopes, which is outside the approved scope.
+  **Recommendation:** approve it here as a small addition, because the HE API makes the mismatch visible.
+- **Q22 — decided as recommended; the roadmap sentence is corrected separately. Should a refused API write be logged?** The roadmap says "log refused writes at the controller
+  edge, as the web routes do". Neither does: the filter and `throwHazardousEventLoaderError` log no 403, and
+  6n's specs and tests require that. **Recommendation:** keep 403 unlogged (D12, ADR-004) and correct the
+  roadmap sentence separately.
+- **Q23 — decided as recommended. Gate 9 for the new delta.** The path rule applies because `HazardousEventsController.server.ts` is
+  under `presentation/`, but nothing rendered changes. **Recommendation:** run 9a only and record 9b and 9c
+  as not applicable in the existing report. Task 23.9 assumes this.
+- **Q24 — decided as recommended. API delete rule (recorded only).** Decision of 2026-12-01: status-only. 6f: the key owner's role.
+  **Recommendation:** agree it with 6f's author; 6n changes nothing. Delete's optional role check, which runs
+  only when a role and the workflow dependency are given, is settled with it.
+- **Q25 — decided as recommended. Found in 6f's attachment code, not changed here.**
+  - Add's cleanup swallows a failed file deletion without the `warn` ADR-004 rule 3 requires.
+  - Delete removes the row and then the file: a storage error answers 500 with the row gone, the file kept
+    and no audit entry. Add and spatial write their audit entry after an autocommitted write.
+  - `AddHazardousEventAttachmentUseCase` takes the whole `IHazardousEventAttachmentRepository` and uses only
+    `insert` (gate finding, 2026-12-04).
+
+  **Recommendation:** pass them to 6f's author.
+
+- **Q26 — decided as recommended; the hand edit is approved by the human (task 24.3). Three main specs stop the archive.** `hazardous-events-controller` lacks scenarios in three
+  requirements; the deltas add them (D24, **recommended**; the alternative is a hand fix by 6f's author).
+  The other two need a hand edit: `openspec/specs/domain-error-filter/spec.md` and
+  `domain-error-hierarchy/spec.md` have no title and no Purpose, and use `## ADDED Requirements` as their
+  heading. They fail `openspec validate --type spec` today, and 6n has a delta for each. Archive validates
+  the rebuilt spec before writing, so it is expected to stop (read in OpenSpec's code; not run). A delta
+  cannot repair a main spec's headings. **Recommendation:** with the human's approval, add a title, a Purpose
+  and `## Requirements` to both files by hand just before the archive, without changing a requirement. Do not
+  archive with `--no-validate`.

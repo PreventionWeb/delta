@@ -12,7 +12,8 @@ error SHALL be logged exactly once, where it is caught, as one `warn` line
 
 `query.onCorruptWorkflow` SHALL be `"degrade"` (the default) or `"reject"`. With `"reject"`
 the error SHALL propagate unchanged and `execute` SHALL log nothing. Only the
-edit route's `requireEditableEvent` SHALL use `"reject"` (design.md Q18).
+edit route's `requireEditableEvent` SHALL use `"reject"` (design.md Q18). The REST API's `GET /:id`
+SHALL pass `"degrade"` explicitly (design.md D23).
 
 #### Scenario: A corrupt event is still returned
 

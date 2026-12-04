@@ -392,6 +392,7 @@ Not carried as open boxes here:
     no `warn`; no cause or id in the body;
   - no `EditData`: 403; foreign corrupt event: the same 404 as an unknown id, in loader and action;
   - a row that becomes corrupt after the guard: the same envelope, nothing written;
+  - an event that becomes locked after the guard: 403 `FORBIDDEN`, no `details`, unlogged, nothing written;
   - two posts at once: both refused;
   - an event with no workflow row still opens (existing test, unchanged).
 - [x] 13.4 Green: implement design.md D15 in `requireEditableEvent`, the only caller with `"reject"`. **Verify:** 13.3 passes.
@@ -400,7 +401,8 @@ Not carried as open boxes here:
       (data-collector 403, admin and data-validator delete, one `warn` and no `error` in each, foreign is as unknown, two deletes at
       once) and the `composeWorkflowAction` suite (partial failure, one `warn`, no `error`;
       `submit-validation` with a corrupt name lookup, one `warn` from each read), and
-      `HazardousEventNewRoute.test.ts` (corrupt parent prefill: opens, one `warn`). **Verify:**
+      `HazardousEventNewRoute.test.ts` (corrupt parent prefill: opens, one `warn`; another tenant's: as an
+      unknown id, unlogged). **Verify:**
       `yarn vitest run` on each passes. The delete cases must fail if D14's catch is removed.
 
 ## 14. CSV import skips, or rolls back (TDD)
@@ -418,6 +420,7 @@ Not carried as open boxes here:
   - skip in the middle of a file; status-only; upsert match; precedence over another rule (Q9);
   - an attachment removal on a skipped row deletes no file;
   - unchanged corrupt row; corrupt record not named; all rows skipped;
+  - corruption seen only by the nested spatial call: rollback;
   - corruption between the import's read and the write, and after the field write: rollback of every
     row, `workflow_corrupted`, no success log; one `csv_import_rejected` at `error` with `err` and its cause,
     and none at `info`;
@@ -439,7 +442,8 @@ Not carried as open boxes here:
       `ExportHazardousEventsCsvUseCase.test.ts`, a tenant with a corrupt (attribution) row exports in
       full. PGlite accepts an `infinity` timestamptz, so the failure is tested there too, Red first: the
       tenant's export succeeds, and an unchanged row for that record in
-      `ImportHazardousEventsCsvReviewFixes.test.ts` is `unchanged`. **Verify:** `yarn vitest run` on the touched files
+      `ImportHazardousEventsCsvReviewFixes.test.ts` is `unchanged`, as is the re-imported exported row of a
+      record with an invalid workflow timestamp. **Verify:** `yarn vitest run` on the touched files
       fails on the new cases before Green and passes after.
 
 ## 15. CSV import page (TDD)
@@ -449,7 +453,8 @@ Not carried as open boxes here:
       `yarn vitest run app/domains/hazardous-events/presentation/web/csv/csvLocales.test.ts` and
       `yarn vitest run` on the page's file fail on the new cases. Cases: one and several skipped rows in
       EN and FR, inside `role="status"`; none skipped shows no list; all skipped; more than 200;
-      ignored columns after the list; focus not moved; the file input cleared.
+      ignored columns after the list; focus not moved; the file input cleared; no "more" line when the list
+      fits; a `workflow_corrupted` row error shows as any other failure.
 - [x] 15.2 Green: the page and both locale files (design.md D18). Do not run bulk formatting on the
       locale files. **Verify:** 15.1 passes, and `yarn i18n:check-missing-keys` reports nothing new.
 
@@ -460,9 +465,9 @@ Not carried as open boxes here:
       has at hand; clean it up with the file's other seeds. Cover axe on the result, and screenshots at desktop and 375 px. **Verify:**
       `yarn test:e2e tests/e2e/hazardous-events/he-preview-csv.spec.ts` passes.
 
-## 17. Quality gates on the full final diff
+## 17. Second-round quality gates (before the 6f rebase, history)
 
-Scope of every gate: the whole change against `origin/dev`, tasks 2 to 16, tests included. Report
+Section 23 covers the delta after the rebase. Scope of every gate then: the whole change against `origin/dev`, tasks 2 to 16, tests included. Report
 findings with reasoning to the human before deciding fix or defer. Add no deferred-items-register
 entry.
 
@@ -499,13 +504,234 @@ entry.
 
 Test quality: skipped for the whole change (section 9).
 
-## 18. Regression and archive
+## 18. Revision after the 6f rebase
 
-- [ ] 18.1 Run `yarn test:run2` once, in full, after section 17. The Stryker sandbox was removed, so
-      no leftover copies are collected. **Verify:** no new failures. Any failure must be confirmed as
-      pre-existing by running the same suite on `feature/he-ca-phase6` and comparing, not assumed.
-- [ ] 18.2 Present the final state to the human and get approval for the archive. **Verify:** the
-      approval is recorded.
-- [ ] 18.3 Run `opsx:archive` for `ca-he-use-case-edit-lock` on this branch before raising the PR. Tick
-      every checkbox first. **Verify:** the change has moved under `openspec/changes/archive/`, and
-      every capability under its `specs/` folder has been updated in `openspec/specs/`.
+Old task 18.1 (full regression on split evidence) was not accepted by the human. It is replaced by 24.1,
+on the rebased code. Old 18.2 and 18.3 are now 24.2 and 24.4.
+
+- [x] 18.1 Read the rebased 6f code and record it (design.md, "State after the 6f rebase, before this
+      round", D20 to D25).
+- [x] 18.2 The human answered Q20 to Q26 on 2026-12-03: Q21 approved into 6n (22.5 to 22.8), the others as
+      recommended. Recorded in design.md.
+
+## 19. Attachment use cases enforce the lock (TDD)
+
+- [x] 19.1 Red: create
+      `app/domains/hazardous-events/application/use-cases/AddHazardousEventAttachment.test.ts` with
+      call-recording fakes. **Verify:**
+      `yarn vitest run app/domains/hazardous-events/application/use-cases/AddHazardousEventAttachment.test.ts`
+      fails on the lock and corrupt cases; say which others pass already. Until 19.4 the harness passes the
+      lookup in the current constructor position. Cases, with no role in any command:
+  - `it.each` SUBMITTED, APPROVED, PUBLISHED, for a file and for a link: `AuthorizationError` with the shared
+    message and exact context; no sector lookup, store, file delete, insert or audit;
+  - DRAFT, REVISION_REQUESTED, REJECTED and no instance: stored, returned and audited as before;
+  - precedence: empty `tenantId` gives `ValidationError`; a foreign event gives `NotFoundError` with no
+    workflow read; the lock wins over an invalid tag, an unsafe URL and a bad extension;
+  - the lookup is called once, with the event id and `HE`;
+  - the race as interleavings: SUBMITTED seen, nothing done; DRAFT seen, stored;
+  - corrupt: the same error object with its `cause`, none of the calls above; foreign corrupt event:
+    `NotFoundError`; any other lookup error propagates;
+  - two calls at once (`Promise.allSettled`): both rejected when locked, and when corrupt;
+  - a failed insert after the store still cleans up the file (existing behaviour).
+- [x] 19.2 Red: create
+      `app/domains/hazardous-events/application/use-cases/DeleteHazardousEventAttachment.test.ts`.
+      **Verify:**
+      `yarn vitest run app/domains/hazardous-events/application/use-cases/DeleteHazardousEventAttachment.test.ts`
+      fails on the lock and corrupt cases. The same groups as 19.1, with no row delete, file delete or audit on
+      refusal, plus: a locked event with an unknown attachment id gives `AuthorizationError`; an unlocked event
+      with another event's attachment gives `NotFoundError` and no file delete; two deletions of one
+      attachment, one resolves and one is `NotFoundError`.
+- [x] 19.3 In `tests/integration/domains/hazardous-events/HazardousEventsModule.test.ts`, add the two wiring
+      cases of the spec, asserting every dependency by field name. **Verify:**
+      `yarn vitest run tests/integration/domains/hazardous-events/HazardousEventsModule.test.ts` passes
+      already; the cases guard 19.4's reordering.
+- [x] 19.4 Green: implement design.md D20 in both use cases and the two module factories and `inject` lists.
+      Remove `actingUserRole` from both commands and the controller's three arguments (file, link, attachment
+      delete), in the same step so that `yarn tsc` stays clean. **Verify:** 19.1 to 19.3 pass, `yarn tsc` is
+      clean, and `yarn vitest run tests/integration/domains/hazardous-events/HazardousEventsController.test.ts`
+      passes unchanged.
+- [x] 19.5 Refactor: one short WHY line per comment. **Verify:** 19.4's commands still pass.
+
+## 20. Remove the remaining role inputs
+
+- [x] 20.1 Red: in `UpdateHazardousEvent.test.ts`, a DRAFT event updated with an object held in a variable that
+      also carries `actingUserRole: "data-viewer"` persists (6f's leftover check refuses it today). **Verify:**
+      `yarn vitest run app/domains/hazardous-events/application/use-cases/UpdateHazardousEvent.test.ts` fails
+      on it. In the same file and `RecordSpatialObservation.test.ts`, add a type-level assertion that the command has
+      no `actingUserRole` property (`expectTypeOf` or an equivalent that
+      `yarn tsc` checks). **Verify:** `yarn tsc` fails on both.
+- [x] 20.2 Green: design.md D21. Remove 6f's check and its unused imports from `UpdateHazardousEvent.ts`,
+      `actingUserRole` from both commands, and the controller's `PUT` and spatial arguments. Keep `auditAction`,
+      `actingUserId`, `auditLogPort`, and Delete's role. **Verify:** `yarn tsc` is clean; `yarn vitest run` on
+      both unit files, `UpdateHazardousEventUseCase.test.ts`, `RecordSpatialObservationUseCase.test.ts` and
+      `HazardousEventsController.test.ts` pass, the last one unchanged; and a grep for `actingUserRole` in
+      `app/domains/hazardous-events` finds only Delete (use case and controller), the CSV import's status call,
+      `presentation/web` and tests.
+
+## 21. Delete with a corrupt workflow (TDD)
+
+- [x] 21.1 Red: in `DeleteHazardousEvent.test.ts`, give the harness an optional workflow-lookup fake (default
+      unchanged). **Verify:**
+      `yarn vitest run app/domains/hazardous-events/application/use-cases/DeleteHazardousEvent.test.ts` fails
+      on the corrupt cases only. Cases:
+  - corrupt, admin and data-validator: deleted, one `warn` with `err`, one `hazardous_event.deleted`, no `error`;
+  - corrupt, data-collector: `AuthorizationError`, no transaction, one `warn`;
+  - corrupt with a dependent: `ConflictError`, nothing deleted, the `warn` remains;
+  - corrupt, then a repository failure: that error propagates, after the one `warn`;
+  - another lookup error: propagates, nothing logged;
+  - no role: no lookup; foreign event: `NotFoundError`, no lookup, nothing logged;
+  - the role rule for readable statuses, characterization: data-collector on each status, admin on PUBLISHED;
+  - two calls at once, both past the workflow read: deleted and audited once, one `warn` each.
+- [x] 21.2 Red: in `tests/integration/domains/hazardous-events/DeleteHazardousEventUseCase.test.ts`, with a real
+      corrupt row and the real lookup: admin deletes event and workflow row; data-collector refused and both
+      rows kept; another tenant is `NotFoundError`. **Verify:**
+      `yarn vitest run tests/integration/domains/hazardous-events/DeleteHazardousEventUseCase.test.ts` fails on
+      the admin and data-collector cases.
+- [x] 21.3 Green: design.md D22. **Verify:** 21.1, 21.2 and
+      `yarn vitest run tests/integration/domains/hazardous-events/routes/HazardousEventDeleteRoute.test.ts`
+      (unchanged, one `warn` per request) pass.
+
+## 22. REST API results (PGlite, HTTP)
+
+- [x] 22.1 Red: create
+      `tests/integration/domains/hazardous-events/HazardousEventsControllerEditLock.test.ts` (setup import `../../db/setup`), with a spy on
+      `GetHazardousEventByIdUseCase.execute` that expects `onCorruptWorkflow: "degrade"`. **Verify:**
+      `yarn vitest run tests/integration/domains/hazardous-events/HazardousEventsControllerEditLock.test.ts`
+      fails on that case.
+- [x] 22.2 Green: design.md D23. **Verify:** 22.1 passes.
+- [x] 22.3 Characterization in the same file. The delete cases must fail if 21.3 is reverted (it gives 500);
+      the locked and corrupt attachment cases must fail if 19.4's check is removed. **Verify:** 22.1's command
+      passes. Cases:
+  - each of the five edit endpoints on each locked status, as admin: 403 `FORBIDDEN`, no `details`; rows,
+    audit and upload directory unchanged; nothing logged at `warn` or `error`;
+  - the five endpoints on a corrupt event, as admin and data-collector: 500, the code, no `details`, no cause or
+    workflow row id in the body, nothing changed, exactly one `error` line with the body's `traceId`;
+  - a file upload on a corrupt event leaves no file;
+  - `GET /:id` corrupt: 200, null status, the same properties as for no workflow row, one `warn`, no `error`;
+  - `GET /:id` of a corrupt and a valid event at once;
+  - `DELETE /:id` corrupt: admin and data-validator 204, data-collector 403, one `warn` each, no `error`;
+    two at once: 204 or 404;
+  - every endpoint with another tenant's locked or corrupt event: 404, as for an unknown id;
+  - data-viewer and a key with no role: 403 on every edit and delete endpoint of a `DRAFT` event, no use case
+    called;
+  - a locked event with a malformed id, an invalid body, no file and an oversized file: 400, 422, 422 and 413;
+  - two edits at once on a locked event (403, 403) and on a corrupt one (500, 500, distinct `traceId`s).
+- [x] 22.4 **Verify:** `git diff --stat` shows `HazardousEventsController.test.ts` unchanged, and
+      `yarn vitest run` on it, `ListSpatialObservations.test.ts`, `DomainErrorFilter.test.ts` and
+      `tests/integration/guards` is green.
+
+- [x] 22.5 Red: in `tests/integration/nestjs/DomainErrorFilter.test.ts`, add a second test module that applies
+      `RequestContextMiddleware` to a stub controller, which records `getRequestContext()` in the handler and
+      logs one line before throwing. **Verify:**
+      `yarn vitest run tests/integration/nestjs/DomainErrorFilter.test.ts` fails on the context cases only.
+      Cases:
+  - `it.each` over every branch (4xx and 5xx `DomainError`, `InvalidLocaleTagError`, `HttpException`, plain
+    `Error`): the body's `traceId` is the context's;
+  - the 5xx line and the `console.error` line carry it, and so does the handler's own line (checked with
+    `contextMixin()`);
+  - a guard 401 and a pipe 400: the body carries the context's id, recorded by a guard that runs first;
+  - a multipart route using `FileInterceptor`: a failing handler and an oversized file;
+  - two requests at once: each body and line carries its own context's id, and the ids differ;
+  - no context (an unmatched route and the existing stub controller): a generated UUID, equal in body and
+    line; two at once differ. These pass already.
+- [x] 22.6 Red: the same over the real modules. In `HazardousEventsControllerEditLock.test.ts`, a corrupt edit:
+      the body, the `error` line and the context id (recorded by a spy on the use case) match; a corrupt
+      `GET /:id` whose later lookup throws: the `warn`, the `console.error` line and the body match; a 422 and a
+      413 upload; two concurrent failures from two tenants, with distinct ids and each line's own tenant. In
+      `tests/integration/domains/divisions/DivisionsController.test.ts`: a spied `ListDivisionsUseCase` that
+      records the context and throws; a 400; a 401; two at once. Record the context of guard and pipe failures
+      with a spy on `withRequestContext`'s store or on a guard, whichever is simplest. **Verify:**
+      `yarn vitest run` on both files fails on these cases only.
+- [x] 22.7 Green: design.md D26, one line in `DomainErrorFilter.server.ts`. Do not edit Notices code.
+      **Verify:** 22.5 and 22.6 pass, with the existing cases of `DomainErrorFilter.test.ts` unchanged, and
+      `yarn vitest run tests/integration/nestjs tests/integration/domains/notices tests/integration/guards`
+      shows no new failure (`UnifiedSinglePortServer.test.ts` fails already).
+- [x] 22.8 Refactor: at most one short WHY line. **Verify:** 22.7's commands again.
+
+## 23. Quality gates over the new delta
+
+Scope: the diff of sections 19 to 22 against `0262a453`, the filter change (22.5 to 22.8) and tests
+included. Report findings with reasoning to the human before deciding fix or defer. Add no deferred-items-register entry.
+
+- [x] 23.1 Gate 1: `yarn vitest run` on every test file touched or created in sections 19 to 22. **Verify:**
+      all green.
+- [x] 23.2 Gate 2: `yarn tsc`. **Verify:** zero errors.
+- [x] 23.3 Gate 3: `npx prettier --check <changed files>`, the scoped form of `yarn format:check`.
+      **Verify:** clean.
+- [x] 23.4 Gate 4: anti-pattern review against `.github/skills/anti-pattern-check/SKILL.md`. **Verify:** no
+      listed anti-pattern.
+- [x] 23.5 Gate 5: SOLID review by the `solid-reviewer` agent. **Verify:** findings resolved or decided by the
+      human.
+- [x] 23.6 Gate 6: documentation review by a fresh subagent, one sweep of the new delta
+      (section 17 swept the rest). **Verify:** findings resolved.
+- [x] 23.7 Gate 7: project conventions review against `.github/copilot-instructions.md`. **Verify:** no
+      convention violated.
+- [x] 23.8 Gate 8: `.github/skills/code-review/SKILL.md` in full, via a fresh subagent, with attention to
+      design.md D20 to D22 and D26. **Verify:** findings resolved or decided by the human.
+- [x] 23.9 Gate 9: the only presentation file is `HazardousEventsController.server.ts`, which renders nothing
+      (Q23). Run 9a: `yarn check:design-system --verify-spec --change ca-he-use-case-edit-lock --base origin/dev`
+      and `yarn check:design-system --change ca-he-use-case-edit-lock`. Record 9b and 9c as not applicable, with
+      the reason, in `evidence/gate-9-report.md`. **Verify:** 9a passes. If a rendered file changes, run Gate 9
+      in full.
+- [x] 23.10 Gate 10: one fresh, independent reviewer subagent on the new delta, not given earlier findings. It
+      substitutes for the built-in `code-review`, which cannot be launched here. **Verify:** findings resolved
+      before archiving.
+
+Dispositions: the human accepted all gate recommendations on 2026-12-04 (relayed by the coordinating
+session).
+
+- `AddHazardousEventAttachmentUseCase`'s wide repository port: passed to 6f's author (Q25).
+- Delete's optional role check: settled with Q24.
+- Older stale comments and titles, and test nits: accepted.
+
+Limits of these gates:
+
+- Gates 5, 6, 8 and 10 have not seen the small test edits made after them. Gates 1 to 3 were re-run.
+- Gates 4 and 7 are the implementer's own reviews, not a fresh reviewer's.
+
+Test quality (mutation testing): skipped for the whole change (section 9).
+
+## 24. Regression and archive
+
+- [x] 24.1 Run one full `yarn test:run2` on the rebased code, after section 23: one uninterrupted run, not
+      split by project. **Verify:** compare the failing tests with the reference `baseline-run2.txt` by full
+      test name:
+  - the reference is
+    `C:\Users\ANGESH-WORKSTATION\AppData\Local\Temp\claude\a7635707574c974f\34a18841-3b48-4983-8012-e40b2dcc4935\scratchpad\baseline-run2.txt`
+    (2026-12-02, before the 6f rebase: 7 files and 7 tests failed, 4507 passed);
+  - its failing names: the division-tree fetch case of `HazardousEventDivisionListDialog.dom.test.tsx`; the
+    Invite-user case of `access-management.dom.test.tsx`; the empty/duplicate-name case of
+    `api-keys.dom.test.tsx`; the `zh` case of `settingsService.languagePersistence.test.ts`; two cases of
+    `HttpServerBootstrap.test.ts`; `UnifiedSinglePortServer.test.ts` (suite); one prototype-evidence case of
+    `checkDesignSystem.test.ts`;
+  - report each of these by name, passing or failing: the DOM timeouts in `system-settings.dom.test.tsx` and
+    `organization-management.dom.test.tsx` (their earlier sightings were all with 6n code
+    present, and they are not in the reference, so nothing shows them failing without 6n), and `UnifiedSinglePortServer.test.ts` (hook timeout;
+    it also fails alone);
+  - a failure whose name is not in the reference is a new failure until a run on the code without 6n shows
+    otherwise;
+  - whatever still fails becomes a must-fix for the next intent (human decision). Give the human the list.
+
+  **Result** (reported by the implementer, recorded 2026-12-04): 5137 passed; 7 tests and the
+  `UnifiedSinglePortServer` suite failed.
+  - New against the reference: `system-settings.dom.test.tsx` and `countryAccountService.clone`. Both are
+    timeouts and pass alone. No run without 6n exists, so their cause is unproven.
+  - Must-fix for the next intent: `UnifiedSinglePortServer`; `settingsService.languagePersistence` (`zh`);
+    `checkDesignSystem` (prototype-evidence); `HazardousEventDivisionListDialog.dom`;
+    `access-management.dom`; `api-keys.dom`; `system-settings.dom`; `countryAccountService.clone`.
+  - Watch: `HttpServerBootstrap`. It and `organization-management.dom` are not among the failures above.
+
+- [ ] 24.2 Present the final state to the human and get approval for the archive. Include: the two overdue
+      release prerequisites, the FR copy ("le support" accepted; the translator check is still open with the
+      human), the attachment lost update as a must-fix before release, and the answers to Q20 to Q26.
+      **Verify:** the approval is recorded.
+- [ ] 24.3 Right before the archive, edit `openspec/specs/domain-error-filter/spec.md` and
+      `openspec/specs/domain-error-hierarchy/spec.md` by hand (**approved by the human, 2026-12-03**, Q26): add
+      the title and a `## Purpose`, and change the heading `## ADDED Requirements` to `## Requirements`. Change
+      nothing else. **Verify:** the diff shows only those lines, and
+      `openspec validate domain-error-filter --type spec` and
+      `openspec validate domain-error-hierarchy --type spec` pass.
+- [ ] 24.4 Run `opsx:archive` for `ca-he-use-case-edit-lock` on this branch before raising the PR. Tick every
+      checkbox first. **Verify:** the change has moved under `openspec/changes/archive/`, every capability under
+      its `specs/` folder has been updated in `openspec/specs/`, and
+      `openspec validate hazardous-events-controller --type spec --strict` passes.

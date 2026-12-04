@@ -23,6 +23,9 @@ Its callers SHALL see no change in behaviour:
 - `HazardousEventListPage`'s Edit link;
 - the CSV import (`checkUpdateRow`).
 
+`UpdateHazardousEventUseCase`, `RecordSpatialObservationUseCase` and the two attachment use cases SHALL
+NOT call it: they apply `isEditLocked` through the shared refusal.
+
 #### Scenario: data-viewer is blocked even on a draft
 
 - **GIVEN** role `data-viewer` and status `DRAFT`
@@ -60,8 +63,9 @@ Its callers SHALL see no change in behaviour:
 `isStatusAwareEditBlocked`'s answer for any role other than `data-viewer` SHALL equal
 `isEditLocked(workflowStatus)` from validation-workflow's domain. It SHALL NOT keep its own second
 list of locked statuses. A change to which statuses lock a record SHALL therefore reach the web
-route, the list page, the CSV import, `UpdateHazardousEventUseCase` and
-`RecordSpatialObservationUseCase` together.
+route, the list page, the CSV import, `UpdateHazardousEventUseCase`,
+`RecordSpatialObservationUseCase`, `AddHazardousEventAttachmentUseCase` and
+`DeleteHazardousEventAttachmentUseCase` together.
 
 #### Scenario: Agrees with the domain lock for every status
 

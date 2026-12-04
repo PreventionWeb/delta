@@ -11,11 +11,11 @@ observation for an event whose workflow status is locked by the validation-workf
   `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`. This is the same message and
   context shape `UpdateHazardousEventUseCase` uses for a locked event.
 - **Every caller.** The refusal SHALL apply to:
-  - a direct caller, such as 6f's `POST /:id/spatial-observations`;
+  - a direct caller, such as the REST API's `POST /:id/spatial-observations`;
   - `CreateHazardousEventUseCase`;
   - `UpdateHazardousEventUseCase`.
 
-  The command carries no role and needs none.
+  The command SHALL carry no role field.
 
 - **No work on refusal.** A refused call SHALL make none of these calls:
   - `IDivisionRepository.findValidDivisionIds`;
