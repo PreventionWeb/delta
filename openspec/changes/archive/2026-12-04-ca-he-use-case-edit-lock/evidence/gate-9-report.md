@@ -36,7 +36,7 @@ Screenshots (`test-results/gate-9/ca-he-use-case-edit-lock/`, not committed):
 | Finding | Severity | Summary                                                                       | Status                       |
 | ------- | -------- | ----------------------------------------------------------------------------- | ---------------------------- |
 | F1      | Low      | No gap between the result block and the form; same at HEAD                    | Accepted (human, 2026-12-03) |
-| F2      | Low      | FR "le support", while the page footer says "Soutien"                         | Wording accepted; check open |
+| F2      | Low      | FR "le support", while the page footer says "Soutien"                         | Copy final (2026-12-04)      |
 | F3      | Low      | On a rollback the alert says "Fix 1 problem", which the uploader cannot do    | Accepted (human, 2026-12-03) |
 | F4      | Info     | The result block moves the form down; inherited                               | Accepted (human, 2026-12-03) |
 | F5      | Info     | The skipped summary is plain text, the failure summary is bold; D18 as stated | Accepted (human, 2026-12-03) |

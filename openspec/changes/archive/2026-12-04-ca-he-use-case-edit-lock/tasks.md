@@ -721,17 +721,17 @@ Test quality (mutation testing): skipped for the whole change (section 9).
     `access-management.dom`; `api-keys.dom`; `system-settings.dom`; `countryAccountService.clone`.
   - Watch: `HttpServerBootstrap`. It and `organization-management.dom` are not among the failures above.
 
-- [ ] 24.2 Present the final state to the human and get approval for the archive. Include: the two overdue
-      release prerequisites, the FR copy ("le support" accepted; the translator check is still open with the
-      human), the attachment lost update as a must-fix before release, and the answers to Q20 to Q26.
-      **Verify:** the approval is recorded.
-- [ ] 24.3 Right before the archive, edit `openspec/specs/domain-error-filter/spec.md` and
+- [x] 24.2 Present the final state to the human and get approval for the archive. Include: the two overdue
+      release prerequisites, the FR copy, the attachment lost update as a must-fix before release, and the
+      answers to Q20 to Q26. **Verify:** the approval is recorded. Approved by the human on 2026-12-04; the
+      human also confirmed the FR copy as final.
+- [x] 24.3 Right before the archive, edit `openspec/specs/domain-error-filter/spec.md` and
       `openspec/specs/domain-error-hierarchy/spec.md` by hand (**approved by the human, 2026-12-03**, Q26): add
       the title and a `## Purpose`, and change the heading `## ADDED Requirements` to `## Requirements`. Change
       nothing else. **Verify:** the diff shows only those lines, and
       `openspec validate domain-error-filter --type spec` and
       `openspec validate domain-error-hierarchy --type spec` pass.
-- [ ] 24.4 Run `opsx:archive` for `ca-he-use-case-edit-lock` on this branch before raising the PR. Tick every
+- [x] 24.4 Run `opsx:archive` for `ca-he-use-case-edit-lock` on this branch before raising the PR. Tick every
       checkbox first. **Verify:** the change has moved under `openspec/changes/archive/`, every capability under
       its `specs/` folder has been updated in `openspec/specs/`, and
       `openspec validate hazardous-events-controller --type spec --strict` passes.

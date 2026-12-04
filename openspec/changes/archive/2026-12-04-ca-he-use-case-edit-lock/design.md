@@ -703,7 +703,7 @@ Files: the page, and `locales/en|fr/hazardous-events.json`.
 | 10  | File input after `ok`  | cleared            | unchanged                                                                                                 |
 | 11  | Colours, targets, keys | as 6d-2            | unchanged; no new interactive control, token or component                                                 |
 
-Keys (EN draft; FR wording accepted by the human, translator check still open; sentence case, no em dash):
+Keys (EN draft; FR copy confirmed as final by the human, 2026-12-04; sentence case, no em dash):
 
 - `csv.skipped_summary_one`: "{{count}} row was not imported:", and `_other`: "{{count}} rows were not
   imported:";

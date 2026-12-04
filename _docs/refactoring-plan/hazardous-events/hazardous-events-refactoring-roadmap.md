@@ -3206,11 +3206,11 @@ and a return; Gate 9 visual parity against legacy's detail view.
 
 ---
 
-### 🔷 6n — Status-only edit lock enforced inside `UpdateHazardousEventUseCase`
+### 🔷 6n — Status-only edit lock enforced inside `UpdateHazardousEventUseCase` ✅ (Complete)
 
 **Branch:** `feature/ca-he-use-case-edit-lock` (created 2026-12-02 from `feature/he-ca-phase6`)
 
-**OpenSpec change:** `openspec/changes/ca-he-use-case-edit-lock/` (proposed 2026-12-02).
+**OpenSpec change:** `ca-he-use-case-edit-lock` (proposed 2026-12-02, archived 2026-12-04).
 
 **Decisions at proposal review (2026-12-02):**
 
