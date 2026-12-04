@@ -2702,8 +2702,12 @@ invalid X-Auth header and ForbiddenException (403) for insufficient role permiss
 **Depends on:** 5g (`HazardousEventsModule` wired into DI), 6e (`ApiKeyAuthGuard`), 6n (before
 `PUT /:id` and `POST /:id/spatial-observations` ship: both use cases enforce the edit lock
 themselves after 6n, and a locked event returns 403; `DELETE /:id` with an API key uses the
-status-only delete rule decided 2026-12-01, see 6n; log refused writes at the controller edge, as
-the web routes do)
+status-only delete rule decided 2026-12-01, see 6n; refused writes (403) are not logged, per
+ADR-004 and as on the web routes, decided 2026-12-03)
+
+**Merged to `dev` 2026-12-03 (PR #866), before 6n.** 6n's release prerequisites below therefore
+apply to this API now. Its delete rule still uses the key owner's role, not the status-only rule
+decided 2026-12-01; to be agreed with 6f's author.
 
 **Checkpoint before `GET /:id` ships (`DEF-031`):** Confirmed satisfied in 4b/5b —
 `GetHazardousEventByIdUseCase` handles missing `WorkflowInstance` rows gracefully (`workflowStatus: null`),
@@ -3278,6 +3282,27 @@ repository); PGlite integration (use case inside a real transaction); existing `
 route and CSV import tests stay green unchanged.
 
 **Coordinate with:** 6f's owner (another team member).
+
+**Scope added during implementation (2026-12-03):** a corrupt workflow row is refused instead of
+read as "no status"; after 6f merged, the lock also covers adding and deleting attachments, and API
+errors carry the request's trace id. Details are in the OpenSpec change.
+
+**🚧 Hard prerequisites before HE cutover or any release of the v2 API (from 6n):**
+
+1. Count the `workflow_instance` rows that break any `WorkflowInstance.create()` rule, per status, on
+   real data, and run a repair agreed with the Phase M owner. Migrations `20261015100122` and
+   `20261026185058` can leave such rows. 6n refuses to edit them (500).
+2. Close the gap where legacy approval writers update `hazardous_event` but not `workflow_instance`.
+   Until then a record published in the legacy UI can look editable to the lock, and one returned
+   there can stay locked.
+3. Fix the attachment lost update (6f's author): an update reinserts every attachment from a list read
+   before its transaction, so a concurrent attachment add can vanish and a delete can come back.
+
+**Must-fix tests for the next intent:** `UnifiedSinglePortServer`,
+`settingsService.languagePersistence` (zh), `checkDesignSystem` (prototype-evidence),
+`HazardousEventDivisionListDialog.dom`, `access-management.dom`, `api-keys.dom`,
+`system-settings.dom`, `countryAccountService.clone`. The first three also fail alone; the others
+time out only in the full run.
 
 ---
 
