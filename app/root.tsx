@@ -1,5 +1,9 @@
-import type { LinksFunction } from "react-router";
-import type { LoaderFunctionArgs } from "react-router";
+import type {
+	ClientLoaderFunctionArgs,
+	LinksFunction,
+	LoaderFunctionArgs,
+	ShouldRevalidateFunctionArgs,
+} from "react-router";
 
 import {
 	useLoaderData,
@@ -31,8 +35,10 @@ import "primereact/resources/primereact.min.css";
 import "primeicons/primeicons.css";
 import { PrimeReactProvider } from "primereact/api";
 
-import { loadTranslations } from "./backend.server/translations";
-import { createTranslationScript } from "./frontend/translations";
+import { getScopeVersions } from "./backend.server/translations";
+import { ensureClientTranslationsLoaded } from "./frontend/translations";
+import { resolveTranslationScopesForPathname } from "./utils/i18n-scopes";
+import { parseLanguageAndDebugFlag } from "./utils/translator";
 import { getLanguageAllowDefault } from "./utils/lang.backend";
 import { ViewContext } from "./frontend/context";
 import { isAdminRoute } from "./utils/url.backend";
@@ -139,7 +145,13 @@ export const loader = async (
 			: null
 		: await authLoaderGetOptionalUserForFrontend(routeArgs);
 
-	const translations = loadTranslations(lang);
+	const { baseLang } = parseLanguageAndDebugFlag(lang);
+	const isLoggedIn = onAdminRoute ? isSuperAdmin : !!userForRoute;
+	const translationScopes = resolveTranslationScopesForPathname(
+		new URL(request.url).pathname,
+		{ isSuperAdmin, isLoggedIn },
+	);
+	const translationVersions = getScopeVersions(baseLang, translationScopes);
 
 	return Response.json(
 		{
@@ -147,8 +159,12 @@ export const loader = async (
 				lang,
 				user: userForFrontend,
 			},
-			translations,
-			isLoggedIn: onAdminRoute ? isSuperAdmin : !!userForRoute,
+			i18n: {
+				lang: baseLang,
+				scopes: translationScopes,
+				versions: translationVersions,
+			},
+			isLoggedIn,
 			isCountryAccountSelected,
 			activeInstanceCount,
 			userRole: effectiveUserRole || "",
@@ -174,6 +190,41 @@ export const loader = async (
 	);
 };
 
+export function shouldRevalidate({
+	currentUrl,
+	nextUrl,
+	formMethod,
+	defaultShouldRevalidate,
+}: ShouldRevalidateFunctionArgs): boolean {
+	if (formMethod && formMethod.toUpperCase() !== "GET") {
+		return true;
+	}
+	if (currentUrl.pathname === nextUrl.pathname) {
+		return false;
+	}
+	return defaultShouldRevalidate;
+}
+
+export async function clientLoader({ serverLoader }: ClientLoaderFunctionArgs) {
+	const data = (await serverLoader()) as
+		| {
+				i18n?: {
+					lang: string;
+					scopes: string[];
+					versions: Record<string, string>;
+				};
+		  }
+		| undefined;
+	if (data?.i18n) {
+		await ensureClientTranslationsLoaded(
+			data.i18n.lang,
+			data.i18n.scopes,
+			data.i18n.versions,
+		);
+	}
+	return data;
+}
+
 export default function Screen() {
 	const loaderData = useLoaderData();
 	const location = useLocation();
@@ -182,8 +233,7 @@ export default function Screen() {
 	const onAdminRoute = location.pathname.startsWith(ctx.url("/admin/"));
 	const hideMainNavigation = matches.some((match) => {
 		const routeHandle = match.handle as
-			| { hideMainNavigation?: boolean }
-			| undefined;
+			{ hideMainNavigation?: boolean } | undefined;
 		return routeHandle?.hideMainNavigation === true;
 	});
 
@@ -197,8 +247,7 @@ export default function Screen() {
 		userRole,
 		// isSuperAdmin,
 		// isFormAuthSupported,
-		lang,
-		translations,
+		i18n,
 		isCountryAccountSelected,
 		activeInstanceCount,
 	} = loaderData;
@@ -232,11 +281,12 @@ export default function Screen() {
 				<link rel="icon" type="image/x-icon" href="/favicon.ico" />
 				<Meta />
 				<Links />
-				<script
-					dangerouslySetInnerHTML={{
-						__html: createTranslationScript(lang, translations),
-					}}
-				/>
+				{i18n?.scopes?.map((scope: string) => (
+					<script
+						key={`${i18n.lang}:${scope}:${i18n.versions?.[scope] ?? ""}`}
+						src={`/i18n/${i18n.lang}/${scope}.js?v=${i18n.versions?.[scope] ?? ""}`}
+					/>
+				))}
 				<script
 					type="application/json"
 					id="i18n-resource-bundle"

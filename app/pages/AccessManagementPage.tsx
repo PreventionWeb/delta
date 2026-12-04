@@ -181,11 +181,11 @@ export default function AccessManagementPage() {
 						text
 						severity="help"
 						aria-label={ctx.t({
-							code: "admin.resend_email",
+							code: "access_management.resend_email",
 							msg: "Resend invitation email",
 						})}
 						title={ctx.t({
-							code: "admin.resend_email",
+							code: "access_management.resend_email",
 							msg: "Resend invitation email",
 						})}
 						onClick={() =>

@@ -8632,5 +8632,10 @@
         "id": "nav.system_settings_description",
         "description": "File: app/components/RegularMenuBar.tsx:382",
         "translation": "Configurar las preferencias del sistema"
+    },
+    {
+        "id": "access_management.resend_email",
+        "description": "File: app/pages/AccessManagementPage.tsx:184",
+        "translation": "Reenviar correo electrónico de invitación"
     }
 ]
