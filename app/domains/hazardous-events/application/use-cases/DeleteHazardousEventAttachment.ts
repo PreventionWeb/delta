@@ -3,6 +3,7 @@ import type { IHazardousEventAttachmentRepository } from "../ports/IHazardousEve
 import type { IHazardousEventAttachmentStorageService } from "../ports/IHazardousEventAttachmentStorageService";
 import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
+import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
 import { assertNonEmptyString } from "../assertNonEmptyString";
 import { assertNotEditLocked } from "../assertNotEditLocked";
@@ -20,7 +21,7 @@ export class DeleteHazardousEventAttachmentUseCase {
 	constructor(
 		private readonly hazardousEventRepository: Pick<
 			IHazardousEventRepository,
-			"findById"
+			"findById" | "touchUpdatedAt"
 		>,
 		private readonly attachmentRepository: Pick<
 			IHazardousEventAttachmentRepository,
@@ -30,6 +31,7 @@ export class DeleteHazardousEventAttachmentUseCase {
 			GetWorkflowInstanceByEntityUseCase,
 			"execute"
 		>,
+		private readonly transactionRunner: ITransactionRunner,
 		private readonly storageService?: Pick<
 			IHazardousEventAttachmentStorageService,
 			"deleteAttachmentFile"
@@ -55,14 +57,28 @@ export class DeleteHazardousEventAttachmentUseCase {
 		// Before the attachment lookup: a locked event must not reveal which ids exist (6n D20).
 		assertNotEditLocked(workflow, command.hazardousEventId);
 
-		const deleted = await this.attachmentRepository.delete(
-			command.hazardousEventId,
-			command.attachmentId,
-		);
-
-		if (!deleted) {
-			throw new NotFoundError("HazardousEventAttachment", command.attachmentId);
-		}
+		const deleted = await this.transactionRunner.run(async (tx) => {
+			// Lock parent and bump updatedAt before deleting so overlapping updates see a conflict (#885).
+			await this.hazardousEventRepository.touchUpdatedAt(
+				command.hazardousEventId,
+				command.tenantId,
+				new Date(),
+				tx,
+			);
+			const removed = await this.attachmentRepository.delete(
+				command.hazardousEventId,
+				command.attachmentId,
+				tx,
+			);
+			if (!removed) {
+				// Thrown inside the tx so touchUpdatedAt rolls back when the attachment does not exist.
+				throw new NotFoundError(
+					"HazardousEventAttachment",
+					command.attachmentId,
+				);
+			}
+			return removed;
+		});
 
 		if (this.storageService && deleted.fileKey) {
 			await this.storageService.deleteAttachmentFile(

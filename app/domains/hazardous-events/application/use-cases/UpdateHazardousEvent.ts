@@ -147,6 +147,13 @@ function extractCustomFieldDefinitionIds(
 	);
 }
 
+/** Ensures updatedAt strictly advances past any same-millisecond touchUpdatedAt bump (#885). */
+function nextMonotonicTimestamp(previous: Date | null): Date {
+	const nowMs = Date.now();
+	const prevMs = previous === null ? null : Math.trunc(previous.getTime());
+	return new Date(prevMs !== null && prevMs >= nowMs ? prevMs + 1 : nowMs);
+}
+
 function buildUpdatedEventProps(
 	existingEvent: HazardousEvent,
 	command: UpdateHazardousEventCommand,
@@ -345,7 +352,7 @@ export class UpdateHazardousEventUseCase {
 						command,
 						mergedHazardDriverIds,
 						mergedCustomFieldValues,
-						new Date(),
+						nextMonotonicTimestamp(existingEvent.updatedAt),
 						resolvedAttachments,
 					),
 					validHazardDriverIds,
@@ -356,6 +363,7 @@ export class UpdateHazardousEventUseCase {
 					updatedEvent,
 					existingEvent.updatedAt,
 					tx,
+					{ replaceAttachments: command.attachments !== undefined },
 				);
 
 				// Same tx as the update (Decision 6); oldValues is the pre-update row.

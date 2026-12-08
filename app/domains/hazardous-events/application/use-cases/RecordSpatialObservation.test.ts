@@ -129,6 +129,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		throw new Error("not used by RecordSpatialObservationUseCase's own tests");
 	}
 
+	async touchUpdatedAt(): Promise<never> {
+		throw new Error("not used by RecordSpatialObservationUseCase's own tests");
+	}
+
 	async delete(): Promise<void> {
 		throw new Error("not used by RecordSpatialObservationUseCase's own tests");
 	}

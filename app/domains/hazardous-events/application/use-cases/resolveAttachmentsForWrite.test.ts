@@ -143,6 +143,34 @@ describe("resolveAttachmentsForWrite", () => {
 		expect(port.promote).not.toHaveBeenCalled();
 	});
 
+	it("preserves existing.id when an existingFile input carries a blank id", async () => {
+		const port = makeFakePort();
+		const blankInput: HazardousEventAttachmentInput = {
+			kind: "existingFile",
+			id: "",
+			title: "CSV retained",
+			tag: null,
+			fileKey: existingFile.fileKey as string,
+		};
+		const whitespaceInput: HazardousEventAttachmentInput = {
+			kind: "existingFile",
+			id: "   ",
+			title: "Whitespace retained",
+			tag: null,
+			fileKey: existingFile.fileKey as string,
+		};
+
+		const result = await resolveAttachmentsForWrite(
+			[blankInput, whitespaceInput],
+			[existingFile],
+			port,
+			{ tenantId: "tenant-1", ownerId: "event-1" },
+		);
+
+		expect(result.attachments[0].id).toBe(existingFile.id);
+		expect(result.attachments[1].id).toBe(existingFile.id);
+	});
+
 	it("throws ValidationError when an existingFile input's fileKey matches no existing attachment", async () => {
 		const port = makeFakePort();
 		const input: HazardousEventAttachmentInput = {

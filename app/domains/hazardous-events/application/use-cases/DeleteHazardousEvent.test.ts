@@ -177,6 +177,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		throw new Error("not used by DeleteHazardousEventUseCase's own tests");
 	}
 
+	async touchUpdatedAt(): Promise<never> {
+		throw new Error("not used by DeleteHazardousEventUseCase's own tests");
+	}
+
 	async findCurrentSpatialObservation(): Promise<never> {
 		throw new Error("not used by DeleteHazardousEventUseCase's own tests");
 	}

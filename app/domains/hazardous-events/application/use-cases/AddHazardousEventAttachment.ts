@@ -9,6 +9,7 @@ import type { IHazardousEventAttachmentStorageService } from "../ports/IHazardou
 import type { ISpecificHazardTaxonomyRepository } from "../ports/ISpecificHazardTaxonomyRepository";
 import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
+import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
 import { assertNonEmptyString } from "../assertNonEmptyString";
 import { assertNotEditLocked } from "../assertNotEditLocked";
@@ -88,13 +89,14 @@ export class AddHazardousEventAttachmentUseCase {
 	constructor(
 		private readonly hazardousEventRepository: Pick<
 			IHazardousEventRepository,
-			"findById"
+			"findById" | "touchUpdatedAt"
 		>,
 		private readonly attachmentRepository: IHazardousEventAttachmentRepository,
 		private readonly getWorkflowInstanceByEntityUseCase: Pick<
 			GetWorkflowInstanceByEntityUseCase,
 			"execute"
 		>,
+		private readonly transactionRunner: ITransactionRunner,
 		private readonly storageService?: Pick<
 			IHazardousEventAttachmentStorageService,
 			"storeAttachmentFile" | "deleteAttachmentFile"
@@ -228,7 +230,16 @@ export class AddHazardousEventAttachmentUseCase {
 
 		let record: HazardousEventAttachmentRecord;
 		try {
-			record = await this.attachmentRepository.insert(attachmentToInsert);
+			record = await this.transactionRunner.run(async (tx) => {
+				// Lock parent and bump updatedAt before inserting so overlapping updates see a conflict (#885).
+				await this.hazardousEventRepository.touchUpdatedAt(
+					command.hazardousEventId,
+					command.tenantId,
+					new Date(),
+					tx,
+				);
+				return this.attachmentRepository.insert(attachmentToInsert, tx);
+			});
 		} catch (err) {
 			if (storedFileKey && this.storageService) {
 				try {

@@ -1510,7 +1510,7 @@ describe("DrizzleHazardousEventRepository", () => {
 				await seedCustomFieldDefinition(tenantId);
 			const newCustomFieldDefinitionId =
 				await seedCustomFieldDefinition(tenantId);
-			// Kept across original -> changed: a missing DELETE before reinsert hits this PK (23505).
+			// Kept across update() via syncAttachments().
 			const sharedAttachmentId = randomUUID();
 			const id = randomUUID();
 			const repo = new DrizzleHazardousEventRepository(dr);
@@ -1555,7 +1555,10 @@ describe("DrizzleHazardousEventRepository", () => {
 				],
 			};
 			const original = makeHazardousEventEntity(originalProps);
-			await repo.insert(original);
+			const persistedOriginal = await repo.insert(original);
+			const persistedSharedId = persistedOriginal.attachments.find(
+				(a) => a.fileKey === "key-shared",
+			)!.id;
 
 			const addedAttachmentId = randomUUID();
 			const changedProps = {
@@ -1565,7 +1568,7 @@ describe("DrizzleHazardousEventRepository", () => {
 				updatedAt: new Date("2026-01-02T00:00:00Z"),
 				attachments: [
 					{
-						id: sharedAttachmentId,
+						id: persistedSharedId,
 						title: "Shared",
 						type: "File" as const,
 						url: null,
@@ -1607,9 +1610,17 @@ describe("DrizzleHazardousEventRepository", () => {
 			const found = await repo.findById(id, tenantId);
 			expectScalarFieldsMatch(found, changedProps);
 			expect(found.hazardDriverIds).toEqual([newDriverId]);
-			// Keyed on fileKey, not id -- the repository mints a fresh id per attachment row on
-			// every write (design.md Decision 6), so sharedAttachmentId/addedAttachmentId (the
-			// submitted ids) never appear in the persisted row.
+			const sharedAfter = found.attachments.find(
+				(a) => a.fileKey === "key-shared",
+			);
+			const addedAfter = found.attachments.find(
+				(a) => a.fileKey === "key-added",
+			);
+			expect(sharedAfter?.id).toBe(persistedSharedId);
+			expect(addedAfter?.id).toMatch(
+				/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+			);
+			expect(addedAfter?.id).not.toBe(addedAttachmentId);
 			expect(found.attachments.map((a) => a.fileKey).sort()).toEqual(
 				["key-added", "key-shared"].sort(),
 			);
@@ -1625,6 +1636,249 @@ describe("DrizzleHazardousEventRepository", () => {
 					value: "new-custom-value",
 				},
 			]);
+		});
+
+		it("leaves attachment rows, IDs, and createdAt untouched when replaceAttachments is false", async () => {
+			const tenantId = (await seedCountryAccount()) as string;
+			const specificHazardId = await seedSpecificHazard();
+			const id = randomUUID();
+			const repo = new DrizzleHazardousEventRepository(dr);
+			const inserted = await repo.insert(
+				makeHazardousEventEntity({
+					...baseNewEventProps(id, tenantId, specificHazardId),
+					attachments: [
+						{
+							id: randomUUID(),
+							title: "Existing link",
+							type: "Link" as const,
+							url: "https://example.com/1",
+							tag: null,
+							fileKey: null,
+							fileName: null,
+							fileType: null,
+							fileSize: null,
+						},
+					],
+				}),
+			);
+			const existingAttachmentId = inserted.attachments[0].id;
+			const [beforeRow] = await dr
+				.select()
+				.from(hazardousEventAttachmentTable)
+				.where(eq(hazardousEventAttachmentTable.id, existingAttachmentId));
+
+			const changed = makeHazardousEventEntity({
+				...baseNewEventProps(id, tenantId, specificHazardId),
+				description: "scalar only update",
+				updatedAt: new Date("2026-01-03T00:00:00Z"),
+				attachments: [],
+			});
+			const updated = await repo.update(
+				changed,
+				inserted.updatedAt,
+				undefined,
+				{
+					replaceAttachments: false,
+				},
+			);
+
+			expect(updated.description).toBe("scalar only update");
+			expect(updated.attachments).toEqual(inserted.attachments);
+			const [afterRow] = await dr
+				.select()
+				.from(hazardousEventAttachmentTable)
+				.where(eq(hazardousEventAttachmentTable.id, existingAttachmentId));
+			expect(afterRow).toEqual(beforeRow);
+		});
+
+		it("preserves owned attachment IDs and createdAt in place while minting fresh UUIDs for new, blank, non-UUID, duplicate, and foreign IDs", async () => {
+			const tenantId = (await seedCountryAccount()) as string;
+			const specificHazardId = await seedSpecificHazard();
+			const eventId = randomUUID();
+			const foreignEventId = randomUUID();
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			const persistedMain = await repo.insert(
+				makeHazardousEventEntity({
+					...baseNewEventProps(eventId, tenantId, specificHazardId),
+					attachments: [
+						{
+							id: randomUUID(),
+							title: "Kept link",
+							type: "Link" as const,
+							url: "https://example.com/kept",
+							tag: null,
+							fileKey: null,
+							fileName: null,
+							fileType: null,
+							fileSize: null,
+						},
+						{
+							id: randomUUID(),
+							title: "Removed link",
+							type: "Link" as const,
+							url: "https://example.com/removed",
+							tag: null,
+							fileKey: null,
+							fileName: null,
+							fileType: null,
+							fileSize: null,
+						},
+					],
+				}),
+			);
+			const persistedForeign = await repo.insert(
+				makeHazardousEventEntity({
+					...baseNewEventProps(foreignEventId, tenantId, specificHazardId),
+					attachments: [
+						{
+							id: randomUUID(),
+							title: "Foreign link",
+							type: "Link" as const,
+							url: "https://example.com/foreign",
+							tag: null,
+							fileKey: null,
+							fileName: null,
+							fileType: null,
+							fileSize: null,
+						},
+					],
+				}),
+			);
+
+			const keptId = persistedMain.attachments.find(
+				(a) => a.title === "Kept link",
+			)!.id;
+			const foreignId = persistedForeign.attachments[0].id;
+			const [keptBefore] = await dr
+				.select()
+				.from(hazardousEventAttachmentTable)
+				.where(eq(hazardousEventAttachmentTable.id, keptId));
+
+			const updateTime = new Date(
+				(keptBefore.updatedAt?.getTime() ?? Date.now()) + 60_000,
+			);
+			const changed = makeHazardousEventEntity({
+				...baseNewEventProps(eventId, tenantId, specificHazardId),
+				updatedAt: updateTime,
+				attachments: [
+					{
+						id: keptId,
+						title: "Kept link renamed",
+						type: "Link" as const,
+						url: "https://example.com/kept-v2",
+						tag: [{ id: "s1", name: "Sector" }],
+						fileKey: null,
+						fileName: null,
+						fileType: null,
+						fileSize: null,
+					},
+					{
+						id: keptId,
+						title: "Duplicate id item",
+						type: "Link" as const,
+						url: "https://example.com/dup",
+						tag: null,
+						fileKey: null,
+						fileName: null,
+						fileType: null,
+						fileSize: null,
+					},
+					{
+						id: foreignId,
+						title: "Claimed foreign id",
+						type: "Link" as const,
+						url: "https://example.com/forged",
+						tag: null,
+						fileKey: null,
+						fileName: null,
+						fileType: null,
+						fileSize: null,
+					},
+					{
+						id: "temp-widget-1",
+						title: "Temp widget id",
+						type: "Link" as const,
+						url: "https://example.com/temp",
+						tag: null,
+						fileKey: null,
+						fileName: null,
+						fileType: null,
+						fileSize: null,
+					},
+					{
+						id: "",
+						title: "Blank CSV id",
+						type: "Link" as const,
+						url: "https://example.com/blank",
+						tag: null,
+						fileKey: null,
+						fileName: null,
+						fileType: null,
+						fileSize: null,
+					},
+				],
+			});
+
+			const updated = await repo.update(
+				changed,
+				persistedMain.updatedAt,
+				undefined,
+				{ replaceAttachments: true },
+			);
+
+			const keptAfter = updated.attachments.find(
+				(a) => a.title === "Kept link renamed",
+			)!;
+			expect(keptAfter.id).toBe(keptId);
+			expect(keptAfter.url).toBe("https://example.com/kept-v2");
+			expect(keptAfter.tag).toEqual([{ id: "s1", name: "Sector" }]);
+			const [keptRowAfter] = await dr
+				.select()
+				.from(hazardousEventAttachmentTable)
+				.where(eq(hazardousEventAttachmentTable.id, keptId));
+			expect(keptRowAfter.createdAt.getTime()).toBe(
+				keptBefore.createdAt.getTime(),
+			);
+			expect(keptRowAfter.updatedAt?.getTime()).toBe(
+				changed.updatedAt!.getTime(),
+			);
+			expect(keptRowAfter.updatedAt?.getTime()).toBeGreaterThan(
+				keptBefore.updatedAt!.getTime(),
+			);
+
+			const dupAfter = updated.attachments.find(
+				(a) => a.title === "Duplicate id item",
+			)!;
+			const foreignClaimedAfter = updated.attachments.find(
+				(a) => a.title === "Claimed foreign id",
+			)!;
+			const tempAfter = updated.attachments.find(
+				(a) => a.title === "Temp widget id",
+			)!;
+			const blankAfter = updated.attachments.find(
+				(a) => a.title === "Blank CSV id",
+			)!;
+			for (const item of [
+				dupAfter,
+				foreignClaimedAfter,
+				tempAfter,
+				blankAfter,
+			]) {
+				expect(item.id).toMatch(
+					/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+				);
+				expect(item.id).not.toBe(keptId);
+				expect(item.id).not.toBe(foreignId);
+			}
+			expect(
+				updated.attachments.find((a) => a.title === "Removed link"),
+			).toBeUndefined();
+
+			const foreignReloaded = await repo.findById(foreignEventId, tenantId);
+			expect(foreignReloaded.attachments).toHaveLength(1);
+			expect(foreignReloaded.attachments[0].id).toBe(foreignId);
+			expect(foreignReloaded.attachments[0].title).toBe("Foreign link");
 		});
 
 		it("accepts a null expectedUpdatedAt for a row never updated since insert()", async () => {
@@ -1990,6 +2244,93 @@ describe("DrizzleHazardousEventRepository", () => {
 			// Rollback must restore the original collection, not leave it empty post-delete.
 			const found = await repo.findById(id, tenantId);
 			expect(found.hazardDriverIds).toEqual([keptDriverId]);
+		});
+	});
+
+	describe("touchUpdatedAt", () => {
+		it("sets updatedAt when previously null and advances monotonically within the same millisecond", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+			const initial = await repo.findById(id, tenantId);
+			expect(initial.updatedAt).toBeNull();
+
+			const t1 = new Date("2026-01-02T03:04:05.123Z");
+			await dr.transaction(async (tx) => {
+				await repo.touchUpdatedAt(id, tenantId, t1, tx);
+			});
+			const afterFirst = await repo.findById(id, tenantId);
+			expect(afterFirst.updatedAt?.getTime()).toBe(t1.getTime());
+
+			// Same millisecond call must still advance monotonically so optimistic locks trigger.
+			await dr.transaction(async (tx) => {
+				await repo.touchUpdatedAt(id, tenantId, t1, tx);
+			});
+			const afterSecond = await repo.findById(id, tenantId);
+			expect(afterSecond.updatedAt?.getTime()).toBe(t1.getTime() + 1);
+
+			await dr.transaction(async (tx) => {
+				await repo.touchUpdatedAt(id, tenantId, t1, tx);
+			});
+			const afterThird = await repo.findById(id, tenantId);
+			expect(afterThird.updatedAt?.getTime()).toBe(t1.getTime() + 2);
+		});
+
+		it("respects millisecond bump and optimistic-lock equality under non-UTC PostgreSQL session TIME ZONE", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const repo = new DrizzleHazardousEventRepository(dr);
+			const t1 = new Date("2026-01-02T03:04:05.123Z");
+
+			await dr.execute(sql`SET TIME ZONE 'Asia/Kolkata'`);
+			try {
+				await dr.transaction(async (tx) => {
+					await repo.touchUpdatedAt(id, tenantId, t1, tx);
+				});
+				const afterFirst = await repo.findById(id, tenantId);
+				expect(afterFirst.updatedAt?.getTime()).toBe(t1.getTime());
+
+				await dr.transaction(async (tx) => {
+					await repo.touchUpdatedAt(id, tenantId, t1, tx);
+				});
+				const afterSecond = await repo.findById(id, tenantId);
+				expect(afterSecond.updatedAt?.getTime()).toBe(t1.getTime() + 1);
+
+				const next = makeHazardousEventEntity({
+					...baseNewEventProps(id, tenantId, afterSecond.specificHazardId),
+					description: "after non-UTC touch",
+					updatedAt: new Date("2026-01-02T03:04:06.000Z"),
+				});
+				const updated = await repo.update(next, afterSecond.updatedAt);
+				expect(updated.description).toBe("after non-UTC touch");
+			} finally {
+				await dr.execute(sql`RESET TIME ZONE`);
+			}
+		});
+
+		it("throws NotFoundError for missing, foreign-tenant, or malformed IDs without poisoning tx", async () => {
+			const { id, tenantId } = await seedRawHazardousEvent();
+			const otherTenantId = (await seedCountryAccount()) as string;
+			const repo = new DrizzleHazardousEventRepository(dr);
+
+			await expect(
+				dr.transaction((tx) =>
+					repo.touchUpdatedAt(randomUUID(), tenantId, new Date(), tx),
+				),
+			).rejects.toThrow(NotFoundError);
+
+			await expect(
+				dr.transaction((tx) =>
+					repo.touchUpdatedAt(id, otherTenantId, new Date(), tx),
+				),
+			).rejects.toThrow(NotFoundError);
+
+			await dr.transaction(async (tx) => {
+				await expect(
+					repo.touchUpdatedAt("not-a-uuid", tenantId, new Date(), tx),
+				).rejects.toThrow(NotFoundError);
+				// Transaction must remain usable after catching malformed-id NotFoundError.
+				const stillReadable = await repo.findById(id, tenantId, tx);
+				expect(stillReadable.id).toBe(id);
+			});
 		});
 	});
 

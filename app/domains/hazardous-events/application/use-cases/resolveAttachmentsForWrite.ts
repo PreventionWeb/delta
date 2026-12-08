@@ -73,7 +73,8 @@ export async function resolveAttachmentsForWrite(
 			keptFileKeys.add(input.fileKey);
 			resolved.push({
 				...existing,
-				id: input.id,
+				// CSV updates emit id: "" (attachmentsCsv.ts); preserve existing.id so syncAttachments keeps the row UUID.
+				id: input.id.trim().length > 0 ? input.id : existing.id,
 				title: input.title,
 				tag: input.tag,
 			});

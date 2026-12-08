@@ -435,7 +435,7 @@ describe("RecordSpatialObservationUseCase workflow edit lock (6n)", () => {
 			vi.spyOn(harness.hazardousEventRepository, "update").mockImplementation(
 				async (...args) => {
 					const saved = await update(...args);
-					const tx = args.at(-1) as Tx;
+					const tx = args[2] as Tx;
 					await tx
 						.update(workflowInstanceTable)
 						.set({ status: "SUBMITTED" })

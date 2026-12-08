@@ -242,6 +242,7 @@ describe("HazardousEventsModule", () => {
 				hazardousEventRepository: unknown;
 				attachmentRepository: unknown;
 				getWorkflowInstanceByEntityUseCase: unknown;
+				transactionRunner: unknown;
 				storageService: unknown;
 				taxonomyRepository: unknown;
 				auditLogPort: unknown;
@@ -255,6 +256,7 @@ describe("HazardousEventsModule", () => {
 			expect(fields.getWorkflowInstanceByEntityUseCase).toBe(
 				module.get(GetWorkflowInstanceByEntityUseCase),
 			);
+			expect(fields.transactionRunner).toBe(module.get(TRANSACTION_RUNNER));
 			expect(fields.storageService).toBe(
 				module.get(HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE),
 			);
@@ -278,6 +280,7 @@ describe("HazardousEventsModule", () => {
 				hazardousEventRepository: unknown;
 				attachmentRepository: unknown;
 				getWorkflowInstanceByEntityUseCase: unknown;
+				transactionRunner: unknown;
 				storageService: unknown;
 				auditLogPort: unknown;
 			};
@@ -290,6 +293,7 @@ describe("HazardousEventsModule", () => {
 			expect(fields.getWorkflowInstanceByEntityUseCase).toBe(
 				module.get(GetWorkflowInstanceByEntityUseCase),
 			);
+			expect(fields.transactionRunner).toBe(module.get(TRANSACTION_RUNNER));
 			expect(fields.storageService).toBe(
 				module.get(HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE),
 			);

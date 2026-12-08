@@ -5,9 +5,12 @@ import {
 } from "../../domain/HazardousEvent";
 import {
 	AuthorizationError,
+	ConflictError,
 	NotFoundError,
 	ValidationError,
 } from "~/shared/errors";
+import type { Tx } from "~/db.server";
+import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import type {
 	GetWorkflowInstanceByEntityQuery,
@@ -105,12 +108,39 @@ class FakeWorkflowLookup implements Pick<
 }
 
 function createHarness(workflow: WorkflowInstance | Error | null = null) {
+	const callOrder: string[] = [];
+	const fakeTx = { id: "fake-tx" } as unknown as Tx;
+	let committedBumpCount = 0;
+	let pendingBump = false;
+
 	const findById = vi.fn(async (id: string, tenantId: string) => {
 		if (id !== eventProps.id || tenantId !== eventProps.tenantId) {
 			throw new NotFoundError("HazardousEvent", id);
 		}
 		return HazardousEvent.create(eventProps, new Set(), new Set());
 	});
+	const touchUpdatedAt = vi.fn(
+		async (_id: string, _tenantId: string, _now: Date, _tx: Tx) => {
+			callOrder.push("touchUpdatedAt");
+			pendingBump = true;
+		},
+	);
+	const transactionRunner: ITransactionRunner = {
+		run: vi.fn(async (fn) => {
+			pendingBump = false;
+			try {
+				const result = await fn(fakeTx);
+				if (pendingBump) {
+					committedBumpCount += 1;
+					pendingBump = false;
+				}
+				return result;
+			} catch (err) {
+				pendingBump = false;
+				throw err;
+			}
+		}),
+	};
 	const attachmentRepository = {
 		insert: vi.fn(
 			async (
@@ -118,11 +148,15 @@ function createHarness(workflow: WorkflowInstance | Error | null = null) {
 					HazardousEventAttachmentRecord,
 					"createdAt" | "updatedAt"
 				>,
-			): Promise<HazardousEventAttachmentRecord> => ({
-				...attachment,
-				createdAt: new Date("2026-01-03T00:00:00.000Z"),
-				updatedAt: new Date("2026-01-03T00:00:00.000Z"),
-			}),
+				_tx?: Tx,
+			): Promise<HazardousEventAttachmentRecord> => {
+				callOrder.push("insert");
+				return {
+					...attachment,
+					createdAt: new Date("2026-01-03T00:00:00.000Z"),
+					updatedAt: new Date("2026-01-03T00:00:00.000Z"),
+				};
+			},
 		),
 		findByHazardousEventId: vi.fn(async () => []),
 		findById: vi.fn(async () => null),
@@ -153,15 +187,21 @@ function createHarness(workflow: WorkflowInstance | Error | null = null) {
 	const auditLogPort = { record: vi.fn(async (_entry: AuditLogEntry) => {}) };
 	const workflowLookup = new FakeWorkflowLookup(workflow);
 	const useCase = new AddHazardousEventAttachmentUseCase(
-		{ findById },
+		{ findById, touchUpdatedAt },
 		attachmentRepository,
 		workflowLookup,
+		transactionRunner,
 		storageService,
 		taxonomyRepository,
 		auditLogPort,
 	);
 	return {
+		callOrder,
+		fakeTx,
+		getCommittedBumpCount: () => committedBumpCount,
 		findById,
+		touchUpdatedAt,
+		transactionRunner,
 		attachmentRepository,
 		storageService,
 		taxonomyRepository,
@@ -227,6 +267,7 @@ function expectNoWork(harness: Harness) {
 	expect(harness.taxonomyRepository.findSectorsByIds).not.toHaveBeenCalled();
 	expect(harness.storageService.storeAttachmentFile).not.toHaveBeenCalled();
 	expect(harness.storageService.deleteAttachmentFile).not.toHaveBeenCalled();
+	expect(harness.touchUpdatedAt).not.toHaveBeenCalled();
 	expect(harness.attachmentRepository.insert).not.toHaveBeenCalled();
 	expect(harness.auditLogPort.record).not.toHaveBeenCalled();
 }
@@ -464,6 +505,65 @@ describe("AddHazardousEventAttachmentUseCase: workflow edit lock (6n D20)", () =
 		const error = await captureRejection(harness.useCase.execute(fileCommand));
 
 		expect(error).toBe(failure);
+		expect(harness.storageService.deleteAttachmentFile.mock.calls).toEqual([
+			["stored-key", "tenant-1", "he-1"],
+		]);
+		expect(harness.auditLogPort.record).not.toHaveBeenCalled();
+	});
+});
+
+describe("AddHazardousEventAttachmentUseCase: optimistic-lock transaction (#885)", () => {
+	it.each(KINDS)(
+		"touches parent updatedAt before inserting %s inside the same transaction",
+		async (_kind, command) => {
+			const harness = createHarness(makeWorkflowIn("DRAFT"));
+
+			await harness.useCase.execute(command);
+
+			expect(harness.callOrder).toEqual(["touchUpdatedAt", "insert"]);
+			expect(harness.getCommittedBumpCount()).toBe(1);
+			expect(harness.touchUpdatedAt).toHaveBeenCalledWith(
+				"he-1",
+				"tenant-1",
+				expect.any(Date),
+				harness.fakeTx,
+			);
+			expect(harness.attachmentRepository.insert).toHaveBeenCalledWith(
+				expect.objectContaining({ hazardousEventId: "he-1" }),
+				harness.fakeTx,
+			);
+		},
+	);
+
+	it("cleans up the stored file and skips insert when touchUpdatedAt throws NotFoundError", async () => {
+		const harness = createHarness(makeWorkflowIn("DRAFT"));
+		const notFound = new NotFoundError("HazardousEvent", "he-1");
+		harness.touchUpdatedAt.mockRejectedValueOnce(notFound);
+
+		const error = await captureRejection(harness.useCase.execute(fileCommand));
+
+		expect(error).toBe(notFound);
+		expect(harness.attachmentRepository.insert).not.toHaveBeenCalled();
+		expect(harness.getCommittedBumpCount()).toBe(0);
+		expect(harness.storageService.deleteAttachmentFile.mock.calls).toEqual([
+			["stored-key", "tenant-1", "he-1"],
+		]);
+	});
+
+	it("rolls back touchUpdatedAt and cleans up the stored file when insert throws ConflictError", async () => {
+		const harness = createHarness(makeWorkflowIn("DRAFT"));
+		const conflict = new ConflictError(
+			"HazardousEventAttachment already exists",
+			{
+				id: "dup-id",
+			},
+		);
+		harness.attachmentRepository.insert.mockRejectedValueOnce(conflict);
+
+		const error = await captureRejection(harness.useCase.execute(fileCommand));
+
+		expect(error).toBe(conflict);
+		expect(harness.getCommittedBumpCount()).toBe(0);
 		expect(harness.storageService.deleteAttachmentFile.mock.calls).toEqual([
 			["stored-key", "tenant-1", "he-1"],
 		]);

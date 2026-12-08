@@ -29,7 +29,10 @@ import {
 } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { IWorkflowRepository } from "~/domains/validation-workflow/application/ports/IWorkflowRepository";
 import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
-import type { IHazardousEventRepository } from "../ports/IHazardousEventRepository";
+import type {
+	HazardousEventUpdateOptions,
+	IHazardousEventRepository,
+} from "../ports/IHazardousEventRepository";
 import type { ICausalChainRepository } from "../ports/ICausalChainRepository";
 import type { IHazardTaxonomyRepository } from "../ports/IHazardTaxonomyRepository";
 import type {
@@ -126,6 +129,7 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		entity: HazardousEvent;
 		expectedUpdatedAt: Date | null;
 		tx?: Tx;
+		options?: HazardousEventUpdateOptions;
 	}[] = [];
 	readonly findByIdCalls: { id: string; tenantId: string }[] = [];
 	private readonly store = new Map<string, HazardousEvent>();
@@ -207,8 +211,9 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		entity: HazardousEvent,
 		expectedUpdatedAt: Date | null,
 		tx?: Tx,
+		options?: HazardousEventUpdateOptions,
 	): Promise<HazardousEvent> {
-		this.updateCalls.push({ entity, expectedUpdatedAt, tx });
+		this.updateCalls.push({ entity, expectedUpdatedAt, tx, options });
 		const key = this.key(entity.id, entity.tenantId);
 		const current = this.store.get(key);
 		if (current === undefined) {
@@ -232,6 +237,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		this.store.set(key, entity);
 		this.callLog.push("hazardousEvent.update");
 		return entity;
+	}
+
+	async touchUpdatedAt(): Promise<never> {
+		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
 	}
 }
 
@@ -2948,5 +2957,90 @@ describe("UpdateHazardousEventUseCase: workflow edit lock (6n)", () => {
 			]);
 			expectNoSideEffects(harness);
 		});
+	});
+});
+
+describe("UpdateHazardousEventUseCase: replaceAttachments option (#885/#886)", () => {
+	it("passes { replaceAttachments: false } when command.attachments is omitted", async () => {
+		const existing = makeEvent();
+		const harness = createHarness({
+			seedEvents: [existing],
+			seedWorkflows: [makeWorkflow("event-A")],
+		});
+
+		await harness.useCase.execute(
+			makeCommand({
+				id: "event-A",
+				tenantId: "tenant-1",
+				description: "Updated description",
+			}),
+		);
+
+		expect(harness.hazardousEventRepository.updateCalls).toHaveLength(1);
+		expect(harness.hazardousEventRepository.updateCalls[0].options).toEqual({
+			replaceAttachments: false,
+		});
+	});
+
+	it.each([
+		{
+			label: "empty array",
+			attachments: [],
+		},
+		{
+			label: "non-empty array",
+			attachments: [
+				{
+					kind: "link" as const,
+					id: "link-1",
+					title: "Link",
+					tag: null,
+					url: "https://example.com",
+				},
+			],
+		},
+	])(
+		"passes { replaceAttachments: true } when command.attachments is $label",
+		async ({ attachments }) => {
+			const existing = makeEvent();
+			const harness = createHarness({
+				seedEvents: [existing],
+				seedWorkflows: [makeWorkflow("event-A")],
+			});
+
+			await harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					attachments,
+				}),
+			);
+
+			expect(harness.hazardousEventRepository.updateCalls).toHaveLength(1);
+			expect(harness.hazardousEventRepository.updateCalls[0].options).toEqual({
+				replaceAttachments: true,
+			});
+		},
+	);
+
+	it("advances persisted updatedAt monotonically when existingEvent.updatedAt already equals wall-clock now", async () => {
+		const sameMs = new Date("2026-02-01T10:00:00.000Z");
+		vi.useFakeTimers();
+		vi.setSystemTime(sameMs);
+		try {
+			const existing = makeEvent({ updatedAt: sameMs });
+			const harness = createHarness({
+				seedEvents: [existing],
+				seedWorkflows: [makeWorkflow("event-A")],
+			});
+
+			const dto = await harness.useCase.execute(
+				makeCommand({ id: "event-A", tenantId: "tenant-1" }),
+			);
+
+			expect(dto.updatedAt).toBe("2026-02-01T10:00:00.001Z");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

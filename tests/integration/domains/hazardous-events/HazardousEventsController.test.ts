@@ -1000,6 +1000,71 @@ describe("HazardousEventsController", () => {
 			expect(fs.existsSync(diskPath)).toBe(false);
 		});
 
+		it("preserves link attachment ID across PUT /api/v2/hazardous-events/:id so DELETE succeeds (#886)", async () => {
+			const createLinkRes = await request
+				.post(`/api/v2/hazardous-events/${eventId}/attachments/links`)
+				.set("X-Auth", apiKeyEditorA)
+				.send({
+					title: "Survives PUT",
+					url: "https://example.org/survives-put",
+				});
+			expect(createLinkRes.status).toBe(201);
+			const attachmentId = createLinkRes.body.id as string;
+
+			const putRes = await request
+				.put(`/api/v2/hazardous-events/${eventId}`)
+				.set("X-Auth", apiKeyEditorA)
+				.send({ description: "Updated after link added" });
+			expect(putRes.status).toBe(200);
+
+			const deleteRes = await request
+				.delete(
+					`/api/v2/hazardous-events/${eventId}/attachments/${attachmentId}`,
+				)
+				.set("X-Auth", apiKeyEditorA);
+			expect(deleteRes.status).toBe(204);
+
+			const listRes = await request
+				.get(`/api/v2/hazardous-events/${eventId}/attachments`)
+				.set("X-Auth", apiKeyEditorA);
+			expect(listRes.status).toBe(200);
+			expect(
+				listRes.body.some((a: { id: string }) => a.id === attachmentId),
+			).toBe(false);
+		});
+
+		it("preserves file attachment ID across PUT /api/v2/hazardous-events/:id for download and DELETE (#886)", async () => {
+			const fileBuffer = Buffer.from("%PDF-1.4 survives PUT download");
+			const uploadRes = await request
+				.post(`/api/v2/hazardous-events/${eventId}/attachments/files`)
+				.set("X-Auth", apiKeyEditorA)
+				.field("title", "File Survives PUT")
+				.attach("file", fileBuffer, "survives_put.pdf");
+			expect(uploadRes.status).toBe(201);
+			const attachmentId = uploadRes.body.id as string;
+
+			const putRes = await request
+				.put(`/api/v2/hazardous-events/${eventId}`)
+				.set("X-Auth", apiKeyEditorA)
+				.send({ description: "Updated after file uploaded" });
+			expect(putRes.status).toBe(200);
+
+			const downloadRes = await request
+				.get(
+					`/api/v2/hazardous-events/${eventId}/attachments/${attachmentId}/download`,
+				)
+				.set("X-Auth", apiKeyEditorA);
+			expect(downloadRes.status).toBe(200);
+			expect(Buffer.from(downloadRes.body)).toEqual(fileBuffer);
+
+			const deleteRes = await request
+				.delete(
+					`/api/v2/hazardous-events/${eventId}/attachments/${attachmentId}`,
+				)
+				.set("X-Auth", apiKeyEditorA);
+			expect(deleteRes.status).toBe(204);
+		});
+
 		it("POST /attachments/files defaults title to original filename when omitted", async () => {
 			const fileBuffer = Buffer.from("sample doc content");
 			const res = await request

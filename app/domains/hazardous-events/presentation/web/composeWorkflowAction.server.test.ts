@@ -566,6 +566,7 @@ describe("a workflow that becomes corrupt after the save (6n D13)", () => {
 				saveSpatialObservation: unused,
 				insert: unused,
 				update: unused,
+				touchUpdatedAt: unused,
 			},
 			{ execute: () => repository.findByEntity() },
 			{ findNamesByIds: vi.fn().mockResolvedValue(new Map()) },
