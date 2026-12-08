@@ -101,6 +101,8 @@ const SUCCESS: HazardousEventCsvImportResult = {
 	created: 3,
 	updated: 2,
 	unchanged: 1,
+	skippedCount: 0,
+	skippedRows: [],
 	ignoredColumns: [],
 };
 
@@ -684,5 +686,141 @@ describe("HazardousEventCsvImportPage: Gate 9 follow-ups", () => {
 		const alert = screen.getByRole("alert");
 		expect(alert.className).toContain("focus-visible:outline-2");
 		expect(alert.className).not.toMatch(/(^|\s)focus:/);
+	});
+});
+
+describe("HazardousEventCsvImportPage: skipped rows (6n D18)", () => {
+	const skipped = (lines: number[], skippedCount = lines.length) => ({
+		...SUCCESS,
+		skippedCount,
+		skippedRows: lines.map((line) => ({
+			line,
+			code: "workflow_corrupted" as const,
+		})),
+	});
+	const EN_MESSAGE =
+		"The workflow status of this event could not be read. Contact support to have the record checked.";
+
+	const items = () =>
+		within(screen.getByRole("status"))
+			.getAllByRole("listitem")
+			.map((item) => item.textContent);
+
+	it("lists one skipped row after the counts line, inside role=status", async () => {
+		await renderPage({ result: skipped([3]) });
+
+		const status = screen.getByRole("status");
+		expect([...status.querySelectorAll("p")].map((p) => p.textContent)).toEqual(
+			["3 events created, 2 updated, 1 unchanged.", "1 row was not imported:"],
+		);
+		expect(items()).toEqual([`Line 3: ${EN_MESSAGE}`]);
+		expect(within(status).getByRole("list").className).toBe("list-disc pl-6");
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it("lists several skipped rows in file order, with the plural summary", async () => {
+		await renderPage({ result: skipped([3, 7]) });
+
+		expect(screen.getByRole("status").textContent).toContain(
+			"2 rows were not imported:",
+		);
+		expect(items()).toEqual([`Line 3: ${EN_MESSAGE}`, `Line 7: ${EN_MESSAGE}`]);
+	});
+
+	it.each([
+		[[3], "1 ligne n'a pas été importée :"],
+		[[3, 7], "2 lignes n'ont pas été importées :"],
+	])("renders the French copy for lines %j", async (lines, summary) => {
+		await renderPage({ lang: "fr", result: skipped(lines) });
+
+		expect(screen.getByRole("status").textContent).toContain(summary);
+		expect(items()).toEqual(
+			lines.map(
+				(line) =>
+					`Ligne ${line} : Le statut de flux de travail de cet événement n'a pas pu être lu. Contactez le support pour faire vérifier l'enregistrement.`,
+			),
+		);
+	});
+
+	it("shows no list when nothing was skipped", async () => {
+		await renderPage({ result: SUCCESS });
+
+		const status = screen.getByRole("status");
+		expect(within(status).queryByRole("list")).toBeNull();
+		expect(status.textContent).not.toContain("not imported");
+	});
+
+	it("shows zero counts and the list, with no failure summary, when every row was skipped", async () => {
+		await renderPage({
+			result: { ...skipped([2, 3]), created: 0, updated: 0, unchanged: 0 },
+		});
+
+		expect(screen.getByRole("status").textContent).toContain(
+			"0 events created, 0 updated, 0 unchanged.",
+		);
+		expect(items()).toHaveLength(2);
+		expect(screen.queryByRole("alert")).toBeNull();
+	});
+
+	it.each([
+		["en", 250, "…and 50 more rows."],
+		["en", 201, "…and 1 more row."],
+		["fr", 250, "…et 50 autres lignes."],
+		["fr", 201, "…et 1 autre ligne."],
+	])("says in %s how many of %i rows are not listed", async (lang, n, more) => {
+		await renderPage({
+			lang,
+			result: skipped(
+				Array.from({ length: 200 }, (_, i) => i + 2),
+				n,
+			),
+		});
+
+		const status = screen.getByRole("status");
+		expect(items()).toHaveLength(200);
+		expect(status.querySelector("ul")?.nextElementSibling?.textContent).toBe(
+			more,
+		);
+	});
+
+	it("shows no 'more' line when every skipped row is listed", async () => {
+		await renderPage({ result: skipped([3]) });
+
+		expect(screen.getByRole("status").textContent).not.toContain("more row");
+	});
+
+	it("keeps the ignored-columns line last", async () => {
+		await renderPage({
+			result: { ...skipped([3]), ignoredColumns: ["createdAt"] },
+		});
+
+		expect(screen.getByRole("status").lastElementChild?.textContent).toBe(
+			"Columns not imported: createdAt",
+		);
+	});
+
+	it("does not move focus, and clears the file input", async () => {
+		const reset = vi.spyOn(HTMLFormElement.prototype, "reset");
+
+		await renderPage({ result: skipped([3]) });
+
+		expect(document.activeElement).toBe(document.body);
+		expect(reset).toHaveBeenCalledTimes(1);
+		reset.mockRestore();
+	});
+
+	it("shows a workflow_corrupted row error like any other failure", async () => {
+		await renderPage({
+			result: {
+				...FAILURE,
+				fileErrors: [],
+				rowErrors: [{ line: 4, code: "workflow_corrupted" }],
+				errorCount: 1,
+			},
+		});
+
+		expect(
+			within(screen.getByRole("alert")).getByRole("listitem").textContent,
+		).toBe(`Line 4: ${EN_MESSAGE}`);
 	});
 });

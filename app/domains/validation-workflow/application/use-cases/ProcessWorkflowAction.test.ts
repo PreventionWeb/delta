@@ -23,7 +23,10 @@ import type {
 	AuditLogEntry,
 	IAuditLogPort,
 } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
-import { WorkflowInstanceNotFoundError } from "../errors/WorkflowInstanceErrors";
+import {
+	WorkflowInstanceCorruptedError,
+	WorkflowInstanceNotFoundError,
+} from "../errors/WorkflowInstanceErrors";
 
 import { ProcessWorkflowActionUseCase } from "./ProcessWorkflowAction";
 import type { ProcessWorkflowActionCommand } from "./ProcessWorkflowAction";
@@ -1829,4 +1832,104 @@ describe("ProcessWorkflowActionUseCase — audit log write (ca-shared-audit-log)
 			);
 		},
 	);
+});
+
+describe("ProcessWorkflowActionUseCase — a corrupt instance refuses every action (6n D12)", () => {
+	const cause = new ValidationError("SUBMITTED requires submittedAt");
+	const corrupted = new WorkflowInstanceCorruptedError("entity-1", "HE", {
+		cause,
+	});
+	const base = {
+		entityId: "entity-1",
+		entityType: "HE" as const,
+		tenantId: "tenant-1",
+		actingUserId: "user-1",
+	};
+	const admin = { actingUserRole: "admin" };
+	const commands: ProcessWorkflowActionCommand[] = [
+		{
+			...base,
+			action: "submit-validation",
+			validatorUserIds: ["validator-1"],
+			recordDisplayName: "Flood",
+			recordDate: "2026-10-01",
+		},
+		{ ...base, action: "validate", alsoApprove: true },
+		{ ...base, action: "publish" },
+		{ ...base, action: "return", rejectionComments: "no" },
+		{ ...base, ...admin, action: "submit-draft" },
+		{ ...base, ...admin, action: "direct-validate" },
+		{ ...base, ...admin, action: "direct-publish" },
+	];
+
+	function harness() {
+		const repo = makeRepository(null);
+		vi.mocked(repo.findByEntity).mockRejectedValue(corrupted);
+		const notificationPort = makeNotificationPort();
+		const auditLogPort = makeAuditLogPort();
+		const logger = {
+			debug: vi.fn(),
+			info: vi.fn(),
+			warn: vi.fn(),
+			error: vi.fn(),
+		};
+		const useCase = new ProcessWorkflowActionUseCase(
+			logger,
+			repo,
+			notificationPort,
+			auditLogPort,
+		);
+		return { repo, notificationPort, auditLogPort, logger, useCase };
+	}
+
+	function expectNoSideEffects(h: ReturnType<typeof harness>) {
+		expect(h.repo.update).not.toHaveBeenCalled();
+		expect(h.notificationPort.notify).not.toHaveBeenCalled();
+		expect(h.auditLogPort.record).not.toHaveBeenCalled();
+		for (const log of Object.values(h.logger)) {
+			expect(log).not.toHaveBeenCalled();
+		}
+	}
+
+	it.each(commands.map((command) => [command.action, command] as const))(
+		"%s rejects with the same error object and has no side effect",
+		async (_action, command) => {
+			const h = harness();
+
+			const err = await h.useCase.execute(command).catch((e: unknown) => e);
+
+			expect(err).toBe(corrupted);
+			expect((err as Error).cause).toBe(cause);
+			expectNoSideEffects(h);
+		},
+	);
+
+	it("reports a role refusal first, without reading the instance", async () => {
+		const h = harness();
+
+		await expect(
+			h.useCase.execute({
+				...base,
+				action: "direct-publish",
+				actingUserRole: "data-collector",
+			}),
+		).rejects.toBeInstanceOf(AuthorizationError);
+		expect(h.repo.findByEntity).not.toHaveBeenCalled();
+	});
+
+	it("rejects both of two actions at once and writes nothing", async () => {
+		const h = harness();
+		const command = { ...base, action: "publish" as const };
+
+		const results = await Promise.allSettled([
+			h.useCase.execute(command),
+			h.useCase.execute(command),
+		]);
+
+		expect(results).toEqual([
+			{ status: "rejected", reason: corrupted },
+			{ status: "rejected", reason: corrupted },
+		]);
+		expectNoSideEffects(h);
+	});
 });

@@ -21,6 +21,7 @@ import {
 	E1_HEADER,
 	RecordingLogger,
 	buildCsvHarness,
+	corruptWorkflow,
 	exportAndReparse,
 	seedCaEvent,
 	seedCaEventWithFile,
@@ -31,6 +32,7 @@ import {
 	seedObservation,
 	seedTaxonomyWithRefs,
 	seedUser,
+	setInfiniteSubmittedAt,
 	type CsvHarness,
 } from "./hazardousEventCsvTestHarness";
 
@@ -440,6 +442,47 @@ describe("exported cells are protected against formula injection", () => {
 		expect(guarded.magnitude).toBe("'-5");
 		expect(guarded.id).toBe(id);
 		expect(guarded.specificHazardId).toBe(tax.specificHazardId);
+	});
+});
+
+describe("a corrupt workflow row does not stop the export (6n)", () => {
+	async function seedPair() {
+		const tenantId = await seedCountryAccount();
+		const { specificHazardId } = await seedTaxonomyWithRefs();
+		const valid = await seedCaEvent(harness, { tenantId, specificHazardId });
+		const corrupt = await seedCaEvent(harness, { tenantId, specificHazardId });
+		return { tenantId, valid, corrupt };
+	}
+
+	it("exports both events when one has a null submitted pair", async () => {
+		const { tenantId, valid, corrupt } = await seedPair();
+		await corruptWorkflow(corrupt);
+
+		const records = await exportedRecords(tenantId);
+
+		expect(records.map(({ id }) => id).sort()).toEqual([valid, corrupt].sort());
+		expect(records.find(({ id }) => id === corrupt)).toMatchObject({
+			approvalStatus: "waiting-for-validation",
+			submittedByUserId: "",
+			submittedAt: "",
+		});
+	});
+
+	it("exports both events when one has an infinite timestamp, as an empty cell", async () => {
+		const { tenantId, valid, corrupt } = await seedPair();
+		await setInfiniteSubmittedAt(corrupt);
+
+		const records = await exportedRecords(tenantId);
+
+		expect(records.map(({ id }) => id).sort()).toEqual([valid, corrupt].sort());
+		expect(records.find(({ id }) => id === corrupt)).toMatchObject({
+			approvalStatus: "waiting-for-validation",
+			submittedAt: "",
+			description: "d1",
+		});
+		expect(
+			records.find(({ id }) => id === corrupt)?.submittedByUserId,
+		).not.toBe("");
 	});
 });
 

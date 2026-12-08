@@ -3,6 +3,8 @@ import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { DomainError } from "~/shared/errors";
 import type { IAttachmentStoragePort } from "~/domains/shared/attachments/application/ports/IAttachmentStoragePort";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import type { WorkflowInstance } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { ApplyImportedWorkflowStatusUseCase } from "~/domains/validation-workflow/application/use-cases/ApplyImportedWorkflowStatus";
 import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import type { IHazardousEventRepository } from "../ports/IHazardousEventRepository";
@@ -15,6 +17,7 @@ import {
 	type HazardousEventCsvImportMode,
 	type HazardousEventCsvImportResult,
 	type HazardousEventCsvRowError,
+	type HazardousEventCsvSkippedRow,
 } from "../dto/HazardousEventCsvImportResult";
 import { checkHeader, isCsvImportMode } from "../csv/hazardousEventCsvColumns";
 import {
@@ -55,8 +58,11 @@ export interface ImportHazardousEventsCsvCommand {
 
 /** Stops the row loop so `transactionRunner.run` rolls the whole file back (D4 step 3). */
 class CsvRowRejected extends Error {
-	constructor(readonly rowError: HazardousEventCsvRowError) {
-		super("CSV row rejected");
+	constructor(
+		readonly rowError: HazardousEventCsvRowError,
+		options?: ErrorOptions,
+	) {
+		super("CSV row rejected", options);
 	}
 }
 
@@ -64,6 +70,12 @@ type Counts = { created: number; updated: number; unchanged: number };
 
 /** Files an update row removed, deleted only once the import has committed (D7). */
 type FileDeletion = { ownerId: string; fileKeys: readonly string[] };
+
+type WrittenRows = {
+	counts: Counts;
+	skippedRows: HazardousEventCsvSkippedRow[];
+	fileDeletions: FileDeletion[];
+};
 
 type RejectedResult = Extract<HazardousEventCsvImportResult, { ok: false }>;
 
@@ -77,8 +89,7 @@ function truncateColumn<T extends { column?: string }>(error: T): T {
 		: { ...error, column: error.column.slice(0, MAX_ECHOED_COLUMN_LENGTH) };
 }
 
-/** Imports a parsed CSV for the session tenant, all or nothing (D1, D2, D4). Row and file
- * problems are returned as data (OD-6); only non-DomainErrors propagate (ADR-003 Rule 4). */
+/** All or nothing except skipped rows (6d-1 D4, 6n D17); row and file problems are returned as data (OD-6). */
 export class ImportHazardousEventsCsvUseCase {
 	constructor(
 		private readonly logger: ILogger,
@@ -163,7 +174,7 @@ export class ImportHazardousEventsCsvUseCase {
 		}
 
 		const importTime = new Date();
-		let written: { counts: Counts; fileDeletions: FileDeletion[] };
+		let written: WrittenRows;
 		try {
 			written = await this.transactionRunner.run((tx) =>
 				this.writeRows(command, mode, mapped.rows, tx, importTime),
@@ -172,10 +183,17 @@ export class ImportHazardousEventsCsvUseCase {
 			if (!(err instanceof CsvRowRejected)) {
 				throw err;
 			}
-			return this.rejected(command.tenantId, mode, {
-				rowErrors: [err.rowError],
-				ignoredColumns: header.ignoredColumns,
-			});
+			return this.rejected(
+				command.tenantId,
+				mode,
+				{
+					rowErrors: [err.rowError],
+					ignoredColumns: header.ignoredColumns,
+				},
+				err.cause instanceof WorkflowInstanceCorruptedError
+					? { line: err.rowError.line, err: err.cause }
+					: undefined,
+			);
 		}
 
 		// Committed: a failure here can only orphan a file, never leave a dangling row.
@@ -188,17 +206,20 @@ export class ImportHazardousEventsCsvUseCase {
 				fileKeys,
 			);
 		}
-		const { counts } = written;
+		const { counts, skippedRows } = written;
 		this.logger.info({
 			msg: "hazardous_events.csv_imported",
 			tenantId: command.tenantId,
 			mode,
 			...counts,
+			skipped: skippedRows.length,
 		});
 		return {
 			ok: true,
 			mode,
 			...counts,
+			skippedCount: skippedRows.length,
+			skippedRows: skippedRows.slice(0, MAX_REPORTED_CSV_ERRORS),
 			ignoredColumns: header.ignoredColumns,
 		};
 	}
@@ -222,16 +243,23 @@ export class ImportHazardousEventsCsvUseCase {
 		errors: Partial<
 			Pick<RejectedResult, "fileErrors" | "rowErrors" | "ignoredColumns">
 		>,
+		corruption?: { line: number; err: WorkflowInstanceCorruptedError },
 	): RejectedResult {
 		const fileErrors = errors.fileErrors ?? [];
 		const rowErrors = errors.rowErrors ?? [];
-		this.logger.info({
+		const outcome = {
 			msg: "hazardous_events.csv_import_rejected",
 			tenantId,
 			mode,
 			fileErrorCount: fileErrors.length,
 			rowErrorCount: rowErrors.length,
-		});
+		};
+		// One line is both the outcome and the failure's only log (ADR-004, 6n D17).
+		if (corruption !== undefined) {
+			this.logger.error({ ...outcome, ...corruption });
+		} else {
+			this.logger.info(outcome);
+		}
 		const reportedFileErrors = fileErrors
 			.slice(0, MAX_REPORTED_CSV_ERRORS)
 			.map(truncateColumn);
@@ -254,8 +282,9 @@ export class ImportHazardousEventsCsvUseCase {
 		rows: readonly MappedCsvRow[],
 		tx: Tx,
 		importTime: Date,
-	): Promise<{ counts: Counts; fileDeletions: FileDeletion[] }> {
+	): Promise<WrittenRows> {
 		const counts: Counts = { created: 0, updated: 0, unchanged: 0 };
+		const skippedRows: HazardousEventCsvSkippedRow[] = [];
 		const fileDeletions: FileDeletion[] = [];
 		const context: CsvCommandContext = {
 			tenantId: command.tenantId,
@@ -286,18 +315,22 @@ export class ImportHazardousEventsCsvUseCase {
 					context,
 					fileDeletions,
 				);
-				counts[outcome] += 1;
+				if (outcome === "skipped") {
+					skippedRows.push({ line: row.line, code: "workflow_corrupted" });
+				} else {
+					counts[outcome] += 1;
+				}
 			} catch (err) {
 				if (err instanceof DomainError) {
-					throw new CsvRowRejected({
-						line: row.line,
-						...rowErrorForDomainError(err, row),
-					});
+					throw new CsvRowRejected(
+						{ line: row.line, ...rowErrorForDomainError(err, row) },
+						{ cause: err },
+					);
 				}
 				throw err;
 			}
 		}
-		return { counts, fileDeletions };
+		return { counts, skippedRows, fileDeletions };
 	}
 
 	private async writeRow(
@@ -307,7 +340,7 @@ export class ImportHazardousEventsCsvUseCase {
 		existingById: ReadonlyMap<string, HazardousEventExportRow>,
 		context: CsvCommandContext,
 		fileDeletions: FileDeletion[],
-	): Promise<keyof Counts> {
+	): Promise<keyof Counts | "skipped"> {
 		if (mode === "create") {
 			return this.createPathRow(command, row, context);
 		}
@@ -367,18 +400,35 @@ export class ImportHazardousEventsCsvUseCase {
 		existing: HazardousEventExportRow,
 		context: CsvCommandContext,
 		fileDeletions: FileDeletion[],
-	): Promise<"updated" | "unchanged"> {
+	): Promise<"updated" | "unchanged" | "skipped"> {
 		const changed = changedColumns(row, existing);
 		if (changed.length === 0) {
 			return "unchanged";
 		}
 		const plan = planUpdateRow(changed);
 		// Re-read in this transaction: the snapshot may predate a publish made during the import.
-		const workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
-			entityId: existing.id,
-			entityType: "HE",
-			tx: context.tx,
-		});
+		let workflow: WorkflowInstance | null;
+		try {
+			workflow = await this.getWorkflowInstanceByEntityUseCase.execute({
+				entityId: existing.id,
+				entityType: "HE",
+				tx: context.tx,
+			});
+		} catch (err) {
+			if (!(err instanceof WorkflowInstanceCorruptedError)) {
+				throw err;
+			}
+			// Safe to skip only here: nothing has been written for this row yet (6n D17).
+			this.logger.warn({
+				msg: "hazardous_events.csv_row_skipped",
+				tenantId: command.tenantId,
+				mode: command.mode,
+				line: row.line,
+				hazardousEventId: existing.id,
+				err,
+			});
+			return "skipped";
+		}
 		const ruleError = checkUpdateRow({
 			row,
 			existing,

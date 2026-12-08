@@ -187,7 +187,9 @@ the `IEventCausalityRepository` constructor dependency of
 `ListHazardousEventsUseCase`, `DeleteHazardousEventUseCase`, and
 `RecordSpatialObservationUseCase`. Each MUST resolve to a defined instance whose
 injected constructor dependencies are the exact singletons the module's own
-tokens/imports resolve to (not a mismatched or `undefined` positional slot).
+tokens/imports resolve to (not a mismatched or `undefined` positional slot). The numbers in the
+scenario titles are historical and are not dependency counts; each scenario lists the dependencies it
+checks.
 
 #### Scenario: CreateHazardousEventUseCase resolves with its six dependencies correctly positioned
 
@@ -241,9 +243,10 @@ tokens/imports resolve to (not a mismatched or `undefined` positional slot).
 
 - **WHEN** `RecordSpatialObservationUseCase` is resolved from a compiled
   `HazardousEventsModule`
-- **THEN** its injected `hazardousEventRepository` and `divisionRepository` fields
-  are the exact singletons `HAZARDOUS_EVENT_REPOSITORY` and `DIVISION_REPOSITORY`
-  resolve to, respectively
+- **THEN** its injected `hazardousEventRepository`, `divisionRepository` and
+  `getWorkflowInstanceByEntityUseCase` fields are the exact singletons
+  `HAZARDOUS_EVENT_REPOSITORY`, `DIVISION_REPOSITORY` and the
+  `GetWorkflowInstanceByEntityUseCase` provider resolve to, respectively
 
 ### Requirement: A full lifecycle round-trip succeeds end-to-end through the compiled module
 
@@ -281,3 +284,25 @@ cases without interfering with each other.
 - **AND** those use cases' singleton instances are distinct objects between the
   two containers (does not apply to `DRIZZLE_CLIENT`, which is always the same
   global `dr` singleton by design)
+
+### Requirement: The attachment write use cases resolve with the workflow lookup
+
+`AddHazardousEventAttachmentUseCase` and `DeleteHazardousEventAttachmentUseCase` SHALL each resolve
+with a required `getWorkflowInstanceByEntityUseCase`, and with every other dependency in its own
+position.
+
+#### Scenario: AddHazardousEventAttachmentUseCase is wired
+
+- **WHEN** it is resolved from a compiled `HazardousEventsModule`
+- **THEN** its `hazardousEventRepository`, `attachmentRepository`,
+  `getWorkflowInstanceByEntityUseCase`, `storageService`, `taxonomyRepository` and `auditLogPort` are the
+  exact singletons `HAZARDOUS_EVENT_REPOSITORY`, `HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY`,
+  `GetWorkflowInstanceByEntityUseCase`, `HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE`,
+  `SPECIFIC_HAZARD_TAXONOMY_REPOSITORY` and `AUDIT_LOG_PORT` resolve to
+
+#### Scenario: DeleteHazardousEventAttachmentUseCase is wired
+
+- **WHEN** it is resolved from a compiled `HazardousEventsModule`
+- **THEN** its `hazardousEventRepository`, `attachmentRepository`,
+  `getWorkflowInstanceByEntityUseCase`, `storageService` and `auditLogPort` are the exact singletons the
+  same tokens resolve to

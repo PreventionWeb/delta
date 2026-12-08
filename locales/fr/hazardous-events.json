@@ -348,6 +348,10 @@
 		"failure_summary_other": "Le fichier n'a pas été importé. Corrigez {{count}} problèmes et téléversez-le à nouveau.",
 		"more_errors_one": "…et {{count}} autre problème.",
 		"more_errors_other": "…et {{count}} autres problèmes.",
+		"skipped_summary_one": "{{count}} ligne n'a pas été importée :",
+		"skipped_summary_other": "{{count}} lignes n'ont pas été importées :",
+		"more_skipped_one": "…et {{count}} autre ligne.",
+		"more_skipped_other": "…et {{count}} autres lignes.",
 		"ignored_columns": "Colonnes non importées : {{columns}}",
 		"location": {
 			"line": "Ligne {{line}}",
@@ -396,6 +400,7 @@
 			"invalid_attachments": "Ces pièces jointes ne sont pas valides. Saisissez un tableau JSON d'éléments de lien et de fichier.",
 			"invalid_attachment_url": "Les liens des pièces jointes doivent commencer par http:// ou https://.",
 			"file_reference_not_supported": "Un fichier ne peut être conservé que si cet événement le possède déjà. Téléversez les nouveaux fichiers dans l'application.",
+			"workflow_corrupted": "Le statut de flux de travail de cet événement n'a pas pu être lu. Contactez le support pour faire vérifier l'enregistrement.",
 			"validation": "Cette ligne n'est pas valide."
 		}
 	}

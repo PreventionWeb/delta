@@ -189,6 +189,20 @@ describe("exportRowCells: dates and timestamps", () => {
 		expect(cells.updatedAt).toBe("");
 	});
 
+	it.each([
+		["workflowSubmittedAt", "submittedAt"],
+		["workflowValidatedAt", "validatedAt"],
+		["workflowPublishedAt", "publishedAt"],
+	] as const)(
+		"writes an empty cell for an invalid date in %s, keeping the others",
+		(field, column) => {
+			const valid = exportRowCells(exportRow());
+			const cells = exportRowCells(exportRow({ [field]: new Date("nope") }));
+
+			expect(cells).toEqual({ ...valid, [column]: "" });
+		},
+	);
+
 	it("writes dates as stored", () => {
 		const cells = exportRowCells(exportRow());
 		expect(cells.startDate).toBe("2025-03");

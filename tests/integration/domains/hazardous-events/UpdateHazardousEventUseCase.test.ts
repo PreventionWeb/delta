@@ -24,7 +24,12 @@ import { DrizzleHazardTaxonomyRepository } from "~/domains/hazardous-events/infr
 import { DrizzleHipCrosswalkAdapter } from "~/domains/hazardous-events/infrastructure/DrizzleHipCrosswalkAdapter.server";
 import { DrizzleWorkflowRepository } from "~/domains/validation-workflow/infrastructure/DrizzleWorkflowRepository.server";
 import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
-import { WorkflowInstance } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
+import {
+	WorkflowInstance,
+	type Status,
+} from "~/domains/validation-workflow/domain/WorkflowInstance";
 import {
 	HazardousEvent,
 	type HazardousEventAttachmentProps,
@@ -33,7 +38,12 @@ import {
 import { UpdateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/UpdateHazardousEvent";
 import { LocalDiskAttachmentStorageAdapter } from "~/domains/shared/attachments/infrastructure/LocalDiskAttachmentStorageAdapter.server";
 import { DrizzleAuditLogAdapter } from "~/domains/shared/audit-log/infrastructure/DrizzleAuditLogAdapter.server";
-import { ConflictError, NotFoundError, ValidationError } from "~/shared/errors";
+import {
+	AuthorizationError,
+	ConflictError,
+	NotFoundError,
+	ValidationError,
+} from "~/shared/errors";
 import type { ILogger } from "~/shared/logging/ILogger";
 import {
 	seedCountryAccount,
@@ -1117,5 +1127,396 @@ describe("UpdateHazardousEventUseCase returns removed files to a caller transact
 			fileKey,
 		);
 		await expect(fs.stat(filePath)).rejects.toThrow();
+	});
+});
+
+describe("UpdateHazardousEventUseCase workflow edit lock (6n)", () => {
+	const seededUpdatedAt = new Date("2026-01-02T00:00:00Z");
+	let uploadRoot: string;
+	let tenantId: string;
+	let specificHazardId: string;
+	let actingUserId: string;
+
+	beforeAll(async () => {
+		tenantId = (await seedCountryAccount()) as string;
+		specificHazardId = await seedSpecificHazard();
+		actingUserId = await seedUser();
+	}, 60_000);
+
+	beforeEach(async () => {
+		uploadRoot = await fs.mkdtemp(
+			path.join(os.tmpdir(), "delta-update-he-lock-test-"),
+		);
+	});
+
+	afterEach(async () => {
+		await fs.rm(uploadRoot, { recursive: true, force: true });
+	});
+
+	async function seedEvent(
+		harness: ReturnType<typeof createHarness>,
+		status: Status | null,
+	): Promise<string> {
+		const id = randomUUID();
+		await harness.hazardousEventRepository.insert(
+			HazardousEvent.create(
+				baseEventProps(id, tenantId, specificHazardId, {
+					updatedAt: seededUpdatedAt,
+					attachments: [linkAttachment()],
+				}),
+				new Set(),
+				new Set(),
+			),
+		);
+		if (status !== null) {
+			const draft = WorkflowInstance.createDraft({
+				id: randomUUID(),
+				entityId: id,
+				entityType: "HE",
+				now: seededUpdatedAt,
+			});
+			const actor = { userId: actingUserId, now: seededUpdatedAt };
+			const instance: Partial<Record<Status, () => WorkflowInstance>> = {
+				SUBMITTED: () => draft.submit(actor),
+				APPROVED: () => draft.submit(actor).approve(actor),
+				PUBLISHED: () => draft.directPublish(actor),
+			};
+			await harness.workflowRepository.insert(instance[status]?.() ?? draft);
+		}
+		return id;
+	}
+
+	async function expectUnchanged(
+		harness: ReturnType<typeof createHarness>,
+		id: string,
+	) {
+		const found = await harness.hazardousEventRepository.findById(id, tenantId);
+		expect(found.description).toBe("original description");
+		expect(found.updatedAt?.getTime()).toBe(seededUpdatedAt.getTime());
+		expect(found.attachments).toHaveLength(1);
+		expect(await auditRowsFor(id)).toHaveLength(0);
+	}
+
+	it.each(["SUBMITTED", "APPROVED", "PUBLISHED"] as const)(
+		"refuses an update of an event in %s and changes nothing",
+		async (status) => {
+			const harness = createHarness(uploadRoot);
+			const id = await seedEvent(harness, status);
+
+			const error = await harness.useCase
+				.execute({
+					id,
+					tenantId,
+					actingUserId,
+					description: "new",
+					attachments: [],
+				})
+				.catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(AuthorizationError);
+			expect((error as AuthorizationError).context).toStrictEqual({
+				reason: "EDIT_LOCKED",
+				hazardousEventId: id,
+				workflowStatus: status,
+			});
+			await expectUnchanged(harness, id);
+		},
+	);
+
+	it("refuses when the caller's own transaction already locked the event", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = await seedEvent(harness, "DRAFT");
+		const draft = (await harness.workflowRepository.findByEntity(
+			id,
+			"HE",
+		)) as WorkflowInstance;
+
+		await runAndRollBack(async (outer) => {
+			await harness.workflowRepository.update(
+				draft.submit({ userId: actingUserId, now: new Date() }),
+				draft.updatedAt,
+				outer,
+			);
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId,
+					actingUserId,
+					description: "new",
+					tx: outer,
+				}),
+			).rejects.toBeInstanceOf(AuthorizationError);
+			// Read on `outer`, before the rollback could hide a stray write.
+			const [inTx] = await outer
+				.select({ description: hazardousEventTable.description })
+				.from(hazardousEventTable)
+				.where(eq(hazardousEventTable.id, id));
+			expect(inTx.description).toBe("original description");
+			expect(
+				await outer
+					.select()
+					.from(auditLogsTable)
+					.where(eq(auditLogsTable.recordId, id)),
+			).toHaveLength(0);
+		});
+
+		await expectUnchanged(harness, id);
+	});
+
+	it("refuses under a caller transaction when only the in-transaction read sees the lock", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = await seedEvent(harness, "DRAFT");
+		const resolve = harness.hipCrosswalkPort.resolve.bind(
+			harness.hipCrosswalkPort,
+		);
+		// Locks the event on `outer` between the two status reads.
+		vi.spyOn(harness.hipCrosswalkPort, "resolve").mockImplementation(
+			async (hazardId, tx) => {
+				const draft = (await harness.workflowRepository.findByEntity(
+					id,
+					"HE",
+					tx,
+				)) as WorkflowInstance;
+				await harness.workflowRepository.update(
+					draft.submit({ userId: actingUserId, now: new Date() }),
+					draft.updatedAt,
+					tx,
+				);
+				return resolve(hazardId, tx);
+			},
+		);
+
+		await dr.transaction(async (outer) => {
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId,
+					actingUserId,
+					description: "new",
+					attachments: [],
+					tx: outer,
+				}),
+			).rejects.toBeInstanceOf(AuthorizationError);
+		});
+
+		await expectUnchanged(harness, id);
+		expect(
+			(await harness.workflowRepository.findByEntity(id, "HE"))?.status,
+		).toBe("SUBMITTED");
+	});
+
+	it("commits as edit-then-transition when the transition lands after the in-transaction read", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = await seedEvent(harness, "DRAFT");
+		const stamp = harness.hipCrosswalkPort.stamp.bind(harness.hipCrosswalkPort);
+		// On one PGlite connection, the same-tx change stands in for another commit.
+		vi.spyOn(harness.hipCrosswalkPort, "stamp").mockImplementation(
+			async (eventId, tenant, ids, tx) => {
+				const draft = (await harness.workflowRepository.findByEntity(
+					id,
+					"HE",
+					tx,
+				)) as WorkflowInstance;
+				await harness.workflowRepository.update(
+					draft.submit({ userId: actingUserId, now: new Date() }),
+					draft.updatedAt,
+					tx,
+				);
+				await stamp(eventId, tenant, ids, tx);
+			},
+		);
+
+		const result = await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId,
+			description: "new",
+		});
+
+		expect(result.workflowStatus).toBe("DRAFT");
+		const found = await harness.hazardousEventRepository.findById(id, tenantId);
+		expect(found.description).toBe("new");
+		expect(
+			(await harness.workflowRepository.findByEntity(id, "HE"))?.status,
+		).toBe("SUBMITTED");
+	});
+
+	it("refuses, writing nothing, when only the in-transaction read sees the lock", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = await seedEvent(harness, "DRAFT");
+		const resolve = harness.hipCrosswalkPort.resolve.bind(
+			harness.hipCrosswalkPort,
+		);
+		// Commits the transition between the two status reads.
+		vi.spyOn(harness.hipCrosswalkPort, "resolve").mockImplementation(
+			async (hazardId, tx) => {
+				const draft = (await harness.workflowRepository.findByEntity(
+					id,
+					"HE",
+				)) as WorkflowInstance;
+				await harness.workflowRepository.update(
+					draft.submit({ userId: actingUserId, now: new Date() }),
+					draft.updatedAt,
+				);
+				return resolve(hazardId, tx);
+			},
+		);
+
+		await expect(
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				description: "new",
+				attachments: [],
+			}),
+		).rejects.toBeInstanceOf(AuthorizationError);
+
+		await expectUnchanged(harness, id);
+	});
+
+	it.each(["DRAFT", null] as const)(
+		"updates an event in %s",
+		async (status) => {
+			const harness = createHarness(uploadRoot);
+			const id = await seedEvent(harness, status);
+
+			const result = await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				description: "new",
+			});
+
+			expect(result.workflowStatus).toBe(status);
+			const found = await harness.hazardousEventRepository.findById(
+				id,
+				tenantId,
+			);
+			expect(found.description).toBe("new");
+		},
+	);
+
+	it("reports NotFoundError for another tenant's PUBLISHED event", async () => {
+		const harness = createHarness(uploadRoot);
+		const id = await seedEvent(harness, "PUBLISHED");
+		const otherTenantId = (await seedCountryAccount()) as string;
+
+		await expect(
+			harness.useCase.execute({
+				id,
+				tenantId: otherTenantId,
+				actingUserId,
+				description: "new",
+			}),
+		).rejects.toBeInstanceOf(NotFoundError);
+		await expectUnchanged(harness, id);
+	});
+
+	describe("a corrupt workflow (6n D12)", () => {
+		async function corruptRow(entityId: string, tx: Tx = dr) {
+			await tx.insert(workflowInstanceTable).values({
+				entityId,
+				entityType: "HE",
+				status: "SUBMITTED",
+				submittedByUserId: null,
+				submittedAt: null,
+			});
+		}
+
+		it("refuses the update and changes nothing", async () => {
+			const harness = createHarness(uploadRoot);
+			const id = await seedEvent(harness, null);
+			await corruptRow(id);
+
+			const error = await harness.useCase
+				.execute({
+					id,
+					tenantId,
+					actingUserId,
+					description: "new",
+					attachments: [],
+				})
+				.catch((e: unknown) => e);
+
+			expect(error).toBeInstanceOf(WorkflowInstanceCorruptedError);
+			expect((error as Error).cause).toBeInstanceOf(ValidationError);
+			await expectUnchanged(harness, id);
+		});
+
+		it("rolls a caller's transaction back when the refusal is not caught", async () => {
+			const harness = createHarness(uploadRoot);
+			const id = await seedEvent(harness, null);
+			await corruptRow(id);
+
+			await expect(
+				dr.transaction(async (outer) => {
+					await outer
+						.update(hazardousEventTable)
+						.set({ description: "written by the caller" })
+						.where(eq(hazardousEventTable.id, id));
+					await harness.useCase.execute({
+						id,
+						tenantId,
+						actingUserId,
+						description: "new",
+						tx: outer,
+					});
+				}),
+			).rejects.toBeInstanceOf(WorkflowInstanceCorruptedError);
+
+			await expectUnchanged(harness, id);
+		});
+
+		it("rolls the field change back when the nested spatial call refuses", async () => {
+			const harness = createHarness(uploadRoot);
+			const id = await seedEvent(harness, "DRAFT");
+			let inTx: string | undefined;
+			harness.recordSpatialObservationUseCase.execute.mockImplementation(
+				async ({ tx }: { tx: Tx }) => {
+					const [row] = await tx
+						.select({ description: hazardousEventTable.description })
+						.from(hazardousEventTable)
+						.where(eq(hazardousEventTable.id, id));
+					inTx = row.description;
+					await tx
+						.update(workflowInstanceTable)
+						.set({ status: "SUBMITTED" })
+						.where(eq(workflowInstanceTable.entityId, id));
+					await harness.workflowRepository.findByEntity(id, "HE", tx);
+				},
+			);
+
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId,
+					actingUserId,
+					description: "new",
+					spatialObservation: { geometries: [], divisionIds: [] },
+				}),
+			).rejects.toBeInstanceOf(WorkflowInstanceCorruptedError);
+
+			// Proves the field was written before the refusal.
+			expect(inTx).toBe("new");
+			await expectUnchanged(harness, id);
+		});
+
+		it("reports NotFoundError for another tenant's corrupt event", async () => {
+			const harness = createHarness(uploadRoot);
+			const id = await seedEvent(harness, null);
+			await corruptRow(id);
+			const otherTenantId = (await seedCountryAccount()) as string;
+
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId: otherTenantId,
+					actingUserId,
+					description: "new",
+				}),
+			).rejects.toBeInstanceOf(NotFoundError);
+			await expectUnchanged(harness, id);
+		});
 	});
 });

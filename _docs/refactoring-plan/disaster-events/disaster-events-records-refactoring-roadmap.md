@@ -172,6 +172,27 @@ was too big). Branch naming: `feature/ca-de-<intent-slug>`.
 in validation-workflow's domain, enforced inside `UpdateHazardousEventUseCase`) merges after DE/DR
 planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern HE already uses.
 
+**Must-fix tests before DE/DR execution starts (carried from HE 6n, 2026-12-04).** Fix or explain
+each in the next intent, so DE/DR's characterization work starts from a green baseline.
+
+- `yarn test:run2`. These three also fail alone: `UnifiedSinglePortServer` (the hook starts Vite
+  and Nest inside a 10 s limit), `settingsService.languagePersistence` (`zh`), and
+  `checkDesignSystem` (prototype-evidence paths). These time out only in the full run:
+  `HazardousEventDivisionListDialog.dom`, `access-management.dom`, `api-keys.dom`,
+  `system-settings.dom` and `countryAccountService.clone`. Also watch `HttpServerBootstrap`.
+- `yarn test:e2e tests/e2e/hazardous-events`:
+  - `playwright.config.ts`: `webServer` has no `url` or `port`, so tests start before the server
+    listens. 7 of 58 failed with `ERR_CONNECTION_REFUSED` on a cold start and passed on re-run.
+  - `he-preview.spec.ts` "list page renders the seeded events …": also fails on `dev` without 6n.
+    It logs in as a data viewer and expects an event with no workflow row, which viewers have not
+    seen since 6h's status filter.
+  - `he-preview-error-boundary.spec.ts`, the English and French not-found tests: the test navigates
+    while the post-login page is still fetching React Router's `/__manifest`. The aborted fetch logs
+    "Failed to fetch manifest patches", which the test treats as a runtime error. It is a timing
+    race: they fail in the main checkout and pass in a separate worktree on both `dev` and 6n.
+  - `he-preview-error-boundary.spec.ts` "the error reference is shown and the copy button copies
+    exactly it": failed once (empty status), passed on re-run; not investigated.
+
 ## Phase 0 — Characterization tests + verification
 
 Two branches instead of HE's one, so the early track (decision 7) isn't held up by the whole audit:
@@ -415,11 +436,11 @@ Zero framework dependencies on the entity.
 (`requireDisasterRecordAccess` → `canEditDataCollectionRecord(role, status)`) mixes three different
 concerns, and the guidance places them differently:
 
-| Concern                                                                         | Industry guidance                                                                                                                                                                                                                                                         | HE today                                                                                                                                                  | DE/DR decision                                                                                                                                                                           |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tenant ownership** of the parent record (object-level authorization)          | Scope every lookup by object id **and** tenant, on every request, where the resource is loaded, so no entry point (web, API, CSV, jobs) can skip it; a foreign object should look the same as a missing one (OWASP API1 BOLA guidance as summarised by secondary sources) | Use case loads via `repository.findById(id, tenantId)`; miss → `NotFoundError`                                                                            | Same as HE: in the use case, via `IDisasterRecordRepository.findByIdInTenant` → `NotFoundError` (404)                                                                                    |
-| **Role permission** ("may this caller edit data at all")                        | Identity and role are application/edge concerns, kept out of the domain model                                                                                                                                                                                             | Presentation guard `requireEditDataPermission` (`roleHasPermission(role, "EditData")`)                                                                    | Same as HE: stays at the edge. Web routes keep `authLoaderWithPerm("EditData")`; the API key's tenant check stays in `apiAuth`                                                           |
-| **Approval lock** (waiting-for-validation / validated / published can't change) | A state rule about the entity, not about who is asking: belongs with the domain, answered the same for every caller                                                                                                                                                       | `application/editPolicy.ts` `isStatusAwareEditBlocked(role, status)` mixes role and status; moved to the application layer so CSV import shares it (OD-7) | **Approved 2026-12-01 (HE follows via its 6n):** status-only rule in the domain, `domain/RecordLock.ts` `isEditLocked(status)`; no role input. Enforced in the use case for every caller |
+| Concern                                                                         | Industry guidance                                                                                                                                                                                                                                                         | HE today                                                                                                                                                  | DE/DR decision                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Tenant ownership** of the parent record (object-level authorization)          | Scope every lookup by object id **and** tenant, on every request, where the resource is loaded, so no entry point (web, API, CSV, jobs) can skip it; a foreign object should look the same as a missing one (OWASP API1 BOLA guidance as summarised by secondary sources) | Use case loads via `repository.findById(id, tenantId)`; miss → `NotFoundError`                                                                            | Same as HE: in the use case, via `IDisasterRecordRepository.findByIdInTenant` → `NotFoundError` (404)                                                                                                                                                      |
+| **Role permission** ("may this caller edit data at all")                        | Identity and role are application/edge concerns, kept out of the domain model                                                                                                                                                                                             | Presentation guard `requireEditDataPermission` (`roleHasPermission(role, "EditData")`)                                                                    | Same as HE: stays at the edge. Web routes keep `authLoaderWithPerm("EditData")`; the API key's tenant check stays in `apiAuth`                                                                                                                             |
+| **Approval lock** (waiting-for-validation / validated / published can't change) | A state rule about the entity, not about who is asking: belongs with the domain, answered the same for every caller                                                                                                                                                       | `application/editPolicy.ts` `isStatusAwareEditBlocked(role, status)` mixes role and status; moved to the application layer so CSV import shares it (OD-7) | **Approved 2026-12-01 (HE follows via its 6n):** status-only rule in the domain, reusing 6n's `validation-workflow/domain/EditLock.ts` `isEditLocked(status)` via the legacy-to-`Status` mapping; no role input. Enforced in the use case for every caller |
 
 **Why the split keeps today's behaviour exactly:** every child route already requires `EditData`
 before `requireDisasterRecordAccess` runs, and `EditData` is held only by data-collector,
@@ -435,8 +456,13 @@ the same domain rule, and the "actor" union from the earlier draft is dropped.
 
 ```
 Add the parent-record checks every DisasterRecord child use case runs before reading or writing.
-(1) domain/RecordLock.ts: isEditLocked(approvalStatus) -> true for waiting-for-validation,
-validated and published (case-insensitive, matching roles.ts), false otherwise. No role input: role
+(1) Reuse HE 6n's status-only rule instead of a second list: isEditLocked(status: Status | null)
+in app/domains/validation-workflow/domain/EditLock.ts. Lift legacyApprovalStatusToStatus from
+hazardous-events/application/csv/approvalStatusMapping.ts into validation-workflow (it maps legacy
+approval strings to Status and is not HE-specific; repoint HE's three importers). DE/DR's lock check
+is then isEditLocked(legacyApprovalStatusToStatus(status.toLowerCase())): waiting-for-validation,
+validated and published lock; anything else, including unknown values (mapped to null), does not,
+which matches roles.ts. No role input: role
 permission (EditData) stays at the route edge, as in HE. Child writes and deletes both use this
 rule today, so canDeleteDataCollectionRecord is not ported. Unit test: for every role x status in
 the 0-early parity table, roleHasPermission(role, "EditData") && !isEditLocked(status) equals
@@ -453,7 +479,9 @@ code in this intent.
 
 **Files touched:**
 
-- `app/domains/disaster-events/domain/RecordLock.ts` + `.test.ts` (new)
+- `app/domains/validation-workflow/` — `legacyApprovalStatusToStatus` lifted from HE (+ test moved);
+  HE's `importRowPolicy.ts`, `mapCsvRowToCommand.ts`, `exportRowCells.ts` repointed (decided
+  2026-12-02; reuses 6n's `isEditLocked`, no DE-owned lock table)
 - `app/domains/disaster-events/application/ports/IApprovalStateReader.ts` (new)
 - `app/domains/disaster-events/application/parentRecordAccess.ts` + `.test.ts` (new)
 

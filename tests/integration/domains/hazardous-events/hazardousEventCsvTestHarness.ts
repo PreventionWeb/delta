@@ -117,11 +117,14 @@ export const X1_CREATE_HEADER: readonly string[] = [
 
 export class RecordingLogger implements ILogger {
 	infoCalls: Record<string, unknown>[] = [];
+	warnCalls: Record<string, unknown>[] = [];
 	errorCalls: Record<string, unknown>[] = [];
 	info(data: Record<string, unknown>): void {
 		this.infoCalls.push(data);
 	}
-	warn(): void {}
+	warn(data: Record<string, unknown>): void {
+		this.warnCalls.push(data);
+	}
 	error(data: Record<string, unknown>): void {
 		this.errorCalls.push(data);
 	}
@@ -186,8 +189,21 @@ class CommitRecordingRunner implements ITransactionRunner {
 	}
 }
 
+type WorkflowLookup = Pick<GetWorkflowInstanceByEntityUseCase, "execute">;
+
+export interface CsvHarnessOptions {
+	/** Replaces only the import use case's own lookup; the write use cases keep the real one. */
+	wrapImportWorkflowLookup?: (
+		lookup: WorkflowLookup,
+		workflowRepository: DrizzleWorkflowRepository,
+	) => WorkflowLookup;
+	/** Runs in the import's transaction, just before each status change. */
+	beforeApplyStatus?: (entityId: string, tx: Tx) => Promise<void>;
+}
+
 export function buildCsvHarness(
 	logger: RecordingLogger = new RecordingLogger(),
+	options: CsvHarnessOptions = {},
 ) {
 	const uploadRoot = fs.mkdtempSync(path.join(os.tmpdir(), "delta-he-csv-"));
 	const hazardousEventRepository = new DrizzleHazardousEventRepository(dr);
@@ -198,6 +214,7 @@ export function buildCsvHarness(
 	const recordSpatialObservationUseCase = new RecordSpatialObservationUseCase(
 		hazardousEventRepository,
 		divisionRepository,
+		new GetWorkflowInstanceByEntityUseCase(workflowRepository),
 	);
 	const specificHazardTaxonomyRepository =
 		new DrizzleSpecificHazardTaxonomyRepository(dr);
@@ -238,14 +255,25 @@ export function buildCsvHarness(
 	);
 	const applyImportedWorkflowStatusUseCase =
 		new ApplyImportedWorkflowStatusUseCase(workflowRepository, auditLogPort);
+	const importWorkflowLookup = new GetWorkflowInstanceByEntityUseCase(
+		workflowRepository,
+	);
 	const importUseCase = new ImportHazardousEventsCsvUseCase(
 		logger,
 		hazardousEventRepository,
 		specificHazardTaxonomyRepository,
 		createUseCase,
 		updateUseCase,
-		applyImportedWorkflowStatusUseCase,
-		new GetWorkflowInstanceByEntityUseCase(workflowRepository),
+		{
+			async execute(command) {
+				await options.beforeApplyStatus?.(command.entityId, command.tx);
+				return applyImportedWorkflowStatusUseCase.execute(command);
+			},
+		},
+		options.wrapImportWorkflowLookup?.(
+			importWorkflowLookup,
+			workflowRepository,
+		) ?? importWorkflowLookup,
 		transactionRunner,
 		divisionRepository,
 		attachmentStoragePort,
@@ -442,6 +470,29 @@ export async function seedLegacyEvent(args: {
 		attachments: [],
 	});
 	return ev.id;
+}
+
+/** Breaks an existing row's invariants: SUBMITTED with a null submitted pair. */
+export async function corruptWorkflow(
+	entityId: string,
+	tx: Tx = dr,
+): Promise<void> {
+	await tx
+		.update(workflowInstanceTable)
+		.set({ status: "SUBMITTED", submittedByUserId: null, submittedAt: null })
+		.where(eq(workflowInstanceTable.entityId, entityId));
+}
+
+/** A stored timestamp that Drizzle maps to an invalid Date. */
+export async function setInfiniteSubmittedAt(entityId: string): Promise<void> {
+	await dr
+		.update(workflowInstanceTable)
+		.set({
+			status: "SUBMITTED",
+			submittedByUserId: await seedUser(),
+			submittedAt: sql`'infinity'::timestamptz`,
+		})
+		.where(eq(workflowInstanceTable.entityId, entityId));
 }
 
 export async function seedLegacyParentLink(parentId: string, childId: string) {

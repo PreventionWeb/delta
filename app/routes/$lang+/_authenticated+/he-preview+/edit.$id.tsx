@@ -54,6 +54,8 @@ async function requireEditableEvent(args: {
 		event = await getHazardousEventByIdUseCase.execute({
 			id: params.id ?? "",
 			tenantId,
+			// The lock cannot be decided from a degraded null status (6n D15).
+			onCorruptWorkflow: "reject",
 		});
 	} catch (err) {
 		throwHazardousEventLoaderError(err, {
