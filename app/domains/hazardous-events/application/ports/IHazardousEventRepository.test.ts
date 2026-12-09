@@ -12,6 +12,7 @@ import {
 import type { Pagination } from "~/shared/types";
 import type {
 	HazardousEventRepositoryFilters,
+	HazardousEventUpdateOptions,
 	IHazardousEventRepository,
 	SpatialObservationRecord,
 } from "./IHazardousEventRepository";
@@ -146,6 +147,7 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		entity: HazardousEvent,
 		expectedUpdatedAt: Date | null,
 		_tx?: Tx,
+		options?: HazardousEventUpdateOptions,
 	): Promise<HazardousEvent> {
 		const key = this.key(entity.id, entity.tenantId);
 		const current = this.store.get(key);
@@ -171,8 +173,90 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 			);
 		}
 
-		this.store.set(key, entity);
-		return entity;
+		const saved =
+			options?.replaceAttachments === false
+				? HazardousEvent.create(
+						this.snapshotProps(entity, { attachments: current.attachments }),
+						new Set(entity.hazardDriverIds),
+						new Set(
+							entity.customFieldValues.map(
+								(v) => v.hazardTypeCustomFieldDefinitionId,
+							),
+						),
+					)
+				: entity;
+
+		this.store.set(key, saved);
+		return saved;
+	}
+
+	private snapshotProps(
+		entity: HazardousEvent,
+		overrides: Partial<Pick<HazardousEventProps, "updatedAt" | "attachments">>,
+	): HazardousEventProps {
+		return {
+			id: entity.id,
+			tenantId: entity.tenantId,
+			specificHazardId: entity.specificHazardId,
+			startDate: entity.startDate,
+			endDate: entity.endDate,
+			nationalSpecification: entity.nationalSpecification,
+			description: entity.description,
+			chainsExplanation: entity.chainsExplanation,
+			magnitude: entity.magnitude,
+			recordOriginator: entity.recordOriginator,
+			dataSource: entity.dataSource,
+			hazardousEventStatus: entity.hazardousEventStatus,
+			specificHazardLocalName: entity.specificHazardLocalName,
+			specificHazardNationalName: entity.specificHazardNationalName,
+			apiImportId: entity.apiImportId,
+			createdByUserId: entity.createdByUserId,
+			updatedByUserId: entity.updatedByUserId,
+			submittedByUserId: entity.submittedByUserId,
+			submittedAt: entity.submittedAt,
+			createdAt: entity.createdAt,
+			updatedAt:
+				overrides.updatedAt !== undefined
+					? overrides.updatedAt
+					: entity.updatedAt,
+			hazardDriverIds: entity.hazardDriverIds,
+			attachments: overrides.attachments ?? entity.attachments,
+			fieldValues: entity.fieldValues,
+			customFieldValues: entity.customFieldValues,
+		};
+	}
+
+	async touchUpdatedAt(
+		id: string,
+		tenantId: string,
+		now: Date,
+		_tx: Tx,
+	): Promise<void> {
+		const key = this.key(id, tenantId);
+		const current = this.store.get(key);
+		if (current === undefined) {
+			throw new NotFoundError("HazardousEvent", id);
+		}
+		const nowMs = Math.trunc(now.getTime());
+		const currentMs =
+			current.updatedAt === null
+				? null
+				: Math.trunc(current.updatedAt.getTime());
+		const nextUpdatedAt = new Date(
+			currentMs !== null && currentMs >= nowMs ? currentMs + 1 : nowMs,
+		);
+		this.store.set(
+			key,
+			HazardousEvent.create(
+				this.snapshotProps(current, { updatedAt: nextUpdatedAt }),
+				new Set(current.hazardDriverIds),
+				new Set(
+					current.customFieldValues.map(
+						(v) => v.hazardTypeCustomFieldDefinitionId,
+					),
+				),
+			),
+		);
 	}
 
 	async delete(id: string, tenantId: string, _tx?: Tx): Promise<void> {
@@ -451,6 +535,76 @@ describe("IHazardousEventRepository conformance", () => {
 				NotFoundError,
 			);
 		});
+
+		it("preserves existing attachments when replaceAttachments is false", async () => {
+			const repo = new FakeHazardousEventRepository();
+			const existingAttachment = {
+				id: "att-1",
+				title: "Existing link",
+				type: "Link" as const,
+				url: "https://example.com",
+				tag: null,
+				fileKey: null,
+				fileName: null,
+				fileType: null,
+				fileSize: null,
+			};
+			const original = makeHazardousEvent({
+				id: "he-1",
+				tenantId: "tenant-1",
+				attachments: [existingAttachment],
+			});
+			await repo.insert(original);
+
+			const changed = makeHazardousEvent({
+				id: "he-1",
+				tenantId: "tenant-1",
+				description: "updated",
+				updatedAt: new Date("2026-01-03T00:00:00Z"),
+				attachments: [],
+			});
+			const updated = await repo.update(changed, original.updatedAt, fakeTx, {
+				replaceAttachments: false,
+			});
+
+			expect(updated.attachments).toEqual([existingAttachment]);
+		});
+	});
+
+	describe("touchUpdatedAt", () => {
+		it("sets updatedAt when previously null and advances monotonically within the same millisecond", async () => {
+			const repo = new FakeHazardousEventRepository();
+			await repo.insert(
+				makeHazardousEvent({ id: "he-1", tenantId: "tenant-1" }),
+			);
+
+			const t1 = new Date("2026-01-02T00:00:00.000Z");
+			await repo.touchUpdatedAt("he-1", "tenant-1", t1, fakeTx);
+			const afterFirst = await repo.findById("he-1", "tenant-1");
+			expect(afterFirst.updatedAt?.getTime()).toBe(t1.getTime());
+
+			await repo.touchUpdatedAt("he-1", "tenant-1", t1, fakeTx);
+			const afterSecond = await repo.findById("he-1", "tenant-1");
+			expect(afterSecond.updatedAt?.getTime()).toBe(t1.getTime() + 1);
+
+			await repo.touchUpdatedAt("he-1", "tenant-1", t1, fakeTx);
+			const afterThird = await repo.findById("he-1", "tenant-1");
+			expect(afterThird.updatedAt?.getTime()).toBe(t1.getTime() + 2);
+		});
+
+		it("throws NotFoundError for a missing or foreign-tenant event", async () => {
+			const repo = new FakeHazardousEventRepository();
+			await repo.insert(
+				makeHazardousEvent({ id: "he-1", tenantId: "tenant-1" }),
+			);
+
+			await expect(
+				repo.touchUpdatedAt("missing", "tenant-1", new Date(), fakeTx),
+			).rejects.toThrow(NotFoundError);
+			await expect(
+				repo.touchUpdatedAt("he-1", "tenant-2", new Date(), fakeTx),
+			).rejects.toThrow(NotFoundError);
+		});
 	});
 
 	describe("findByIdForUpdate", () => {
@@ -674,7 +828,11 @@ const _insertArity: AssertEqual<
 // Fails to compile if expectedUpdatedAt is made optional (Date | null | undefined isn't the required tuple) -- the compile-time guard Decision 2 relies on.
 const _updateArity: AssertEqual<
 	Parameters<IHazardousEventRepository["update"]>,
-	[HazardousEvent, Date | null, Tx?]
+	[HazardousEvent, Date | null, Tx?, HazardousEventUpdateOptions?]
+> = true;
+const _touchUpdatedAtArity: AssertEqual<
+	Parameters<IHazardousEventRepository["touchUpdatedAt"]>,
+	[string, string, Date, Tx]
 > = true;
 const _deleteArity: AssertEqual<
 	Parameters<IHazardousEventRepository["delete"]>,
@@ -724,3 +882,4 @@ const _findExportRowsArity: AssertEqual<
 > = true;
 void _findIdByApiImportIdArity;
 void _findExportRowsArity;
+void _touchUpdatedAtArity;

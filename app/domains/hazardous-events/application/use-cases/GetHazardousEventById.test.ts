@@ -139,6 +139,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 	async update(): Promise<HazardousEvent> {
 		throw new Error("not used by GetHazardousEventByIdUseCase's own tests");
 	}
+
+	async touchUpdatedAt(): Promise<never> {
+		throw new Error("not used by GetHazardousEventByIdUseCase's own tests");
+	}
 }
 
 class FakeWorkflowRepository implements IWorkflowRepository {

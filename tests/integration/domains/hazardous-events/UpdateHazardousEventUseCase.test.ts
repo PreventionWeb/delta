@@ -36,10 +36,14 @@ import {
 	type HazardousEventProps,
 } from "~/domains/hazardous-events/domain/HazardousEvent";
 import { UpdateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/UpdateHazardousEvent";
+import { AddHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/AddHazardousEventAttachment";
+import { DeleteHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEventAttachment";
+import { DrizzleHazardousEventAttachmentRepository } from "~/domains/hazardous-events/infrastructure/DrizzleHazardousEventAttachmentRepository.server";
 import { LocalDiskAttachmentStorageAdapter } from "~/domains/shared/attachments/infrastructure/LocalDiskAttachmentStorageAdapter.server";
 import { DrizzleAuditLogAdapter } from "~/domains/shared/audit-log/infrastructure/DrizzleAuditLogAdapter.server";
 import {
 	AuthorizationError,
+	ConcurrentModificationError,
 	ConflictError,
 	NotFoundError,
 	ValidationError,
@@ -750,7 +754,7 @@ describe("UpdateHazardousEventUseCase attachment promote/delete wiring (design.m
 		const permanentPath = permanentFilePath(uploadRoot, tenantId, id, fileKey);
 		await expect(fs.stat(permanentPath)).resolves.toBeDefined();
 
-		await harness.hazardousEventRepository.insert(
+		const persisted = await harness.hazardousEventRepository.insert(
 			HazardousEvent.create(
 				baseEventProps(id, tenantId, specificHazardId, {
 					attachments: [
@@ -787,9 +791,7 @@ describe("UpdateHazardousEventUseCase attachment promote/delete wiring (design.m
 		);
 		expect(found.attachments).toHaveLength(1);
 		const [attachment] = found.attachments;
-		// Decision 6: the repository mints a fresh UUID per attachment row on every update
-		// (delete-and-reinsert), even when the attachment itself is carried over unchanged --
-		// so the row's own `id` is deliberately not asserted here.
+		expect(attachment.id).toBe(persisted.attachments[0].id);
 		expect(attachment.type).toBe("File");
 		expect(attachment.fileKey).toBe(fileKey);
 		expect(attachment.fileName).toBe("untouched.pdf");
@@ -1517,6 +1519,234 @@ describe("UpdateHazardousEventUseCase workflow edit lock (6n)", () => {
 				}),
 			).rejects.toBeInstanceOf(NotFoundError);
 			await expectUnchanged(harness, id);
+		});
+	});
+
+	describe("attachment ID stability & concurrency (#885/#886)", () => {
+		let tenantId: string;
+		let specificHazardId: string;
+		let actingUserId: string;
+
+		beforeEach(async () => {
+			tenantId = (await seedCountryAccount()) as string;
+			specificHazardId = await seedSpecificHazard();
+			actingUserId = await seedUser();
+		});
+
+		it("preserves Link and File attachment UUIDs across partial updates omitting attachments", async () => {
+			const harness = createHarness(uploadRoot);
+			const id = randomUUID();
+			const inserted = await harness.hazardousEventRepository.insert(
+				HazardousEvent.create(
+					baseEventProps(id, tenantId, specificHazardId, {
+						attachments: [
+							linkAttachment({ title: "Link 1", url: "https://example.com/1" }),
+							fileAttachment({ title: "File 1", fileKey: "k-1" }),
+						],
+					}),
+					new Set(),
+					new Set(),
+				),
+			);
+			const linkId = inserted.attachments.find((a) => a.type === "Link")!.id;
+			const fileId = inserted.attachments.find((a) => a.type === "File")!.id;
+
+			const updated = await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				description: "updated scalar field",
+			});
+
+			expect(updated.attachments.find((a) => a.type === "Link")?.id).toBe(
+				linkId,
+			);
+			expect(updated.attachments.find((a) => a.type === "File")?.id).toBe(
+				fileId,
+			);
+		});
+
+		it("preserves kept Link and blank-id existingFile UUIDs while applying adds and removals", async () => {
+			const harness = createHarness(uploadRoot);
+			const id = randomUUID();
+			const inserted = await harness.hazardousEventRepository.insert(
+				HazardousEvent.create(
+					baseEventProps(id, tenantId, specificHazardId, {
+						attachments: [
+							linkAttachment({
+								title: "Kept Link",
+								url: "https://example.com/k",
+							}),
+							linkAttachment({
+								title: "Removed Link",
+								url: "https://example.com/r",
+							}),
+							fileAttachment({ title: "Kept File", fileKey: "k-kept" }),
+						],
+					}),
+					new Set(),
+					new Set(),
+				),
+			);
+			const keptLinkId = inserted.attachments.find(
+				(a) => a.title === "Kept Link",
+			)!.id;
+			const keptFileId = inserted.attachments.find(
+				(a) => a.title === "Kept File",
+			)!.id;
+
+			const updated = await harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId,
+				attachments: [
+					{
+						kind: "link",
+						id: keptLinkId,
+						title: "Kept Link Renamed",
+						tag: null,
+						url: "https://example.com/k",
+					},
+					{
+						kind: "existingFile",
+						id: "",
+						title: "Kept File Renamed",
+						tag: null,
+						fileKey: "k-kept",
+					},
+					{
+						kind: "link",
+						id: "temp-new-1",
+						title: "New Link",
+						tag: null,
+						url: "https://example.com/new",
+					},
+				],
+			});
+
+			expect(updated.attachments).toHaveLength(3);
+			expect(
+				updated.attachments.find((a) => a.title === "Kept Link Renamed")?.id,
+			).toBe(keptLinkId);
+			expect(
+				updated.attachments.find((a) => a.title === "Kept File Renamed")?.id,
+			).toBe(keptFileId);
+			expect(
+				updated.attachments.find((a) => a.title === "Removed Link"),
+			).toBeUndefined();
+			const newLink = updated.attachments.find((a) => a.title === "New Link")!;
+			expect(newLink.id).toMatch(
+				/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+			);
+		});
+
+		it("rejects Update with ConcurrentModificationError when AddHazardousEventAttachmentUseCase commits between read and update", async () => {
+			const harness = createHarness(uploadRoot);
+			const attachmentRepository =
+				new DrizzleHazardousEventAttachmentRepository(dr);
+			const addAttachment = new AddHazardousEventAttachmentUseCase(
+				harness.hazardousEventRepository,
+				attachmentRepository,
+				new GetWorkflowInstanceByEntityUseCase(harness.workflowRepository),
+				harness.transactionRunner,
+			);
+			const id = randomUUID();
+			await harness.hazardousEventRepository.insert(
+				HazardousEvent.create(
+					baseEventProps(id, tenantId, specificHazardId, {
+						attachments: [linkAttachment()],
+					}),
+					new Set(),
+					new Set(),
+				),
+			);
+
+			const originalRun = harness.transactionRunner.run.bind(
+				harness.transactionRunner,
+			);
+			let addedId = "";
+			vi.spyOn(harness.transactionRunner, "run").mockImplementationOnce(
+				async (fn) => {
+					const created = await addAttachment.execute({
+						tenantId,
+						hazardousEventId: id,
+						type: "Link",
+						title: "Overlapping Link",
+						url: "https://example.com/overlap",
+					});
+					addedId = created.id;
+					return originalRun(fn);
+				},
+			);
+
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId,
+					actingUserId,
+					description: "overlapping update",
+				}),
+			).rejects.toThrow(ConcurrentModificationError);
+
+			const reloaded = await harness.hazardousEventRepository.findById(
+				id,
+				tenantId,
+			);
+			expect(reloaded.description).toBe("original description");
+			expect(reloaded.attachments.some((a) => a.id === addedId)).toBe(true);
+		});
+
+		it("rejects Update with ConcurrentModificationError when DeleteHazardousEventAttachmentUseCase commits between read and update", async () => {
+			const harness = createHarness(uploadRoot);
+			const attachmentRepository =
+				new DrizzleHazardousEventAttachmentRepository(dr);
+			const deleteAttachment = new DeleteHazardousEventAttachmentUseCase(
+				harness.hazardousEventRepository,
+				attachmentRepository,
+				new GetWorkflowInstanceByEntityUseCase(harness.workflowRepository),
+				harness.transactionRunner,
+			);
+			const id = randomUUID();
+			const inserted = await harness.hazardousEventRepository.insert(
+				HazardousEvent.create(
+					baseEventProps(id, tenantId, specificHazardId, {
+						attachments: [linkAttachment({ title: "To delete" })],
+					}),
+					new Set(),
+					new Set(),
+				),
+			);
+			const targetAttachmentId = inserted.attachments[0].id;
+
+			const originalRun = harness.transactionRunner.run.bind(
+				harness.transactionRunner,
+			);
+			vi.spyOn(harness.transactionRunner, "run").mockImplementationOnce(
+				async (fn) => {
+					await deleteAttachment.execute({
+						tenantId,
+						hazardousEventId: id,
+						attachmentId: targetAttachmentId,
+					});
+					return originalRun(fn);
+				},
+			);
+
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId,
+					actingUserId,
+					description: "overlapping update",
+				}),
+			).rejects.toThrow(ConcurrentModificationError);
+
+			const reloaded = await harness.hazardousEventRepository.findById(
+				id,
+				tenantId,
+			);
+			expect(reloaded.description).toBe("original description");
+			expect(reloaded.attachments).toEqual([]);
 		});
 	});
 });

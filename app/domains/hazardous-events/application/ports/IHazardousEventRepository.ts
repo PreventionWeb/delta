@@ -42,6 +42,11 @@ export const OUTGOING_EVENT_RELATIONSHIP_CONFLICT =
  * `apiImportId`. */
 export const API_IMPORT_ID_CONFLICT = "API_IMPORT_ID_TAKEN";
 
+export interface HazardousEventUpdateOptions {
+	/** When false, `update()` leaves `hazardous_event_attachment` rows untouched (default: true). */
+	readonly replaceAttachments?: boolean;
+}
+
 export interface IHazardousEventRepository {
 	/** @throws {NotFoundError} when no HazardousEvent exists for `id` within `tenantId`. `tx` lets a caller nesting this inside its own open transaction avoid mixing connections (design.md Decision 9). */
 	findById(id: string, tenantId: string, tx?: Tx): Promise<HazardousEvent>;
@@ -65,13 +70,25 @@ export interface IHazardousEventRepository {
 	/** First-time persistence of all four child collections as one atomic unit; no separate `tenantId` param -- the entity's own property carries tenancy (Decision 1). */
 	insert(entity: HazardousEvent, tx?: Tx): Promise<HazardousEvent>;
 
-	/** Conditional update guarded by optimistic locking, replacing all four child collections wholesale; `expectedUpdatedAt` is `Date | null` (Decision 2).
+	/** Conditional update guarded by optimistic locking; `expectedUpdatedAt` is `Date | null` (Decision 2).
+	 * Updates child collections (syncing attachments in place unless `options.replaceAttachments` is `false`).
 	 * @throws {ConcurrentModificationError} when no row matches — never falls back to an upsert. */
 	update(
 		entity: HazardousEvent,
 		expectedUpdatedAt: Date | null,
 		tx?: Tx,
+		options?: HazardousEventUpdateOptions,
 	): Promise<HazardousEvent>;
+
+	/** Locks and monotonically advances `hazardous_event.updated_at` inside `tx` so attachment
+	 * mutations participate in optimistic concurrency control.
+	 * @throws {NotFoundError} when no row matches `id` within `tenantId`. */
+	touchUpdatedAt(
+		id: string,
+		tenantId: string,
+		now: Date,
+		tx: Tx,
+	): Promise<void>;
 
 	/** Tenant-scoped delete. Resolves normally, not throwing, when no row matches. */
 	delete(id: string, tenantId: string, tx?: Tx): Promise<void>;

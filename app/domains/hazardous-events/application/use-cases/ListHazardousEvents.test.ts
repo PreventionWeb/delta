@@ -116,6 +116,10 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 	async saveSpatialObservation(): Promise<SpatialObservationRecord> {
 		throw new Error("not used by ListHazardousEventsUseCase's own tests");
 	}
+
+	async touchUpdatedAt(): Promise<never> {
+		throw new Error("not used by ListHazardousEventsUseCase's own tests");
+	}
 }
 
 class FakeWorkflowRepository implements IWorkflowRepository {

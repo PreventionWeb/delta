@@ -365,6 +365,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 					GetWorkflowInstanceByEntityUseCase,
 					"execute"
 				>,
+				transactionRunner: ITransactionRunner,
 				storageService: IHazardousEventAttachmentStorageService,
 				taxonomyRepository: ISpecificHazardTaxonomyRepository,
 				auditLogPort: IAuditLogPort,
@@ -373,6 +374,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 					hazardousEventRepository,
 					attachmentRepository,
 					getWorkflowInstanceByEntityUseCase,
+					transactionRunner,
 					storageService,
 					taxonomyRepository,
 					auditLogPort,
@@ -381,6 +383,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 				HAZARDOUS_EVENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY,
 				GetWorkflowInstanceByEntityUseCase,
+				TRANSACTION_RUNNER,
 				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
 				SPECIFIC_HAZARD_TAXONOMY_REPOSITORY,
 				AUDIT_LOG_PORT,
@@ -410,6 +413,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 					GetWorkflowInstanceByEntityUseCase,
 					"execute"
 				>,
+				transactionRunner: ITransactionRunner,
 				storageService: IHazardousEventAttachmentStorageService,
 				auditLogPort: IAuditLogPort,
 			) =>
@@ -417,6 +421,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 					hazardousEventRepository,
 					attachmentRepository,
 					getWorkflowInstanceByEntityUseCase,
+					transactionRunner,
 					storageService,
 					auditLogPort,
 				),
@@ -424,6 +429,7 @@ import { HIP_CROSSWALK_PORT } from "./HipCrosswalkPortToken";
 				HAZARDOUS_EVENT_REPOSITORY,
 				HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY,
 				GetWorkflowInstanceByEntityUseCase,
+				TRANSACTION_RUNNER,
 				HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE,
 				AUDIT_LOG_PORT,
 			],

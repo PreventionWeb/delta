@@ -8,6 +8,8 @@ import {
 	NotFoundError,
 	ValidationError,
 } from "~/shared/errors";
+import type { Tx } from "~/db.server";
+import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import type {
 	GetWorkflowInstanceByEntityQuery,
@@ -114,38 +116,76 @@ class FakeWorkflowLookup implements Pick<
 }
 
 function createHarness(workflow: WorkflowInstance | Error | null = null) {
+	const callOrder: string[] = [];
+	const fakeTx = { id: "fake-tx" } as unknown as Tx;
+	let committedBumpCount = 0;
+	let pendingBump = false;
+
 	const findById = vi.fn(async (id: string, tenantId: string) => {
 		if (id !== eventProps.id || tenantId !== eventProps.tenantId) {
 			throw new NotFoundError("HazardousEvent", id);
 		}
 		return HazardousEvent.create(eventProps, new Set(), new Set());
 	});
+	const touchUpdatedAt = vi.fn(
+		async (_id: string, _tenantId: string, _now: Date, _tx: Tx) => {
+			callOrder.push("touchUpdatedAt");
+			pendingBump = true;
+		},
+	);
+	const transactionRunner: ITransactionRunner = {
+		run: vi.fn(async (fn) => {
+			pendingBump = false;
+			try {
+				const result = await fn(fakeTx);
+				if (pendingBump) {
+					committedBumpCount += 1;
+					pendingBump = false;
+				}
+				return result;
+			} catch (err) {
+				pendingBump = false;
+				throw err;
+			}
+		}),
+	};
 	// Like the real adapter, deletes by event id and attachment id together.
 	const rows = [
 		attachment,
 		{ ...attachment, id: "attachment-other", hazardousEventId: "he-2" },
 	];
 	const attachmentRepository = {
-		delete: vi.fn(async (hazardousEventId: string, attachmentId: string) => {
-			const index = rows.findIndex(
-				(row) =>
-					row.id === attachmentId && row.hazardousEventId === hazardousEventId,
-			);
-			return index === -1 ? null : rows.splice(index, 1)[0];
-		}),
+		delete: vi.fn(
+			async (hazardousEventId: string, attachmentId: string, _tx?: Tx) => {
+				callOrder.push("delete");
+				const index = rows.findIndex(
+					(row) =>
+						row.id === attachmentId &&
+						row.hazardousEventId === hazardousEventId,
+				);
+				return index === -1 ? null : rows.splice(index, 1)[0];
+			},
+		),
 	};
 	const storageService = { deleteAttachmentFile: vi.fn(async () => {}) };
 	const auditLogPort = { record: vi.fn(async (_entry: AuditLogEntry) => {}) };
 	const workflowLookup = new FakeWorkflowLookup(workflow);
 	const useCase = new DeleteHazardousEventAttachmentUseCase(
-		{ findById },
+		{ findById, touchUpdatedAt },
 		attachmentRepository,
 		workflowLookup,
+		transactionRunner,
 		storageService,
 		auditLogPort,
 	);
 	return {
+		callOrder,
+		fakeTx,
+		getCommittedBumpCount: () => committedBumpCount,
 		rows,
+		findById,
+		touchUpdatedAt,
+		transactionRunner,
 		attachmentRepository,
 		storageService,
 		auditLogPort,
@@ -186,6 +226,7 @@ function expectLockRefusal(error: unknown, workflowStatus: Status) {
 }
 
 function expectNoWork(harness: Harness) {
+	expect(harness.touchUpdatedAt).not.toHaveBeenCalled();
 	expect(harness.attachmentRepository.delete).not.toHaveBeenCalled();
 	expect(harness.storageService.deleteAttachmentFile).not.toHaveBeenCalled();
 	expect(harness.auditLogPort.record).not.toHaveBeenCalled();
@@ -434,5 +475,53 @@ describe("DeleteHazardousEventAttachmentUseCase: workflow edit lock (6n D20)", (
 			]);
 			expectNoWork(harness);
 		});
+	});
+});
+
+describe("DeleteHazardousEventAttachmentUseCase: optimistic-lock transaction (#885)", () => {
+	it("touches parent updatedAt before deleting attachment inside the same transaction", async () => {
+		const harness = createHarness(makeWorkflowIn("DRAFT"));
+
+		await harness.useCase.execute(command);
+
+		expect(harness.callOrder).toEqual(["touchUpdatedAt", "delete"]);
+		expect(harness.getCommittedBumpCount()).toBe(1);
+		expect(harness.touchUpdatedAt).toHaveBeenCalledWith(
+			"he-1",
+			"tenant-1",
+			expect.any(Date),
+			harness.fakeTx,
+		);
+		expect(harness.attachmentRepository.delete).toHaveBeenCalledWith(
+			"he-1",
+			"attachment-1",
+			harness.fakeTx,
+		);
+	});
+
+	it("throws NotFoundError and rolls back touchUpdatedAt when attachment does not exist", async () => {
+		const harness = createHarness(makeWorkflowIn("DRAFT"));
+
+		const error = await captureRejection(
+			harness.useCase.execute({ ...command, attachmentId: "missing-att" }),
+		);
+
+		expect(error).toBeInstanceOf(NotFoundError);
+		expect(harness.getCommittedBumpCount()).toBe(0);
+		expect(harness.storageService.deleteAttachmentFile).not.toHaveBeenCalled();
+		expect(harness.auditLogPort.record).not.toHaveBeenCalled();
+	});
+
+	it("does not delete attachment or file when touchUpdatedAt throws NotFoundError", async () => {
+		const harness = createHarness(makeWorkflowIn("DRAFT"));
+		const notFound = new NotFoundError("HazardousEvent", "he-1");
+		harness.touchUpdatedAt.mockRejectedValueOnce(notFound);
+
+		const error = await captureRejection(harness.useCase.execute(command));
+
+		expect(error).toBe(notFound);
+		expect(harness.attachmentRepository.delete).not.toHaveBeenCalled();
+		expect(harness.storageService.deleteAttachmentFile).not.toHaveBeenCalled();
+		expect(harness.getCommittedBumpCount()).toBe(0);
 	});
 });

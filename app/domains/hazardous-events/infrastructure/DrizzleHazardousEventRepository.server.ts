@@ -8,6 +8,7 @@ import {
 	ilike,
 	inArray,
 	isNull,
+	notInArray,
 	or,
 	sql,
 	type SQL,
@@ -36,6 +37,7 @@ import {
 } from "../domain/HazardousEvent";
 import type {
 	HazardousEventRepositoryFilters,
+	HazardousEventUpdateOptions,
 	IHazardousEventRepository,
 	SpatialObservationRecord,
 } from "../application/ports/IHazardousEventRepository";
@@ -212,8 +214,21 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 		};
 	}
 
+	private toAttachmentFields(attachment: HazardousEventAttachmentProps) {
+		return {
+			title: attachment.title,
+			type: attachment.type,
+			url: attachment.url,
+			tag: attachment.tag ? [...attachment.tag] : null,
+			fileKey: attachment.fileKey,
+			fileName: attachment.fileName,
+			fileType: attachment.fileType,
+			fileSize: attachment.fileSize,
+		};
+	}
+
 	/** Shared by insert()/update() -- skips empty collections: `.values([])` is malformed here. */
-	private async insertChildCollections(
+	private async insertNonAttachmentChildren(
 		tx: Tx,
 		hazardousEventId: string,
 		entity: HazardousEvent,
@@ -223,25 +238,6 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 				entity.hazardDriverIds.map((hazardDriverId) => ({
 					hazardousEventId,
 					hazardDriverId,
-				})),
-			);
-		}
-		if (entity.attachments.length > 0) {
-			await tx.insert(hazardousEventAttachmentTable).values(
-				entity.attachments.map((attachment) => ({
-					// Never attachment.id -- the widget's client-minted id isn't a UUID and this
-					// table's full delete-and-reinsert-every-time semantics mean there is no
-					// cross-save identity to preserve anyway (design.md Decision 6).
-					id: crypto.randomUUID(),
-					hazardousEventId,
-					title: attachment.title,
-					type: attachment.type,
-					url: attachment.url,
-					tag: attachment.tag ? [...attachment.tag] : null,
-					fileKey: attachment.fileKey,
-					fileName: attachment.fileName,
-					fileType: attachment.fileType,
-					fileSize: attachment.fileSize,
 				})),
 			);
 		}
@@ -264,6 +260,105 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 				})),
 			);
 		}
+	}
+
+	private async insertAttachments(
+		tx: Tx,
+		hazardousEventId: string,
+		attachments: readonly HazardousEventAttachmentProps[],
+	): Promise<void> {
+		if (attachments.length === 0) {
+			return;
+		}
+		await tx.insert(hazardousEventAttachmentTable).values(
+			attachments.map((attachment) => ({
+				// Fresh UUID on insert: client/widget temp ids and reminted ids are not server UUIDs.
+				id: crypto.randomUUID(),
+				hazardousEventId,
+				...this.toAttachmentFields(attachment),
+			})),
+		);
+	}
+
+	/** Partition desired attachments into owned IDs updated in place vs non-owned/duplicate IDs inserted fresh. */
+	private planAttachmentSync(
+		existingIds: ReadonlySet<string>,
+		attachments: readonly HazardousEventAttachmentProps[],
+	): {
+		claimedIds: Set<string>;
+		toUpdate: HazardousEventAttachmentProps[];
+		toInsert: HazardousEventAttachmentProps[];
+	} {
+		const claimedIds = new Set<string>();
+		const toUpdate: HazardousEventAttachmentProps[] = [];
+		const toInsert: HazardousEventAttachmentProps[] = [];
+
+		for (const attachment of attachments) {
+			if (existingIds.has(attachment.id) && !claimedIds.has(attachment.id)) {
+				claimedIds.add(attachment.id);
+				toUpdate.push(attachment);
+			} else {
+				toInsert.push(attachment);
+			}
+		}
+
+		return { claimedIds, toUpdate, toInsert };
+	}
+
+	/** Preserves existing owned attachment UUIDs and createdAt in place while reminting non-owned/new/duplicate IDs. */
+	private async syncAttachments(
+		tx: Tx,
+		hazardousEventId: string,
+		attachments: readonly HazardousEventAttachmentProps[],
+		now: Date,
+	): Promise<void> {
+		const existingRows = await tx
+			.select({ id: hazardousEventAttachmentTable.id })
+			.from(hazardousEventAttachmentTable)
+			.where(
+				eq(hazardousEventAttachmentTable.hazardousEventId, hazardousEventId),
+			);
+		const existingIds = new Set(existingRows.map((row) => row.id));
+		const { claimedIds, toUpdate, toInsert } = this.planAttachmentSync(
+			existingIds,
+			attachments,
+		);
+
+		await tx
+			.delete(hazardousEventAttachmentTable)
+			.where(
+				claimedIds.size === 0
+					? eq(hazardousEventAttachmentTable.hazardousEventId, hazardousEventId)
+					: and(
+							eq(
+								hazardousEventAttachmentTable.hazardousEventId,
+								hazardousEventId,
+							),
+							notInArray(hazardousEventAttachmentTable.id, [...claimedIds]),
+						),
+			);
+
+		await Promise.all(
+			toUpdate.map((attachment) =>
+				tx
+					.update(hazardousEventAttachmentTable)
+					.set({
+						...this.toAttachmentFields(attachment),
+						updatedAt: now,
+					})
+					.where(
+						and(
+							eq(hazardousEventAttachmentTable.id, attachment.id),
+							eq(
+								hazardousEventAttachmentTable.hazardousEventId,
+								hazardousEventId,
+							),
+						),
+					),
+			),
+		);
+
+		await this.insertAttachments(tx, hazardousEventId, toInsert);
 	}
 
 	/** Batches each child table with one `inArray` query across all ids, not per-row. `executor` must be the caller's own resolved `tx ?? this.db`, never a hard-coded `this.db` (design.md Decision 2). */
@@ -658,7 +753,8 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 					.insert(hazardousEventTable)
 					.values(row)
 					.returning();
-				await this.insertChildCollections(innerTx, entity.id, entity);
+				await this.insertNonAttachmentChildren(innerTx, entity.id, entity);
+				await this.insertAttachments(innerTx, entity.id, entity.attachments);
 				return hazardousEventRow;
 			});
 		} catch (err) {
@@ -672,11 +768,12 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 		);
 	}
 
-	/** Conditional UPDATE, never an upsert; child collections replace only on a matched row (Decisions 2-3). */
+	/** Conditional UPDATE, never an upsert; child collections update only on a matched row (Decisions 2-3). */
 	async update(
 		entity: HazardousEvent,
 		expectedUpdatedAt: Date | null,
 		tx?: Tx,
+		options?: HazardousEventUpdateOptions,
 	): Promise<HazardousEvent> {
 		const row = this.toRow(entity);
 		const id = entity.id;
@@ -718,15 +815,20 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 					.delete(hazardousEventHazardDriverTable)
 					.where(eq(hazardousEventHazardDriverTable.hazardousEventId, id));
 				await innerTx
-					.delete(hazardousEventAttachmentTable)
-					.where(eq(hazardousEventAttachmentTable.hazardousEventId, id));
-				await innerTx
 					.delete(hazardousEventFieldValueTable)
 					.where(eq(hazardousEventFieldValueTable.hazardousEventId, id));
 				await innerTx
 					.delete(hazardousEventCustomFieldValueTable)
 					.where(eq(hazardousEventCustomFieldValueTable.hazardousEventId, id));
-				await this.insertChildCollections(innerTx, id, entity);
+				await this.insertNonAttachmentChildren(innerTx, id, entity);
+				if (options?.replaceAttachments !== false) {
+					await this.syncAttachments(
+						innerTx,
+						id,
+						entity.attachments,
+						entity.updatedAt ?? new Date(),
+					);
+				}
 				return rows[0];
 			});
 		} catch (err) {
@@ -739,6 +841,39 @@ export class DrizzleHazardousEventRepository implements IHazardousEventRepositor
 
 		const children = await this.loadChildCollections(executor, [id]);
 		return this.rehydrate(result, children.get(id) ?? EMPTY_CHILD_COLLECTIONS);
+	}
+
+	async touchUpdatedAt(
+		id: string,
+		tenantId: string,
+		now: Date,
+		tx: Tx,
+	): Promise<void> {
+		throwIfMalformedId(id);
+		const nowIso = now.toISOString();
+		const rows = await tx
+			.update(hazardousEventTable)
+			.set({
+				// Truncate to ms to match JS Date precision and cast as naive ::timestamp (column type);
+				// adding 1ms when current >= now prevents same-ms attachment mutations from keeping an equal updatedAt.
+				updatedAt: sql`CASE
+					WHEN ${hazardousEventTable.updatedAt} IS NOT NULL
+						AND date_trunc('milliseconds', ${hazardousEventTable.updatedAt}) >= date_trunc('milliseconds', ${nowIso}::timestamp)
+					THEN date_trunc('milliseconds', ${hazardousEventTable.updatedAt}) + interval '1 millisecond'
+					ELSE date_trunc('milliseconds', ${nowIso}::timestamp)
+				END`,
+			})
+			.where(
+				and(
+					eq(hazardousEventTable.id, id),
+					eq(hazardousEventTable.countryAccountsId, tenantId),
+				),
+			)
+			.returning({ id: hazardousEventTable.id });
+
+		if (rows.length === 0) {
+			throw new NotFoundError("HazardousEvent", id);
+		}
 	}
 
 	/** Shared insert()/update() write-error mapping; always throws. */
