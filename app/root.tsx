@@ -37,7 +37,10 @@ import { PrimeReactProvider } from "primereact/api";
 
 import { getScopeVersions } from "./backend.server/translations";
 import { ensureClientTranslationsLoaded } from "./frontend/translations";
-import { resolveTranslationScopesForPathname } from "./utils/i18n-scopes";
+import {
+	canLoadSettingsTranslations,
+	resolveTranslationScopesForPathname,
+} from "./utils/i18n-scopes";
 import { parseLanguageAndDebugFlag } from "./utils/translator";
 import { getLanguageAllowDefault } from "./utils/lang.backend";
 import { ViewContext } from "./frontend/context";
@@ -149,7 +152,7 @@ export const loader = async (
 	const isLoggedIn = onAdminRoute ? isSuperAdmin : !!userForRoute;
 	const translationScopes = resolveTranslationScopesForPathname(
 		new URL(request.url).pathname,
-		{ isSuperAdmin, isLoggedIn },
+		{ isSuperAdmin, isLoggedIn: canLoadSettingsTranslations(userForRoute) },
 	);
 	const translationVersions = getScopeVersions(baseLang, translationScopes);
 

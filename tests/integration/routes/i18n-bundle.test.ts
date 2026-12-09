@@ -96,9 +96,13 @@ describe("/i18n/:lang/:scope resource route", () => {
 		);
 		expect(anonRes.status).toBe(403);
 
-		vi.mocked(sessionModule.getUserFromSession).mockResolvedValue({
-			user: { id: "u-1" },
-		} as any);
+		vi.mocked(sessionModule.getUserFromSession, {
+			partial: true,
+			deep: true,
+		}).mockResolvedValue({
+			user: { totpEnabled: false },
+			session: { totpAuthed: false },
+		});
 
 		const authRes = await i18nBundleLoader(
 			makeLoaderArgs("en", "settings.json"),
@@ -112,6 +116,36 @@ describe("/i18n/:lang/:scope resource route", () => {
 		expect(Object.keys(payload).filter((k) => k.startsWith("admin."))).toEqual(
 			[],
 		);
+	});
+
+	it.each(["settings.js", "settings.json"])(
+		"denies %s while TOTP verification is pending",
+		async (scope) => {
+			vi.mocked(sessionModule.getUserFromSession, {
+				partial: true,
+				deep: true,
+			}).mockResolvedValue({
+				user: { totpEnabled: true },
+				session: { totpAuthed: false },
+			});
+
+			const res = await i18nBundleLoader(makeLoaderArgs("en", scope));
+			expect(res.status).toBe(403);
+			expect(res.headers.get("Cache-Control")).toBe("no-store");
+		},
+	);
+
+	it("allows the settings bundle after TOTP verification", async () => {
+		vi.mocked(sessionModule.getUserFromSession, {
+			partial: true,
+			deep: true,
+		}).mockResolvedValue({
+			user: { totpEnabled: true },
+			session: { totpAuthed: true },
+		});
+
+		const res = await i18nBundleLoader(makeLoaderArgs("en", "settings.json"));
+		expect(res.status).toBe(200);
 	});
 
 	it("serves localized JSON bundles for ar, fr, and ru", async () => {

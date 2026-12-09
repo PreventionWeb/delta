@@ -1,4 +1,5 @@
 import { VALID_LANGUAGES } from "~/utils/lang.backend";
+import type { UserSession } from "~/utils/session";
 import { parseLanguageAndDebugFlag } from "~/utils/translator";
 
 export const TRANSLATION_SCOPES = [
@@ -29,6 +30,15 @@ export const SCOPE_ACCESS_POLICY: Record<TranslationScope, ScopeAccessPolicy> =
 	};
 
 const VALID_SCOPE_SET = new Set<string>(TRANSLATION_SCOPES);
+
+export function canLoadSettingsTranslations(
+	userSession?: UserSession,
+): boolean {
+	return (
+		userSession !== undefined &&
+		(!userSession.user.totpEnabled || userSession.session.totpAuthed)
+	);
+}
 
 export function isValidTranslationScope(
 	value: string,

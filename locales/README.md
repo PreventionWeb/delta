@@ -15,3 +15,8 @@ domain-specific error message (e.g. "this notice no longer exists") in the domai
 `common.json`, once one actually exists; don't add one speculatively before it's wired to real code.
 
 `locales/content/` and `locales/api-cache/` are unrelated to either system.
+
+The legacy app catalog is served to browsers in scoped bundles. The `settings`
+bundle requires a signed-in user who has completed TOTP verification if it is
+enabled on their account. Bundle access does not grant permission to settings
+pages or actions.

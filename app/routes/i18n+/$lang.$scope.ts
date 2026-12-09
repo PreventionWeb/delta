@@ -1,6 +1,7 @@
 import type { LoaderFunctionArgs } from "react-router";
 import { loadScopedTranslations } from "~/backend.server/translations";
 import {
+	canLoadSettingsTranslations,
 	isValidTranslationScope,
 	SCOPE_ACCESS_POLICY,
 } from "~/utils/i18n-scopes";
@@ -43,8 +44,8 @@ export async function loader({ request, params }: LoaderFunctionArgs) {
 			});
 		}
 	} else if (policy === "authenticated") {
-		const user = await getUserFromSession(request);
-		if (!user) {
+		const userSession = await getUserFromSession(request);
+		if (!canLoadSettingsTranslations(userSession)) {
 			return new Response("Forbidden", {
 				status: 403,
 				headers: { "Cache-Control": "no-store" },
