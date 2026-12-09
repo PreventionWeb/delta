@@ -411,7 +411,7 @@ export default function ApiKeysPage() {
 
 	return (
 		<div
-			className="mx-auto w-full max-w-[1280px] px-4 md:px-12"
+			className="mx-auto w-full max-w-[1280px] px-4 md:px-6 xl:px-8"
 			aria-busy={isNavigating || undefined}
 		>
 			<div className="flex flex-wrap items-start justify-between gap-4 pt-8 pb-6">
@@ -436,7 +436,7 @@ export default function ApiKeysPage() {
 
 			<section
 				aria-label={pageTitle}
-				className="overflow-hidden rounded-xl border border-border-subtle bg-surface"
+				className="overflow-hidden rounded-lg border border-border-subtle bg-surface"
 			>
 				<SortableTable
 					aria-label={pageTitle}
