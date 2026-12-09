@@ -215,4 +215,75 @@ describe("SectorsPage", () => {
 		await user.type(searchInput, "cereals");
 		expect(screen.getByText("1 sector matches your search")).toBeTruthy();
 	});
+
+	it("hides Description column when all sector descriptions are empty and exposes Level in row accessible name", () => {
+		const sectorsWithoutDescriptions: SectorRow[] = [
+			{
+				id: "s-prod",
+				name: "Productive",
+				description: null,
+				level: 1,
+				parentId: null,
+			},
+			{
+				id: "s-agri",
+				name: "Agriculture",
+				description: "   ",
+				level: 2,
+				parentId: "s-prod",
+			},
+		];
+
+		render(<SectorsPage sectors={sectorsWithoutDescriptions} lang="en" />);
+
+		const nameHeader = screen.getByText("Name");
+		const levelHeader = screen.getByText("Level");
+		expect(nameHeader.closest("[aria-hidden='true']")).toBeNull();
+		expect(levelHeader.closest("[aria-hidden='true']")).toBeNull();
+		expect(screen.queryByText("Description")).toBeNull();
+
+		expect(
+			screen.getByRole("row", { name: "Productive, Level: Type" }),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("row", { name: "Agriculture, Level: Sector" }),
+		).toBeTruthy();
+	});
+
+	it("shows Description column when at least one sector has a description and exposes column labels on rows", () => {
+		const mixedDescriptions: SectorRow[] = [
+			{
+				id: "s-prod",
+				name: "Productive",
+				description: "Goods and services.",
+				level: 1,
+				parentId: null,
+			},
+			{
+				id: "s-agri",
+				name: "Agriculture",
+				description: null,
+				level: 2,
+				parentId: "s-prod",
+			},
+		];
+
+		render(<SectorsPage sectors={mixedDescriptions} lang="en" />);
+
+		const nameHeader = screen.getByText("Name");
+		const levelHeader = screen.getByText("Level");
+		const descriptionHeader = screen.getByText("Description");
+		expect(nameHeader.closest("[aria-hidden='true']")).toBeNull();
+		expect(levelHeader.closest("[aria-hidden='true']")).toBeNull();
+		expect(descriptionHeader.closest("[aria-hidden='true']")).toBeNull();
+
+		expect(
+			screen.getByRole("row", {
+				name: "Productive, Level: Type, Description: Goods and services.",
+			}),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("row", { name: "Agriculture, Level: Sector" }),
+		).toBeTruthy();
+	});
 });

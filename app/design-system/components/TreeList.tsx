@@ -26,26 +26,36 @@ export interface TreeListProps<
 	emptyMessage: string;
 	renderMain: (node: T, level: number) => ReactNode;
 	renderActions?: (node: T, level: number) => ReactNode;
+	getTextValue?: (node: T, level: number) => string;
 }
 
 interface TreeListBranchProps<
 	T extends { id: string; name: string; children?: readonly T[] },
 > {
 	node: T;
+	depth?: number;
 	onToggle: (id: string) => void;
 	renderMain: (node: T, level: number) => ReactNode;
 	renderActions?: (node: T, level: number) => ReactNode;
+	getTextValue?: (node: T, level: number) => string;
 }
 
 function TreeListBranch<
 	T extends { id: string; name: string; children?: readonly T[] },
->({ node, onToggle, renderMain, renderActions }: TreeListBranchProps<T>) {
+>({
+	node,
+	depth = 1,
+	onToggle,
+	renderMain,
+	renderActions,
+	getTextValue,
+}: TreeListBranchProps<T>) {
 	const hasChildren = Boolean(node.children?.length);
 
 	return (
 		<TreeItem
 			id={node.id}
-			textValue={node.name}
+			textValue={getTextValue ? getTextValue(node, depth) : node.name}
 			onAction={hasChildren ? () => onToggle(node.id) : undefined}
 			className="group block outline-none data-[focus-visible]:outline-2 data-[focus-visible]:-outline-offset-2 data-[focus-visible]:outline-accent"
 		>
@@ -59,7 +69,7 @@ function TreeListBranch<
 								BASE_INDENT_PX + (level - 1) * LEVEL_INDENT_PX,
 						}}
 						className={[
-							"flex min-h-[40px] items-center gap-[8px] pr-[16px] transition-colors duration-[var(--dur-fast)]",
+							"flex min-h-10 items-center gap-2 pr-4 transition-colors duration-[var(--dur-fast)]",
 							hasChildItems
 								? "cursor-pointer group-data-[hovered]:bg-inset"
 								: "",
@@ -70,10 +80,10 @@ function TreeListBranch<
 						{hasChildItems ? (
 							<AriaButton
 								slot="chevron"
-								className="inline-flex h-[24px] w-[24px] flex-none items-center justify-center rounded-md border-0 bg-transparent text-fg-2 outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-accent"
+								className="inline-flex h-6 w-6 flex-none items-center justify-center rounded-md border-0 bg-transparent text-fg-2 outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-1 data-[focus-visible]:outline-accent"
 							>
 								<ChevronRight
-									className="h-[16px] w-[16px] flex-none transition-transform duration-[var(--dur-fast)]"
+									className="h-4 w-4 flex-none transition-transform duration-[var(--dur-fast)]"
 									style={{
 										transform: isExpanded ? "rotate(90deg)" : "none",
 									}}
@@ -82,13 +92,13 @@ function TreeListBranch<
 							</AriaButton>
 						) : (
 							<span
-								className="inline-flex h-[24px] w-[24px] flex-none"
+								className="inline-flex h-6 w-6 flex-none"
 								aria-hidden="true"
 							/>
 						)}
 						{renderMain(node, level)}
 						{renderActions ? (
-							<span className="flex flex-none gap-[4px]">
+							<span className="flex flex-none gap-1">
 								{renderActions(node, level)}
 							</span>
 						) : null}
@@ -99,9 +109,11 @@ function TreeListBranch<
 				<TreeListBranch
 					key={child.id}
 					node={child}
+					depth={depth + 1}
 					onToggle={onToggle}
 					renderMain={renderMain}
 					renderActions={renderActions}
+					getTextValue={getTextValue}
 				/>
 			))}
 		</TreeItem>
@@ -122,6 +134,7 @@ export function TreeList<
 	emptyMessage,
 	renderMain,
 	renderActions,
+	getTextValue,
 }: TreeListProps<T>) {
 	const handleToggle = (id: string) => {
 		const next = new Set(expandedKeys);
@@ -153,6 +166,7 @@ export function TreeList<
 					onToggle={handleToggle}
 					renderMain={renderMain}
 					renderActions={renderActions}
+					getTextValue={getTextValue}
 				/>
 			))}
 		</Tree>
