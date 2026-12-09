@@ -145,24 +145,56 @@ describe("AccessManagementPage (<main> v0.7.2 redesign)", () => {
 		expect(screen.queryByText("System settings")).toBeNull();
 	});
 
-	it("renders active & pending user rows with email fallback, dash org, Primary Admin protection, and CSS sentence-case role", () => {
+	it("renders active & pending user rows with email fallback, dash org, Main admin lock protection with Tooltip, and CSS sentence-case role", async () => {
+		const user = userEvent.setup();
 		render(<AccessManagementPage />);
 
-		// Active primary admin row
+		// Active primary admin row shows "Main admin" and no "(Primary Admin)"
 		expect(screen.getByText("Marie Joseph")).toBeTruthy();
 		expect(screen.getByText("Active")).toBeTruthy();
 		expect(screen.getByText("DGPC Haiti")).toBeTruthy();
-		expect(screen.getByText(/Primary Admin/)).toBeTruthy();
+		expect(screen.getByText("Main admin")).toBeTruthy();
+		expect(screen.queryByText(/Primary Admin/)).toBeNull();
 
-		// Primary admin Edit & Delete are disabled
-		const editMarie = screen.getByRole("button", {
-			name: "Edit Marie Joseph",
-		}) as HTMLButtonElement;
-		const deleteMarie = screen.getByRole("button", {
-			name: "Delete Marie Joseph",
-		}) as HTMLButtonElement;
-		expect(editMarie.disabled).toBe(true);
-		expect(deleteMarie.disabled).toBe(true);
+		// Primary admin Edit & Delete buttons are replaced by a single lock icon with Tooltip
+		expect(
+			screen.queryByRole("button", { name: "Edit Marie Joseph" }),
+		).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Delete Marie Joseph" }),
+		).toBeNull();
+
+		const lockBtn = screen.getByRole("button", {
+			name: "The main admin can't be edited or deleted, so the site always has an admin.",
+		});
+		expect(lockBtn.className).toContain("cursor-default");
+		expect(lockBtn.className).not.toContain("cursor-not-allowed");
+
+		const grid = screen.getByRole("grid", { name: "Users" });
+		const firstRow = within(grid).getAllByRole("row")[1];
+		for (let i = 0; i < 15 && !firstRow.contains(document.activeElement); i++) {
+			await user.tab();
+		}
+		for (let i = 0; i < 10 && document.activeElement !== lockBtn; i++) {
+			await user.keyboard("{ArrowRight}");
+			if (
+				document.activeElement !== lockBtn &&
+				document.activeElement?.contains(lockBtn)
+			) {
+				await user.tab();
+			}
+		}
+		expect(document.activeElement).toBe(lockBtn);
+		const tooltip = await screen.findByRole("tooltip");
+		expect(tooltip.textContent).toBe(
+			"The main admin can't be edited or deleted, so the site always has an admin.",
+		);
+
+		// Disabled pagination buttons use cursor-default, not cursor-not-allowed
+		const prevPageBtn = screen.getByRole("button", { name: "Previous page" });
+		expect((prevPageBtn as HTMLButtonElement).disabled).toBe(true);
+		expect(prevPageBtn.className).toContain("data-[disabled]:cursor-default");
+		expect(prevPageBtn.className).not.toContain("cursor-not-allowed");
 
 		// Pending user with empty name falls back to email and shows "-" for empty org
 		const pendingEmails = screen.getAllByText("pending.user@redcross.ht");

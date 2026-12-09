@@ -1,5 +1,6 @@
-import { Mail, Pencil, Plus, Trash2 } from "lucide-react";
+import { Lock, Mail, Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Button as AriaButton } from "react-aria-components";
 import {
 	useFetcher,
 	useLoaderData,
@@ -393,9 +394,9 @@ export default function AccessManagementPage() {
 	const rangeFrom =
 		pagination.total === 0 ? 0 : (safePage - 1) * pagination.pageSize + 1;
 	const rangeTo = Math.min(safePage * pagination.pageSize, pagination.total);
-	const primaryAdminDisabledReason = ctx.t({
-		code: "settings.access_mgmnt.primary_admin_protected",
-		msg: "Primary admin cannot be modified or deleted",
+	const mainAdminLockedTooltip = ctx.t({
+		code: "settings.access_mgmnt.main_admin_locked_tooltip",
+		msg: "The main admin can't be edited or deleted, so the site always has an admin.",
 	});
 
 	const selectedFilterRoleObj =
@@ -467,7 +468,7 @@ export default function AccessManagementPage() {
 	];
 
 	return (
-		<main className="mx-auto flex w-full max-w-[1280px] flex-col px-4 pb-16 md:px-6 xl:px-8">
+		<div className="mx-auto flex w-full max-w-[1280px] flex-col px-4 pb-16 md:px-6 xl:px-8">
 			{/* Page header */}
 			<div className="flex flex-wrap items-start justify-between gap-4 pt-8 pb-6">
 				<div className="flex flex-col gap-1">
@@ -618,17 +619,18 @@ export default function AccessManagementPage() {
 								{orgName || "-"}
 							</span>,
 							<span key="role" className="inline-flex items-center gap-1">
-								<span className="inline-block lowercase first-letter:uppercase">
-									{roleLabel}
-								</span>
 								{row.isPrimaryAdmin ? (
 									<span>
 										{ctx.t({
-											code: "settings.access_mgmnt.primary_admin_badge",
-											msg: "(Primary Admin)",
+											code: "settings.access_mgmnt.main_admin",
+											msg: "Main admin",
 										})}
 									</span>
-								) : null}
+								) : (
+									<span className="inline-block lowercase first-letter:uppercase">
+										{roleLabel}
+									</span>
+								)}
 							</span>,
 							<span key="added" className="tabular-nums whitespace-nowrap">
 								{formatDateAdded(row.addedAt)}
@@ -659,63 +661,63 @@ export default function AccessManagementPage() {
 											<Mail className="h-4 w-4" aria-hidden="true" />
 										</Button>
 									</Tooltip>
-								) : (
+								) : row.isPrimaryAdmin ? null : (
 									<span className="inline-block h-8 w-8" aria-hidden="true" />
 								)}
-								<span
-									title={
-										row.isPrimaryAdmin ? primaryAdminDisabledReason : undefined
-									}
-								>
-									<Tooltip
-										text={ctx.t({
-											code: "settings.access_mgmnt.edit_user",
-											msg: "Edit user",
-										})}
-									>
-										<Button
-											variant="icon"
-											aria-label={ctx.t(
-												{
-													code: "settings.access_mgmnt.edit_user_name",
-													msg: "Edit {name}",
-												},
-												{ name: displayName },
-											)}
-											isDisabled={row.isPrimaryAdmin}
-											onPress={() => openEditModal(row)}
+								{row.isPrimaryAdmin ? (
+									<Tooltip text={mainAdminLockedTooltip}>
+										<AriaButton
+											type="button"
+											aria-label={mainAdminLockedTooltip}
+											className="inline-flex h-8 w-8 cursor-default items-center justify-center rounded-md border-0 bg-transparent text-fg-2 outline-none data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-[var(--focus-ring)]"
 										>
-											<Pencil className="h-4 w-4" aria-hidden="true" />
-										</Button>
+											<Lock className="h-4 w-4" aria-hidden="true" />
+										</AriaButton>
 									</Tooltip>
-								</span>
-								<span
-									title={
-										row.isPrimaryAdmin ? primaryAdminDisabledReason : undefined
-									}
-								>
-									<Tooltip
-										text={ctx.t({
-											code: "settings.access_mgmnt.delete_user",
-											msg: "Delete user",
-										})}
-									>
-										<Button
-											variant="icon"
-											aria-label={ctx.t(
-												{
-													code: "settings.access_mgmnt.delete_user_name",
-													msg: "Delete {name}",
-												},
-												{ name: displayName },
-											)}
-											isDisabled={row.isPrimaryAdmin}
-											onPress={() => openDeleteModal(row)}
+								) : (
+									<>
+										<Tooltip
+											text={ctx.t({
+												code: "settings.access_mgmnt.edit_user",
+												msg: "Edit user",
+											})}
 										>
-											<Trash2 className="h-4 w-4" aria-hidden="true" />
-										</Button>
-									</Tooltip>
-								</span>
+											<Button
+												variant="icon"
+												aria-label={ctx.t(
+													{
+														code: "settings.access_mgmnt.edit_user_name",
+														msg: "Edit {name}",
+													},
+													{ name: displayName },
+												)}
+												onPress={() => openEditModal(row)}
+											>
+												<Pencil className="h-4 w-4" aria-hidden="true" />
+											</Button>
+										</Tooltip>
+										<Tooltip
+											text={ctx.t({
+												code: "settings.access_mgmnt.delete_user",
+												msg: "Delete user",
+											})}
+										>
+											<Button
+												variant="icon"
+												aria-label={ctx.t(
+													{
+														code: "settings.access_mgmnt.delete_user_name",
+														msg: "Delete {name}",
+													},
+													{ name: displayName },
+												)}
+												onPress={() => openDeleteModal(row)}
+											>
+												<Trash2 className="h-4 w-4" aria-hidden="true" />
+											</Button>
+										</Tooltip>
+									</>
+								)}
 							</span>,
 						];
 					}}
@@ -1018,6 +1020,6 @@ export default function AccessManagementPage() {
 					msg: "Dismiss notification",
 				})}
 			/>
-		</main>
+		</div>
 	);
 }

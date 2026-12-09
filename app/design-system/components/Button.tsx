@@ -31,7 +31,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 	secondary:
 		"bg-surface text-fg border border-control data-[hovered]:border-fg-2 data-[hovered]:bg-inset/55 data-[pressed]:bg-inset data-[disabled]:bg-inset data-[disabled]:text-fg-3 data-[disabled]:border-border",
 	ghost:
-		"bg-transparent text-fg-2 data-[hovered]:bg-inset/55 data-[hovered]:text-fg data-[pressed]:bg-inset data-[disabled]:text-fg-3",
+		"bg-transparent text-fg-2 data-[hovered]:bg-inset/55 data-[hovered]:text-fg data-[pressed]:bg-inset data-[disabled]:text-fg-3 data-[disabled]:bg-transparent",
 	destructive:
 		"bg-crit text-fg-inverse data-[hovered]:bg-crit-hover data-[pressed]:bg-crit-hover data-[disabled]:bg-accent-disabled data-[disabled]:text-fg-inverse",
 	icon: "bg-transparent text-fg-2 data-[hovered]:bg-inset data-[hovered]:text-fg data-[pressed]:bg-inset data-[disabled]:text-fg-3 data-[disabled]:bg-transparent",
@@ -60,7 +60,7 @@ export function Button({
 			{...props}
 			isDisabled={disabled}
 			className={[
-				"inline-flex items-center justify-center gap-2 rounded-md font-normal leading-none transition-colors select-none cursor-pointer data-[disabled]:cursor-not-allowed",
+				"inline-flex items-center justify-center gap-2 rounded-md font-normal leading-none transition-colors select-none cursor-pointer data-[disabled]:cursor-default",
 				"data-[focus-visible]:outline-2 data-[focus-visible]:outline-offset-2 data-[focus-visible]:outline-[var(--focus-ring)]",
 				isIcon ? "h-8 w-8 p-0" : SIZE_CLASSES[size],
 				VARIANT_CLASSES[variant],
