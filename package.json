@@ -153,7 +153,7 @@
 		"esbuild": "^0.28.1",
 		"js-yaml": "^4.1.0",
 		"multer": "^2.2.0",
-		"morgan": "^1.11.0",
+		"morgan": "^1.12.1",
 		"nodemailer": "^10.1.4",
 		"protocol-buffers-schema": "^3.6.1",
 		"qs": "^6.15.3",
