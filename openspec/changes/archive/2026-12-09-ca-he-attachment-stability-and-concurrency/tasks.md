@@ -125,4 +125,4 @@
 
 ## 12. Archive & PR Preparation
 
-- [ ] 12.1 Run `opsx:archive` for `ca-he-attachment-stability-and-concurrency` on the same branch before raising the PR targeting `dev`, referencing `Fixes #885` and `Fixes #886` under `#803`.
+- [x] 12.1 Run `opsx:archive` for `ca-he-attachment-stability-and-concurrency` on the same branch before raising the PR targeting `dev`, referencing `Fixes #885` and `Fixes #886` under `#803`.
