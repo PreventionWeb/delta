@@ -4,6 +4,12 @@ FROM node:24-bookworm-slim
 # Set the working directory to /delta
 WORKDIR /delta
 
+COPY package.json yarn.lock ./
+
+RUN HUSKY=0 yarn install --frozen-lockfile \
+    && yarn playwright install --with-deps chromium \
+    && yarn cache clean
+
 # Expose the port that the application will use
 EXPOSE 3000
 
