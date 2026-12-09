@@ -407,6 +407,13 @@
       "when": 1795801963367,
       "tag": "20261127175243_update_version_no_to_0_3_3",
       "breakpoints": true
+    },
+    {
+      "idx": 58,
+      "version": "7",
+      "when": 1796817600000,
+      "tag": "20261209120000_disable_legacy_super_admin_password",
+      "breakpoints": true
     }
   ]
 }

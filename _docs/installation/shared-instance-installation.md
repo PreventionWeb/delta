@@ -196,27 +196,74 @@ The DELTA Resilience Shared Instance uses a **Single Database Multi-Tenancy** ar
 
 ## 4. Super Admin Setup
 
-### 4.1 Super Admin Default
+### 4.1 Provision a Super Admin
 
-An account is created by default with username `admin@admin.com`. The initial password is hardcoded in the database seed migration (`app/drizzle/migrations/`). **Change it immediately** using the steps below — leaving the seed password in place is a security risk.
+Fresh installations no longer create a super admin. Before making a fresh
+instance accessible, provision one using an email address controlled by your
+organization and a unique password.
 
-### 4.2 Update Super Admin Password
+Generate a bcrypt hash with an interactive password prompt (do not pass the
+password on the command line):
 
-**Docker deployment** (database name matches `POSTGRES_DB` in `docker-compose.yml`, default `dts_development`):
-
-```bash
-docker-compose exec db psql -U postgres -d dts_development -c "UPDATE public.super_admin_users
-SET password = crypt('your_password_here', gen_salt('bf', 10))
-WHERE email = 'admin@admin.com';"
+```sh
+htpasswd -nBC 10 super-admin@example.org
 ```
 
-**Manual installation** (use the database name you created in step 3.B.2, e.g. `dts_shared`):
+Open an operator-only `psql` session with history disabled (for example,
+`psql -X -v HISTFILE=/dev/null` with the connection options for your instance).
+Replace the sample email and paste only the hash after the colon, not the
+plaintext password. Keep the hash out of source control and logs.
+
+```sql
+INSERT INTO public.super_admin_users (email, password)
+VALUES ('super-admin@example.org', '<bcrypt hash>');
+```
+
+### 4.2 Upgrade an Existing Installation
+
+Before upgrading, verify that you have a working super-admin account with a
+unique password or an approved SSO sign-in. The upgrade disables form login
+for any super-admin password that still matches the old published default.
+It preserves other passwords and does not remove accounts or change SSO.
+
+On the first upgrade of a database with super-admin password accounts, run
+the migration separately from the application using the exact former default
+from your authorized release records. Enter it at a hidden prompt; do not
+paste it into a command, a Compose file, or a permanent environment file.
+For a Drizzle-managed installation, run this from a trusted Bash session:
 
 ```bash
-sudo -u postgres psql -d dts_shared -c "UPDATE public.super_admin_users
-SET password = crypt('your_password_here', gen_salt('bf', 10))
-WHERE email = 'admin@admin.com';"
+(
+	read -rsp 'Former default super-admin password: ' legacy_password || exit 1
+	printf '\n'
+	[ -n "$legacy_password" ] || exit 1
+	export PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c delta.legacy_super_admin_password=$legacy_password"
+	unset legacy_password
+	yarn dbsync
+)
 ```
+
+For a binary installation, use the same subshell and replace `yarn dbsync`
+with `psql "$DATABASE_URL" --set ON_ERROR_STOP=on -f ./dts_database/upgrade_database.sql`
+from the release directory. In Docker, pass `PGOPTIONS` by name (`-e PGOPTIONS`)
+to a one-off migration container; do not pass the value to the long-running
+application. Use the database owner over a trusted connection. After a
+successful migration, verify that any known unchanged account has password
+login disabled before reopening access. Subsequent startups do not require
+the input.
+
+To recover a disabled account, generate a new bcrypt hash as above and update
+the exact account:
+
+```sql
+UPDATE public.super_admin_users
+SET password = '<bcrypt hash>'
+WHERE email = 'super-admin@example.org';
+```
+
+If the default password may have been used by an unauthorized party, review
+admin activity and rotate `SESSION_SECRET` across the deployment to invalidate
+existing sessions, including regular user sessions.
 
 ### 4.3 Super Admin Login
 
@@ -227,8 +274,8 @@ WHERE email = 'admin@admin.com';"
    > **Important**: Super admins must use the dedicated admin login page at `/admin/login`, not the regular user login page.
 
 3. **Enter the super admin credentials:**
-   - **Email**: `admin@admin.com`
-   - **Password**: The password you set in the previous step
+   - **Email**: The email for your provisioned super-admin account
+   - **Password**: The unique password you set
 
 4. **Upon successful login**, you will be redirected to the country accounts management page (`/admin/country-accounts`).
 
@@ -371,10 +418,10 @@ These are automatically created when a country account is established and can be
 1. **Verify the user exists in the database:**
 
    ```sql
-   SELECT id, first_name, last_name, email FROM super_admin_users WHERE email = 'admin@admin.com';
+   SELECT id, first_name, last_name, email FROM super_admin_users WHERE email = 'super-admin@example.org';
    ```
 
-2. **Reset the password using the script method above**
+2. **Reset the password using the procedure in section 4.2**
 
 3. **Check application logs:**
 

@@ -1,0 +1,35 @@
+CREATE SCHEMA IF NOT EXISTS delta_migrations;
+--> statement-breakpoint
+CREATE TABLE IF NOT EXISTS delta_migrations.applied (
+    name text PRIMARY KEY
+);
+--> statement-breakpoint
+DO $migration$
+DECLARE
+    legacy_password text := current_setting('delta.legacy_super_admin_password', true);
+BEGIN
+    LOCK TABLE delta_migrations.applied IN SHARE ROW EXCLUSIVE MODE;
+
+    IF EXISTS (
+        SELECT 1 FROM delta_migrations.applied WHERE name = 'disable_legacy_super_admin_password'
+    ) THEN
+        RETURN;
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM public.super_admin_users WHERE password <> '') THEN
+        IF COALESCE(legacy_password, '') = '' THEN
+            RAISE EXCEPTION 'Legacy super-admin password check requires operator input; see the installation guide.';
+        END IF;
+
+        UPDATE public.super_admin_users
+        SET password = ''
+        WHERE CASE
+            WHEN password ~ '^\$2[aby]\$(0[4-9]|[12][0-9]|3[01])\$[./A-Za-z0-9]{53}$' THEN
+                public.crypt(legacy_password, '$2a$' || substr(password, 5)) = '$2a$' || substr(password, 5)
+            ELSE false
+        END;
+    END IF;
+
+    INSERT INTO delta_migrations.applied (name) VALUES ('disable_legacy_super_admin_password');
+END
+$migration$;

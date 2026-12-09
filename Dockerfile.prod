@@ -50,4 +50,4 @@ ENV NODE_ENV=production
 ENV PORT=3000
 
 # Run migrations and start the app
-CMD ["sh", "-c", "psql \"$DATABASE_URL\" -f ./dts_database/database_init_docker_prod.sql && yarn start"]
+CMD ["sh", "-c", "psql \"$DATABASE_URL\" --set ON_ERROR_STOP=on -f ./dts_database/database_init_docker_prod.sql && yarn start"]

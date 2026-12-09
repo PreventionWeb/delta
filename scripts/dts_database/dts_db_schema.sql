@@ -3563,13 +3563,6 @@ INSERT INTO public.sector VALUES ('b1dfc9d3-9b54-4d02-81d3-637988b4d0a2', '5b8d5
 
 
 --
--- Data for Name: super_admin_users; Type: TABLE DATA; Schema: public; Owner: -
---
-
-INSERT INTO public.super_admin_users VALUES ('195c4df6-56bc-49a8-92b1-46e9875a39e0', 'admin', 'admin', 'admin@admin.com', '$2a$10$.fx0hI3poqS9vF0wohAlD.Z7PuB87hhDJnCryS3AVSQeoGMAdCTYq');
-
-
---
 -- Data for Name: user; Type: TABLE DATA; Schema: public; Owner: -
 --
 
@@ -6047,3 +6040,4 @@ ALTER TABLE ONLY public.workflow_notification
 -- PostgreSQL database dump complete
 --
 
+\ir 20261209120000_disable_legacy_super_admin_password.sql
