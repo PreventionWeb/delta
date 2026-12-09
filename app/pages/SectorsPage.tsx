@@ -80,6 +80,11 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 		[isSearching, filteredTree, expandedKeys],
 	);
 
+	const hasDescriptions = useMemo(
+		() => sectors.some((sector) => Boolean(sector.description?.trim())),
+		[sectors],
+	);
+
 	const visibleCount = useMemo(
 		() => countTreeNodes(filteredTree),
 		[filteredTree],
@@ -93,6 +98,13 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 	const searchLabel = ctx.t({
 		code: "settings.sectors.search_placeholder",
 		msg: "Search sectors",
+	});
+
+	const nameColumnLabel = ctx.t({ code: "common.name", msg: "Name" });
+	const levelColumnLabel = ctx.t({ code: "common.level", msg: "Level" });
+	const descriptionColumnLabel = ctx.t({
+		code: "common.description",
+		msg: "Description",
 	});
 
 	const getLevelLabel = (node: SectorTreeNode, depth: number): string => {
@@ -128,8 +140,8 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 
 	return (
 		<div className="min-h-full w-full bg-bg">
-			<div className="mx-auto w-full max-w-[1280px] px-[16px] md:px-[24px] xl:px-[32px]">
-				<div className="flex flex-col gap-[4px] pt-[32px] pb-[24px]">
+			<div className="mx-auto w-full max-w-[1280px] px-4 md:px-6 xl:px-8">
+				<div className="flex flex-col gap-1 pt-8 pb-6">
 					<h1 className="text-page font-medium leading-[var(--lh-tight)] text-fg">
 						{pageTitle}
 					</h1>
@@ -141,7 +153,7 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 					</p>
 				</div>
 
-				<div className="flex flex-wrap items-center gap-[8px] pb-[16px]">
+				<div className="flex flex-wrap items-center gap-2 pb-4">
 					<TextField
 						type="search"
 						aria-label={searchLabel}
@@ -149,13 +161,11 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 						value={query}
 						onChange={setQuery}
 						className="w-[340px] max-w-full"
-						inputClassName="h-[32px] px-[12px]"
 					/>
-					<div className="ml-auto flex gap-[8px]">
+					<div className="ml-auto flex gap-2">
 						<Button
 							variant="ghost"
 							isDisabled={isSearching}
-							className="h-[32px] px-[12px] data-[focus-visible]:outline-accent"
 							onPress={() => setExpandedKeys(new Set(collectBranchIds(tree)))}
 						>
 							{ctx.t({
@@ -166,7 +176,6 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 						<Button
 							variant="ghost"
 							isDisabled={isSearching}
-							className="h-[32px] px-[12px] data-[focus-visible]:outline-accent"
 							onPress={() => setExpandedKeys(new Set())}
 						>
 							{ctx.t({
@@ -181,19 +190,14 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 					aria-label={pageTitle}
 					className="overflow-hidden rounded-lg border border-border-subtle bg-surface"
 				>
-					<div
-						aria-hidden="true"
-						className="flex h-[40px] items-center gap-[8px] border-b border-border pl-[40px] pr-[16px] text-label font-medium text-fg-2"
-					>
-						<span className="min-w-0 flex-1">
-							{ctx.t({ code: "common.name", msg: "Name" })}
-						</span>
-						<span className="w-[96px] flex-none truncate">
-							{ctx.t({ code: "common.level", msg: "Level" })}
-						</span>
-						<span className="hidden w-[440px] flex-none truncate lg:block">
-							{ctx.t({ code: "common.description", msg: "Description" })}
-						</span>
+					<div className="flex h-10 items-center gap-2 border-b border-border pl-10 pr-4 text-label font-medium text-fg-2">
+						<span className="min-w-0 flex-1">{nameColumnLabel}</span>
+						<span className="w-24 flex-none truncate">{levelColumnLabel}</span>
+						{hasDescriptions ? (
+							<span className="hidden w-110 flex-none truncate lg:block">
+								{descriptionColumnLabel}
+							</span>
+						) : null}
 					</div>
 
 					<TreeList
@@ -206,33 +210,60 @@ export default function SectorsPage({ sectors, lang }: SectorsPageProps) {
 							}
 						}}
 						emptyMessage={emptyMessage}
-						renderMain={(node, depth) => (
-							<>
-								<span
-									className="min-w-0 flex-1 truncate text-body text-fg"
-									title={node.name}
-								>
-									{node.name}
-								</span>
-								<span className="w-[96px] flex-none truncate text-body text-fg-2">
-									{getLevelLabel(node, depth)}
-								</span>
-								<span
-									className="hidden w-[440px] flex-none truncate text-body text-fg-2 lg:block"
-									title={node.description || undefined}
-								>
-									{node.description || ""}
-								</span>
-							</>
-						)}
+						getTextValue={(node, depth) => {
+							const parts = [
+								node.name,
+								`${levelColumnLabel}: ${getLevelLabel(node, depth)}`,
+							];
+							const trimmedDescription = node.description?.trim();
+							if (hasDescriptions && trimmedDescription) {
+								parts.push(`${descriptionColumnLabel}: ${trimmedDescription}`);
+							}
+							return parts.join(", ");
+						}}
+						renderMain={(node, depth) => {
+							const levelLabel = getLevelLabel(node, depth);
+							const trimmedDescription = node.description?.trim();
+							return (
+								<>
+									<span
+										className="min-w-0 flex-1 truncate text-body text-fg"
+										title={node.name}
+									>
+										{node.name}
+									</span>
+									<span className="w-24 flex-none truncate text-body text-fg-2">
+										<span className="sr-only">{`${levelColumnLabel}: `}</span>
+										<span>{levelLabel}</span>
+									</span>
+									{hasDescriptions ? (
+										<span
+											className="hidden w-110 flex-none truncate text-body text-fg-2 lg:block"
+											title={trimmedDescription || undefined}
+										>
+											{trimmedDescription ? (
+												<>
+													<span className="sr-only">
+														{`${descriptionColumnLabel}: `}
+													</span>
+													<span>{node.description}</span>
+												</>
+											) : (
+												""
+											)}
+										</span>
+									) : null}
+								</>
+							);
+						}}
 					/>
 
-					<div className="border-t border-border px-[16px] py-[12px] text-body text-fg-2">
+					<div className="border-t border-border px-4 py-3 text-body text-fg-2">
 						{footerText}
 					</div>
 				</section>
 
-				<div className="h-[64px]" />
+				<div className="h-16" />
 			</div>
 		</div>
 	);

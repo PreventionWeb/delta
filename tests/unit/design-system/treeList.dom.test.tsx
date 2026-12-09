@@ -55,10 +55,12 @@ function ControlledTree({
 	initialExpanded = ["root-1"],
 	nodes = SAMPLE_NODES,
 	withActions = false,
+	getTextValue,
 }: {
 	initialExpanded?: string[];
 	nodes?: SampleNode[];
 	withActions?: boolean;
+	getTextValue?: (node: SampleNode, level: number) => string;
 }) {
 	const [expanded, setExpanded] = useState<Set<string>>(
 		() => new Set(initialExpanded),
@@ -71,6 +73,7 @@ function ControlledTree({
 			expandedKeys={expanded}
 			onExpandedChange={setExpanded}
 			emptyMessage="No items found."
+			getTextValue={getTextValue}
 			renderMain={(node, level) => (
 				<>
 					<span>{node.name}</span>
@@ -155,5 +158,27 @@ describe("TreeList design-system primitive", () => {
 		expect(
 			screen.getByRole("button", { name: "Edit Productive" }),
 		).toBeTruthy();
+	});
+
+	it("uses getTextValue when provided and falls back to node.name otherwise", () => {
+		render(
+			<ControlledTree
+				initialExpanded={["root-1"]}
+				getTextValue={(node, level) =>
+					`${node.name}, Level ${level}: ${node.levelLabel}`
+				}
+			/>,
+		);
+		expect(
+			screen.getByRole("row", { name: "Social, Level 1: Type" }),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("row", { name: "Housing, Level 2: Sector" }),
+		).toBeTruthy();
+
+		cleanup();
+		render(<ControlledTree initialExpanded={["root-1"]} />);
+		expect(screen.getByRole("row", { name: "Social" })).toBeTruthy();
+		expect(screen.getByRole("row", { name: "Housing" })).toBeTruthy();
 	});
 });
