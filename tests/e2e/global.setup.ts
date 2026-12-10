@@ -68,3 +68,9 @@ setup("create new database", async ({}) => {
 		throw error;
 	}
 });
+
+// A cold Vite cache re-bundles dependencies on the first page load and reloads it; do that here.
+setup("warm up the dev server", async ({ page }) => {
+	await page.goto("/en/user/login");
+	await page.waitForLoadState("networkidle");
+});

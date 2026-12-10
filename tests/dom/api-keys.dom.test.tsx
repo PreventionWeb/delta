@@ -233,7 +233,7 @@ describe("ApiKeysPage", () => {
 		expect(
 			screen.queryByRole("dialog", { name: "API key created" }),
 		).toBeNull();
-	});
+	}, 15000); // Multi-step userEvent flow; 5 s is too tight in the full run.
 
 	it("supports rename and delete dialogs with toast confirmations", async () => {
 		const user = userEvent.setup();
