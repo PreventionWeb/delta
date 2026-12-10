@@ -250,7 +250,7 @@ describe("AccessManagementPage (<main> v0.7.2 redesign)", () => {
 			method: "post",
 			action: "/en/settings/access-mgmnt/new",
 		});
-	});
+	}, 15000); // Multi-step userEvent flow; 5 s is too tight in the full run.
 
 	it("opens Edit user dialog with read-only metadata, disabled email, and submits via fetcher", async () => {
 		const user = userEvent.setup();

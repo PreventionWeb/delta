@@ -1,6 +1,6 @@
 import "../setup";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { dr } from "~/db.server";
 import { countriesTable } from "../testSchema/countriesTable";
 import { countryAccounts } from "../testSchema/countryAccounts";
@@ -28,6 +28,10 @@ async function insertCountryAccount(): Promise<string> {
 }
 
 describe("Albanian language selection persistence", () => {
+	afterEach(() => {
+		vi.unstubAllEnvs();
+	});
+
 	it("exposes Albanian (sq) as a selectable language option", () => {
 		const languages = getAvailableLanguages();
 
@@ -91,7 +95,33 @@ describe("Albanian language selection persistence", () => {
 		expect(fromDb?.language).toBe("sq");
 	});
 
-	it("accepts zh as a tenant default language, previously excluded by the narrower availableLanguagesWhiteList", async () => {
+	it("rejects zh by default because it is not in DEFAULT_SUPPORTED_LANGUAGES", async () => {
+		vi.stubEnv("SUPPORTED_LANGUAGES", "");
+		const countryAccountsId = await insertCountryAccount();
+		await InstanceSystemSettingRepository.create({
+			countryAccountsId,
+			websiteName: "China DELTA",
+		});
+
+		const error = await SettingsService.updateSettings(
+			countryAccountsId,
+			"China DELTA",
+			"zh",
+		).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(SettingsValidationError);
+		expect((error as SettingsValidationError).errors.language).toBe(
+			"Select a supported language.",
+		);
+
+		const fromDb =
+			await InstanceSystemSettingRepository.getByCountryAccountId(
+				countryAccountsId,
+			);
+		expect(fromDb?.language).toBe("en");
+	});
+
+	it("accepts zh when SUPPORTED_LANGUAGES includes it", async () => {
+		vi.stubEnv("SUPPORTED_LANGUAGES", "en,zh");
 		const countryAccountsId = await insertCountryAccount();
 		await InstanceSystemSettingRepository.create({
 			countryAccountsId,

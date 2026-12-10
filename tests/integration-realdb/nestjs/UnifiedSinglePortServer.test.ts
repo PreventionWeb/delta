@@ -1,26 +1,30 @@
 import "reflect-metadata";
 
+import type { Server } from "node:http";
 import supertest from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createUnifiedServer } from "../../../server";
 
 describe("Unified single-port server", () => {
-	let app: Awaited<ReturnType<typeof createUnifiedServer>>["app"];
-	let httpServer: { close: () => Promise<void> } | undefined;
+	let server: Awaited<ReturnType<typeof createUnifiedServer>>;
+	let httpServer: Server | undefined;
 	let request: ReturnType<typeof supertest>;
 
+	// Starts Vite, initServer() and NestJS; the default 10 s hook limit is too short.
 	beforeAll(async () => {
-		const server = await createUnifiedServer();
-		app = server.app;
-		httpServer = await new Promise<{ close: () => Promise<void> }>((resolve) => {
-			const listener = app.listen(0, () => resolve(listener));
+		server = await createUnifiedServer();
+		httpServer = await new Promise<Server>((resolve) => {
+			const listener = server.app.listen(0, () => resolve(listener));
 		});
-		request = supertest(app);
-	});
+		request = supertest(server.app);
+	}, 60_000);
 
 	afterAll(async () => {
-		await httpServer?.close();
+		await new Promise<void>((resolve) =>
+			httpServer ? httpServer.close(() => resolve()) : resolve(),
+		);
+		await server?.nestApp.close();
 	});
 
 	it("keeps health and readiness endpoints on the unified server", async () => {
@@ -43,9 +47,7 @@ describe("Unified single-port server", () => {
 		expect(aliasDocs.headers.location).toBe("/api/v2/docs");
 	});
 
-	it(
-		"allows non-API requests to fall through to the React Router catch-all",
-		async () => {
+	it("allows non-API requests to fall through to the React Router catch-all", async () => {
 		const home = await request.get("/");
 		expect(home.status).toBe(200);
 		expect(home.headers["content-type"]).toMatch(/html|text/);
@@ -53,7 +55,5 @@ describe("Unified single-port server", () => {
 
 		const deepLink = await request.get("/en/disaster-record");
 		expect(deepLink.status).toBeLessThan(500);
-		},
-		20_000,
-	);
+	}, 20_000);
 });

@@ -76,6 +76,8 @@ async function login(page: Page) {
 		}),
 		page.getByRole("button", { name: "Sign in" }).click(),
 	]);
+	// Navigating away mid-fetch aborts React Router's /__manifest request and logs a console error.
+	await page.waitForLoadState("networkidle");
 }
 
 /** A text/plain document POST makes the create action's request.formData() reject (D4 path). */
