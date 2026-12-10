@@ -36,6 +36,7 @@
 		"test:design": "vitest run tests/unit/design-system/",
 		"design:check": "tsx scripts/check-design-a11y.ts",
 		"check:design-system": "tsx scripts/check-design-system.ts",
+		"check:workflow-integrity": "tsx scripts/check-workflow-integrity.ts",
 		"build:css": "sass source/scss:public/assets/css"
 	},
 	"keywords": [],
