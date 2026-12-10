@@ -1,13 +1,16 @@
 import "reflect-metadata";
 
-import type { Server } from "node:http";
 import supertest from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { createUnifiedServer } from "../../../server";
 
+type UnifiedServer = Awaited<ReturnType<typeof createUnifiedServer>>;
+// The repo's express.d.ts shim types listen(); node:http's Server does not match it.
+type Server = ReturnType<UnifiedServer["app"]["listen"]>;
+
 describe("Unified single-port server", () => {
-	let server: Awaited<ReturnType<typeof createUnifiedServer>>;
+	let server: UnifiedServer;
 	let httpServer: Server | undefined;
 	let request: ReturnType<typeof supertest>;
 
@@ -21,9 +24,7 @@ describe("Unified single-port server", () => {
 	}, 60_000);
 
 	afterAll(async () => {
-		await new Promise<void>((resolve) =>
-			httpServer ? httpServer.close(() => resolve()) : resolve(),
-		);
+		await httpServer?.close();
 		await server?.nestApp.close();
 	});
 
