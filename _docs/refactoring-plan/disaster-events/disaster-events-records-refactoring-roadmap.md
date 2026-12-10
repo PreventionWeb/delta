@@ -172,26 +172,38 @@ was too big). Branch naming: `feature/ca-de-<intent-slug>`.
 in validation-workflow's domain, enforced inside `UpdateHazardousEventUseCase`) merges after DE/DR
 planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern HE already uses.
 
-**Must-fix tests before DE/DR execution starts (carried from HE 6n, 2026-12-04).** Fix or explain
-each in the next intent, so DE/DR's characterization work starts from a green baseline.
+**Must-fix tests before DE/DR execution starts (carried from HE 6n, 2026-12-04).** Fixed on
+`fix/test-suite-baseline` (2026-12-10), except where noted:
 
-- `yarn test:run2`. These three also fail alone: `UnifiedSinglePortServer` (the hook starts Vite
-  and Nest inside a 10 s limit), `settingsService.languagePersistence` (`zh`), and
-  `checkDesignSystem` (prototype-evidence paths). These time out only in the full run:
-  `HazardousEventDivisionListDialog.dom`, `access-management.dom`, `api-keys.dom`,
-  `system-settings.dom` and `countryAccountService.clone`. Also watch `HttpServerBootstrap`.
-- `yarn test:e2e tests/e2e/hazardous-events`:
-  - `playwright.config.ts`: `webServer` has no `url` or `port`, so tests start before the server
-    listens. 7 of 58 failed with `ERR_CONNECTION_REFUSED` on a cold start and passed on re-run.
-  - `he-preview.spec.ts` "list page renders the seeded events …": also fails on `dev` without 6n.
-    It logs in as a data viewer and expects an event with no workflow row, which viewers have not
-    seen since 6h's status filter.
-  - `he-preview-error-boundary.spec.ts`, the English and French not-found tests: the test navigates
-    while the post-login page is still fetching React Router's `/__manifest`. The aborted fetch logs
-    "Failed to fetch manifest patches", which the test treats as a runtime error. It is a timing
-    race: they fail in the main checkout and pass in a separate worktree on both `dev` and 6n.
-  - `he-preview-error-boundary.spec.ts` "the error reference is shown and the copy button copies
-    exactly it": failed once (empty status), passed on re-run; not investigated.
+- `yarn test:run2` (307/307 files green after the fixes):
+  - `UnifiedSinglePortServer`: it boots the whole app, whose Vite-loaded pages open their own
+    database connection that the PGlite mock can't reach. Moved to `tests/integration-realdb/`
+    with a 60 s setup hook and a proper teardown. **Not yet run:** `test:run3` has no database on
+    Windows until the real-DB tier provisions its own (next prerequisite below).
+  - `settingsService.languagePersistence` (`zh`): the test predated #815's default language list.
+    Now pins `zh` rejected by default and accepted when `SUPPORTED_LANGUAGES` lists it.
+  - `checkDesignSystem` (prototype-evidence paths): expected values now built with `path.resolve`,
+    so they hold on Windows.
+  - Full-run timeouts: `access-management.dom` and `api-keys.dom` dialog tests raised to 15 s,
+    `HazardousEventDivisionListDialog.dom` first mount to 30 s. `system-settings.dom`,
+    `countryAccountService.clone` and `HttpServerBootstrap` passed in both runs.
+- `yarn test:e2e tests/e2e/hazardous-events` (58/59 green after the fixes):
+  - Cold start: `webServer` now waits for port 4000, and `global.setup.ts` loads the login page
+    once so Vite's dependency re-bundle and reload happen before the first test.
+  - `he-preview.spec.ts` viewer list test: now pins 6h's rule, that a data viewer does not see the
+    event with no workflow row.
+  - `he-preview-error-boundary.spec.ts` not-found tests: `login()` now waits for the post-login
+    page to settle, so React Router's `/__manifest` fetch is no longer aborted.
+  - **Open, intermittent:** `he-preview-filters.spec.ts` "Clear resets every filter field's
+    displayed value" timed out once waiting for the cleared URL; passed 3/3 alone. Not
+    investigated. Same for the error-boundary copy-button test (failed once on 2026-12-04).
+
+**Prerequisite — real-DB tier provisions its own database (2026-12-10, before 0-early).**
+`test:run3` today needs a pre-existing database reached through a Linux socket (`.env.test`), so
+it cannot run on Windows, and 0-early's pins live in that tier. Agreed target: a pinned-version
+Postgres/PostGIS docker-compose service; test setup reuses a running container of that version or
+starts one, creates the test database if missing, runs the real migrations, and cleans up after the
+run. Goes through spec-writer as its own change.
 
 ## Phase 0 — Characterization tests + verification
 
