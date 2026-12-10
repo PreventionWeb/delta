@@ -1,6 +1,6 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { join, resolve } from "path";
 import { describe, expect, it } from "vitest";
 import {
 	isImmutableCommitSha,
@@ -312,12 +312,21 @@ describe("tests/e2e/helpers/a11y — exception validation and filtering", () => 
 
 describe("tests/e2e/helpers/prototype-evidence — report formatting & paths", () => {
 	it("resolves screenshot dir under test-results/gate-9/<change> and report path under openspec/changes/<change>/evidence/", () => {
-		expect(
-			resolveScreenshotOutputDir("ca-he-list", "/repo").replace(/\\/g, "/"),
-		).toBe("/repo/test-results/gate-9/ca-he-list");
-		expect(
-			resolveGate9ReportPath("ca-he-list", "/repo").replace(/\\/g, "/"),
-		).toBe("/repo/openspec/changes/ca-he-list/evidence/gate-9-report.md");
+		// resolve() adds the drive letter on Windows, so build the base the same way.
+		const repo = resolve("/repo");
+		expect(resolveScreenshotOutputDir("ca-he-list", repo)).toBe(
+			join(repo, "test-results", "gate-9", "ca-he-list"),
+		);
+		expect(resolveGate9ReportPath("ca-he-list", repo)).toBe(
+			join(
+				repo,
+				"openspec",
+				"changes",
+				"ca-he-list",
+				"evidence",
+				"gate-9-report.md",
+			),
+		);
 	});
 
 	it("formats a complete Gate 9 evidence report with pinned SHAs, screenshots, parity checklist, and approved deviations", () => {

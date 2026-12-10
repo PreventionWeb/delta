@@ -194,7 +194,7 @@ describe("HazardousEventDivisionListDialog (task group 3)", () => {
 		// Collapsed on open, as legacy -- children render only once expanded.
 		expect(parentRow.getAttribute("aria-expanded")).toBe("false");
 		expect(screen.queryByRole("row", { name: "North Region" })).toBeNull();
-	}, 15000);
+	}, 30000); // First mount of the suite; 15 s still timed out in the full run.
 
 	it("disables Expand All when the tree has no expandable levels", async () => {
 		const leafOnly = DIVISION_TREE_FIXTURE[0].children[0];

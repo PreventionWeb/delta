@@ -20,6 +20,9 @@ export default defineConfig({
 	},
 	webServer: {
 		command: "yarn react-router dev --port 4000",
+		// Wait for the port, not a page: the DB only exists after the "setup db" project runs.
+		port: 4000,
+		timeout: 120_000,
 		env: {
 			DATABASE_URL: playwrightDbUrl,
 		},

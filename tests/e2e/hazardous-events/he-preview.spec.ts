@@ -102,7 +102,7 @@ async function login(page: import("@playwright/test").Page) {
 }
 
 test.describe("Hazardous event preview routes (6a)", () => {
-	test("list page renders the seeded events for an authenticated user with ViewData", async ({
+	test("list page shows a data viewer only the approved event, not the one with no workflow", async ({
 		page,
 	}) => {
 		await login(page);
@@ -111,7 +111,8 @@ test.describe("Hazardous event preview routes (6a)", () => {
 		// role="grid", not "table" -- React Aria's own pattern, see Table.tsx's comment.
 		await expect(page.getByRole("grid")).toBeVisible();
 		await expect(page.getByText("E2E hazard with workflow")).toBeVisible();
-		await expect(page.getByText("E2E hazard", { exact: true })).toBeVisible();
+		// Viewers see APPROVED/PUBLISHED only (DATA_VIEWER_ALLOWED_STATUSES, 6h).
+		await expect(page.getByText("E2E hazard", { exact: true })).toHaveCount(0);
 	});
 
 	test("detail page renders a known event id with a WorkflowInstance", async ({
