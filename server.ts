@@ -19,6 +19,7 @@ export async function createUnifiedServer() {
 	await initServer();
 	const isProduction = process.env.NODE_ENV === "production";
 	const app = express();
+	app.set("trust proxy", 1);
 	app.disable("x-powered-by");
 
 	let viteDevServer: import("vite").ViteDevServer | undefined;

@@ -20,6 +20,7 @@ declare module "express" {
 	}
 
 	type ExpressApp = {
+		set(setting: string, value: unknown): ExpressApp;
 		disable(name: string): void;
 		get(path: string, handler: (req: Request, res: Response) => void): void;
 		use(
