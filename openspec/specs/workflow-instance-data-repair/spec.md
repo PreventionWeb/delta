@@ -1,6 +1,10 @@
-# Spec: Workflow Instance Data Repair
+# workflow-instance-data-repair Specification
 
-## ADDED Requirements
+## Purpose
+
+Defines the idempotent Drizzle SQL repair migrations that heal broken `workflow_instance` attribution pairs, backfill missing `HE` `workflow_instance` rows, repair cross-tenant `workflow_history` attribution using tenant-scoped primary-admin fallbacks, and backfill `NULL` `hazardous_event_spatial_observation.observation_time` values while restoring `NOT NULL` parity.
+
+## Requirements
 
 ### Requirement: Repair `workflow_instance` attribution pairs to satisfy `WorkflowInstance.create()`
 
@@ -42,8 +46,6 @@ The repair migration MUST ensure every existing `HE` `workflow_instance` row (ex
 - **WHEN** `workflow_instance` contains rows with `status = 'REJECTED'` or `entity_type IN ('DE', 'DR')`, OR `hazardous_event` rows have `country_accounts_id IS NULL` (with or without a `workflow_instance` or `workflow_history` row)
 - **THEN** the migration SHALL leave those rows unmodified, SHALL NOT insert missing `workflow_instance` or `workflow_history` rows for tenantless `hazardous_event` records, and SHALL NOT create split attribution pairs on them.
 
----
-
 ### Requirement: Backfill missing `HE` `workflow_instance` rows while preserving existing status (Decision 4.5)
 
 The repair migration MUST ensure every `hazardous_event` row has a corresponding `workflow_instance` (`entity_type = 'HE'`) without overwriting any existing `workflow_instance.status`.
@@ -65,8 +67,6 @@ The repair migration MUST ensure every `hazardous_event` row has a corresponding
 - **WHEN** a `hazardous_event` tenant requires a fallback user during repair or missing-row backfill, and `user_country_accounts` has zero users for that `country_accounts_id`
 - **THEN** the migration SHALL raise an explicit PostgreSQL exception naming the `country_accounts_id` rather than inserting a cross-tenant user ID or leaving a broken row.
 
----
-
 ### Requirement: Repair cross-tenant `workflow_history` attribution (Decision 3.4)
 
 The repair migration MUST eliminate cross-tenant user IDs seeded into `workflow_history` by `20261015100122`'s global `ORDER BY u.id LIMIT 1` fallback.
@@ -83,8 +83,6 @@ The repair migration MUST eliminate cross-tenant user IDs seeded into `workflow_
 - **WHEN** a `workflow_history` row has an `acting_user_id` belonging to `he.country_accounts_id` (or matching a stage user on `he`)
 - **THEN** the migration SHALL leave `wh.acting_user_id` unchanged.
 
----
-
 ### Requirement: Migration idempotency
 
 Running the repair migration more than once MUST converge cleanly without duplicating rows or violating constraints.
@@ -95,17 +93,15 @@ Running the repair migration more than once MUST converge cleanly without duplic
 - **THEN** zero duplicate `workflow_instance` or `workflow_history` rows SHALL be inserted
 - **AND** every `HE` `workflow_instance` row SHALL hydrate cleanly through `DrizzleWorkflowRepository.findByEntity()` and `WorkflowInstance.create()`.
 
----
-
 ### Requirement: Backfill NULL `hazardous_event_spatial_observation.observation_time` and restore `NOT NULL`
 
 The spatial observation repair migration (`20261210164500_backfill_spatial_observation_time.sql`) MUST backfill all `NULL` `observation_time` values in `hazardous_event_spatial_observation` and restore the `NOT NULL` constraint to match `hazardousEventSpatialObservationTable.ts`.
 
-#### Scenario: Backfilling `NULL` `observation_time` from `hazardous_event.created_at` (UTC) and setting default provenance note
+#### Scenario: Backfilling `NULL` `observation_time` from `hazardous_event.created_at` (UTC) while keeping `NULL` `note` as `NULL`
 
 - **WHEN** a `hazardous_event_spatial_observation` row has `observation_time IS NULL` and `note IS NULL`
 - **THEN** the migration SHALL set `observation_time` to `COALESCE((he.created_at AT TIME ZONE 'UTC'), obs.created_at)`
-- **AND** SHALL set `note` to `'Migrated from legacy spatial data'`.
+- **AND** SHALL leave `note` as `NULL`.
 
 #### Scenario: Preserving existing non-null `observation_time` and existing non-null `note`
 

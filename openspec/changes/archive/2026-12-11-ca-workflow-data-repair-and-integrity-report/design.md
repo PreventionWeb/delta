@@ -3,10 +3,19 @@
 ## Metadata
 
 ```yaml
-ui-classification: non-visual
+design-system:
+  repository: https://github.com/unisdr/delta-design
+  version-or-tag: v0.7.3
+  commit: 9107103efc7b192c3aa898ba99a508da57988a09
+
 feature-prototype:
+  repository: https://github.com/unisdr/delta-feature-prototypes
+  path: not-applicable
+  commit: e24b8ad4dee319d5efa2a7c57fca30948f130bd0
   status: not-required
-  exception-reason: Backend-only Drizzle SQL data-repair migration and read-only sysadmin CLI script; no UI presentation or interaction changes.
+  exception-reason: "Approved legacy-exempt parity fix: removes CA-only Observation time and Observation Note fields from HazardousEventDetailPage Location Card to match legacy HazardousEventView (Hazardous Events retains legacy styling until DEF-068); remaining changes are backend Drizzle SQL data-repair migrations and a read-only sysadmin CLI script."
+
+ui-classification: legacy-exempt
 ```
 
 - **DB migration:** Yes — new Drizzle SQL migrations (`idx: 69` and `idx: 70`, `breakpoints: true` with `--> statement-breakpoint` between SQL statements) in `app/drizzle/migrations/` and `app/drizzle/migrations/meta/_journal.json`. No column or constraint schema changes (`tests/integration/db/testSchema/` requires no updates; `idx: 70` restores `NOT NULL` parity with `hazardousEventSpatialObservationTable.ts`). Never edit already-applied `20261015100122_migrate_validation_workflow.sql` or `20261026185058_revert_workflow_instance_validated_rename.sql` in place.
@@ -77,8 +86,12 @@ Migration `20261210164500_backfill_spatial_observation_time.sql` (`idx: 70`):
 
 1. Backfills `observation_time` for all rows where `observation_time IS NULL` using `COALESCE((he.created_at AT TIME ZONE 'UTC'), obs.created_at)`.
 2. Avoids violating `UNIQUE (hazardous_event_id, observation_time)` (`hazardous_event_spatial_observation_event_id_time_unique`) if another observation for the same event already exists at `base_time` (or if multiple `NULL` rows exist per event) by nudging colliding timestamps earlier by `1 millisecond` (`base_time - (dup_offset * INTERVAL '1 millisecond')`, or `LEAST(base_time, MIN(existing.observation_time)) - ((dup_offset + 1) * INTERVAL '1 millisecond')` when `base_time` is already occupied or preceded).
-3. Sets provenance note `note = COALESCE(obs.note, 'Migrated from legacy spatial data')` while preserving any non-null `note`.
+3. Leaves `obs.note` untouched (`NULL` for legacy-migrated rows, preserving any existing non-null `note`) rather than writing hardcoded English text into user-visible data.
 4. Restores `ALTER TABLE public.hazardous_event_spatial_observation ALTER COLUMN observation_time SET NOT NULL;` so live PostgreSQL matches `hazardousEventSpatialObservationTable.ts`.
+
+### D8 — Omit Observation time and Note from `HazardousEventDetailPage` Location Card
+
+Legacy `HazardousEventView` renders only spatial divisions and the map inside the Location section, never an observation timestamp or note. `HazardousEventDetailPage.tsx` drops the two inline `<Field>` rows (`detail.spatial_observation.observation_time` and `detail.spatial_observation.note`) along with the now-unused `Field` helper, keeping the `<div className="space-y-5">` container so the map (`HazardousEventLocationMap`) and optional division list (`HazardousEventDivisionNames`) retain even vertical spacing.
 
 ## TypeScript Types & Interfaces Added / Changed
 

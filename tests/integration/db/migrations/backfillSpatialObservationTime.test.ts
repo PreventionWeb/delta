@@ -115,7 +115,7 @@ describe("20261210164500_backfill_spatial_observation_time", () => {
 		);
 	});
 
-	it("backfills NULL observation_time from hazardous_event.created_at (UTC) and sets default note when NULL", async () => {
+	it("backfills NULL observation_time from hazardous_event.created_at (UTC) and keeps NULL note as NULL", async () => {
 		const heCreatedAt = new Date("2025-10-16T08:30:00.000Z");
 		const heId = await seedHazardousEvent(tenantId, heCreatedAt);
 		const obsId = await insertRawObservation({
@@ -132,7 +132,7 @@ describe("20261210164500_backfill_spatial_observation_time", () => {
 			.where(eq(hazardousEventSpatialObservationTable.id, obsId));
 
 		expect(row.observationTime).toEqual(heCreatedAt);
-		expect(row.note).toBe("Migrated from legacy spatial data");
+		expect(row.note).toBeNull();
 
 		const current = await repository.findCurrentSpatialObservation(
 			heId,
@@ -141,7 +141,7 @@ describe("20261210164500_backfill_spatial_observation_time", () => {
 		expect(current).not.toBeNull();
 		const dto = toSpatialObservationDto(current!);
 		expect(dto.observationTime).toBe(heCreatedAt.toISOString());
-		expect(dto.note).toBe("Migrated from legacy spatial data");
+		expect(dto.note).toBeNull();
 	});
 
 	it("preserves existing non-null note and leaves non-null observation_time rows untouched", async () => {

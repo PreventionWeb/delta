@@ -342,7 +342,7 @@ test.describe("he-preview CSV import/export (6d-1)", () => {
 			"title",
 			"Published",
 		);
-		await expect(page.locator("main")).toContainText("Observation time");
+		await expect(page.locator("main")).not.toContainText("Observation time");
 		await expect(page.locator("main")).not.toContainText(
 			"No spatial observation recorded",
 		);

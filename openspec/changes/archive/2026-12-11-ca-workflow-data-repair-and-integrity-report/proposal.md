@@ -11,7 +11,7 @@ Under the post-6n repository rules (`DrizzleWorkflowRepository.findByEntity()`),
 
 Instead of adding database `CHECK` constraints—which would break ~10 existing PGlite integration tests that intentionally seed corrupted `workflow_instance` rows to test `WorkflowInstanceCorruptedError`—system administrators need a shell-runnable, read-only diagnostic report script that runs `WorkflowInstance.create()` and cross-table checks directly against any target database.
 
-In addition, `20261015100018_migrate_hazardous_event_spatial.sql` dropped `NOT NULL` on `hazardous_event_spatial_observation.observation_time` and inserted `NULL` for all migrated legacy observations (`97/97` in `db_training_x`). This violates the `SpatialObservation` domain contract and `hazardousEventSpatialObservationTable.ts`, causing `toSpatialObservationDto()` (`SpatialObservationDto.ts:37`) to crash with `TypeError` on `/en/he-preview/:id`, causing Postgres `ORDER BY observation_time DESC` (`NULLS FIRST`) to treat legacy `NULL` observations as newer than future ones, and turning `null` into `1970-01-01` in exports.
+In addition, `20261015100018_migrate_hazardous_event_spatial.sql` dropped `NOT NULL` on `hazardous_event_spatial_observation.observation_time` and inserted `NULL` for all migrated legacy observations (`97/97` in `db_training_x`). This violates the `SpatialObservation` domain contract and `hazardousEventSpatialObservationTable.ts`, causing `toSpatialObservationDto()` (`SpatialObservationDto.ts:37`) to crash with `TypeError` on `/en/he-preview/:id`, causing Postgres `ORDER BY observation_time DESC` (`NULLS FIRST`) to treat legacy `NULL` observations as newer than future ones, and turning `null` into `1970-01-01` in exports. Finally, `HazardousEventDetailPage.tsx` rendered `Observation time` and `Observation Note` rows inside the Location Card (unlike legacy `HazardousEventView`, which shows only the spatial map and divisions).
 
 ## Deployment Context
 
@@ -29,7 +29,8 @@ In addition, `20261015100018_migrate_hazardous_event_spatial.sql` dropped `NOT N
   - Backfills missing stage timestamps using deterministic fallback order: stage timestamp → `he.published_at`/`he.validated_at` (for `PUBLISHED`) → `he.updated_at` → `he.created_at` → `wi.updated_at` → `wi.created_at` (Decision 3.2).
   - Reassigns cross-tenant `workflow_history.acting_user_id` rows (where the user is not a member of `he.country_accounts_id` and not on any `he.*_by_user_id` column) to the HE's tenant-scoped fallback user (Decision 3.4).
   - Inserts missing `HE` `workflow_instance` rows (plus initial `workflow_history`) from `hazardous_event."approvalStatus"` while preserving `workflow_instance.status` when a `workflow_instance` row already exists (Decision 4.5).
-- **Add a second idempotent Drizzle SQL repair migration** (`app/drizzle/migrations/20261210164500_backfill_spatial_observation_time.sql`, `idx: 70`) to backfill `NULL` `hazardous_event_spatial_observation.observation_time` values using `COALESCE((he.created_at AT TIME ZONE 'UTC'), obs.created_at)`, set default provenance `note = COALESCE(obs.note, 'Migrated from legacy spatial data')`, and restore the `NOT NULL` constraint on `observation_time`.
+- **Add a second idempotent Drizzle SQL repair migration** (`app/drizzle/migrations/20261210164500_backfill_spatial_observation_time.sql`, `idx: 70`) to backfill `NULL` `hazardous_event_spatial_observation.observation_time` values using `COALESCE((he.created_at AT TIME ZONE 'UTC'), obs.created_at)`, leave `note` untouched (`NULL` for legacy-migrated rows, preserving any existing non-null `note`), and restore the `NOT NULL` constraint on `observation_time`.
+- **Omit Observation time and Observation Note from the detail page Location Card** (`app/domains/hazardous-events/presentation/web/HazardousEventDetailPage.tsx`) so `/en/he-preview/:id` renders only the spatial footprint map and optional division list when `currentSpatialObservation` is present, matching legacy `HazardousEventView`.
 - **Provide a read-only sysadmin shell integrity report instead of DB `CHECK` constraints** (Decision 4.6):
   - `scripts/check-workflow-integrity.ts`, `scripts/check-workflow-integrity.sh`, and `yarn check:workflow-integrity` execute strictly inside `BEGIN TRANSACTION READ ONLY` ... `ROLLBACK`, use `WorkflowInstance.create()` as the authoritative invariant check, and output text, markdown, or JSON reports covering invariant failures, misplaced rejection data, `hazardous_event` ↔ `workflow_instance` consistency/drift, cross-tenant `workflow_history` rows, and tenant primary-admin readiness.
 - **Add PGlite integration tests** verifying all repair paths, error conditions, and idempotency (`tests/integration/db/migrations/repairWorkflowInstanceData.test.ts` and `tests/integration/db/migrations/backfillSpatialObservationTime.test.ts`), alongside unit tests for the CLI report (`tests/unit/scripts/checkWorkflowIntegrity.test.ts`).
@@ -43,11 +44,11 @@ In addition, `20261015100018_migrate_hazardous_event_spatial.sql` dropped `NOT N
 
 ### Modified Capabilities
 
-<!-- None: WorkflowInstance domain invariants, DrizzleWorkflowRepository behavior, and existing specs remain unchanged. -->
+- `hazardous-event-detail-page`: Omit Observation time and Note fields from `HazardousEventDetailPage`'s Location Card so only the map and optional division list render when `currentSpatialObservation` is non-null.
 
 ## Impact
 
-- **UI classification:** `non-visual` (`feature-prototype.status: not-required`; no UI presentation, route, or component changes, so Gate 9 does not apply).
+- **UI classification:** `legacy-exempt` (`feature-prototype.status: not-required`; removes CA-only Observation time and Note fields from `HazardousEventDetailPage.tsx`'s Location Card to match legacy `HazardousEventView`).
 - **DB migration required:** Yes — new Drizzle SQL migrations (`idx: 69` and `idx: 70`) + `_journal.json` update; no table/column schema changes (`tests/integration/db/testSchema/` requires no updates — `20261210164500` restores `NOT NULL` parity with `hazardousEventSpatialObservationTable.ts`).
 - **Security & multi-tenancy:** **Multi-tenancy sensitive.** Eliminates cross-tenant user ID leakage in `workflow_history` (previously 944/1,452 rows in `db_testing_x` pointed to a single out-of-tenant user) by scoping every fallback attribution strictly to `he.country_accounts_id`. The CLI report script avoids importing `~/utils/env` (known bug P0-12 secret logging) and enforces `BEGIN TRANSACTION READ ONLY`.
 - **Test approach:**
@@ -60,7 +61,10 @@ In addition, `20261015100018_migrate_hazardous_event_spatial.sql` dropped `NOT N
 - `app/drizzle/migrations/20261210164500_backfill_spatial_observation_time.sql` — Idempotent repair migration backfilling `NULL` `hazardous_event_spatial_observation.observation_time` from `hazardous_event.created_at` and restoring `NOT NULL`.
 - `app/drizzle/migrations/meta/_journal.json` — Register the new migrations (`idx: 69` and `idx: 70`, `breakpoints: true`).
 - `tests/integration/db/migrations/repairWorkflowInstanceData.test.ts` — PGlite tests covering broken invariants, semantic rejection-in-`validated_*`, missing `HE` rows, cross-tenant `workflow_history`, zero-user tenant failure, and idempotency.
-- `tests/integration/db/migrations/backfillSpatialObservationTime.test.ts` — PGlite tests covering `observation_time` backfill, `note` preservation, collision avoidance, `NOT NULL` restoration, `toSpatialObservationDto()` hydration, and idempotency.
+- `tests/integration/db/migrations/backfillSpatialObservationTime.test.ts` — PGlite tests covering `observation_time` backfill, `NULL` and non-null `note` preservation, collision avoidance, `NOT NULL` restoration, `toSpatialObservationDto()` hydration, and idempotency.
+- `app/domains/hazardous-events/presentation/web/HazardousEventDetailPage.tsx` — Remove Observation time and Note fields (and unused `Field` helper) from the Location Card.
+- `app/domains/hazardous-events/presentation/web/HazardousEventDetailPage.test.tsx` — Update Location Card tests to assert Observation time and Note are omitted while map and division list spacing remain intact.
+- `tests/e2e/hazardous-events/he-preview-csv.spec.ts` — Update CSV import detail-page check to assert Observation time is not rendered.
 - `scripts/check-workflow-integrity.ts` — Read-only sysadmin integrity report CLI using `WorkflowInstance.create()` (already drafted in working tree).
 - `scripts/check-workflow-integrity.sh` — Executable POSIX bash wrapper invoking the TypeScript CLI (already drafted in working tree).
 - `package.json` — Register `"check:workflow-integrity": "tsx scripts/check-workflow-integrity.ts"` script (already drafted in working tree).

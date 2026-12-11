@@ -37,8 +37,7 @@ resolved AS (
 )
 UPDATE public.hazardous_event_spatial_observation obs
 SET
-	observation_time = resolved.resolved_time,
-	note = COALESCE(obs.note, 'Migrated from legacy spatial data')
+	observation_time = resolved.resolved_time
 FROM resolved
 WHERE obs.id = resolved.id;
 --> statement-breakpoint

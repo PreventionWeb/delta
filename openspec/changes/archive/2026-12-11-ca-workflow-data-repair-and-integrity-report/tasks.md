@@ -40,17 +40,18 @@
 - [x] 5.6 Quality gate 6 of 10: Documentation review — fresh subagent full-diff sweep confirming comments explain WHY not WHAT.
 - [x] 5.7 Quality gate 7 of 10: Project conventions review — verify against `.github/copilot-instructions.md` (`--> statement-breakpoint`, `yarn dbsync`, `tests/integration/db/testSchema/` impact check, P0-12 `env.ts` avoided).
 - [x] 5.8 Quality gate 8 of 10: Code review — run `.github/skills/code-review/SKILL.md` in full via a fresh subagent.
-- [x] 5.9 Quality gate 9 of 10: Design system, accessibility & prototype parity review — **SKIPPED** (`ui-classification: non-visual`; no files under `app/domains/*/presentation/`, `app/routes/`, `app/components/`, `app/design-system/`, or styles are touched). *(Note: no files under `app/domains/**` are modified, so Stryker mutation testing is also not applicable.)*
+- [x] 5.9 Quality gate 9 of 10: Design system, accessibility & prototype parity review — `ui-classification: legacy-exempt`; run `yarn check:design-system --verify-spec --change ca-workflow-data-repair-and-integrity-report` and `yarn check:design-system --change ca-workflow-data-repair-and-integrity-report`.
 - [x] 5.10 Quality gate 10 of 10: Independent second-opinion review (Claude Code only — skip if running in another tool).
 - [x] 5.11 Regression check: Run `yarn test:run2` (full PGlite suite) and confirm no new failures (pre-existing failures, if any, verified as pre-existing).
 
-## 6. Spatial Observation `observation_time` Backfill & `NOT NULL` Restoration (D7)
+## 6. Spatial Observation `observation_time` Backfill, `NOT NULL` Restoration & Detail View Cleanup (D7, D8)
 
-- [x] 6.1 Create failing PGlite migration test `tests/integration/db/migrations/backfillSpatialObservationTime.test.ts` covering `NULL` `observation_time` backfill from `he.created_at` (UTC), default `note` vs preserved `note`, unique timestamp collision avoidance, existing non-null preservation, `NOT NULL` enforcement, `toSpatialObservationDto()` hydration, and idempotency.
+- [x] 6.1 Create failing PGlite migration test `tests/integration/db/migrations/backfillSpatialObservationTime.test.ts` covering `NULL` `observation_time` backfill from `he.created_at` (UTC), keeping `NULL` `note` as `NULL` while preserving non-null `note`, unique timestamp collision avoidance, existing non-null preservation, `NOT NULL` enforcement, `toSpatialObservationDto()` hydration, and idempotency.
 - [x] 6.2 Create `app/drizzle/migrations/20261210164500_backfill_spatial_observation_time.sql` and register `idx: 70` in `app/drizzle/migrations/meta/_journal.json`, then verify `backfillSpatialObservationTime.test.ts` passes.
-- [x] 6.3 Apply via `yarn dbsync` on `db_training_x`, verify `observation_time IS NULL` count is `0` and column `is_nullable = 'NO'`, and verify `http://localhost:3000/en/he-preview/83e20c43-05d0-4c2c-b761-5c4c7225cc0d` loads cleanly without 500 error.
-- [x] 6.4 Re-run targeted migration/CLI tests, `yarn tsc`, and scoped Prettier check on all touched files.
+- [x] 6.3 Remove `Observation time` and `Observation Note` fields from `HazardousEventDetailPage.tsx` Location Card and update `HazardousEventDetailPage.test.tsx` and `tests/e2e/hazardous-events/he-preview-csv.spec.ts`.
+- [x] 6.4 Apply via `yarn dbsync` on `db_training_x`, verify `observation_time IS NULL` count is `0` and column `is_nullable = 'NO'`, and verify `http://localhost:3000/en/he-preview/83e20c43-05d0-4c2c-b761-5c4c7225cc0d` loads cleanly without 500 error or Observation time/Note rows.
+- [x] 6.5 Re-run targeted migration/CLI/detail-page tests, `yarn tsc`, `yarn check:design-system`, and scoped Prettier check on all touched files.
 
 ## 7. Archive
 
-- [ ] 7.1 Archive the OpenSpec change (`openspec archive ca-workflow-data-repair-and-integrity-report` / `/opsx:archive`) on the implementation branch before raising the PR targeting `dev`.
+- [x] 7.1 Archive the OpenSpec change (`openspec archive ca-workflow-data-repair-and-integrity-report` / `/opsx:archive`) on the implementation branch before raising the PR targeting `dev`.
