@@ -498,6 +498,13 @@
 			"when": 1796895900000,
 			"tag": "20261210164500_backfill_spatial_observation_time",
 			"breakpoints": true
+		},
+		{
+			"idx": 71,
+			"version": "7",
+			"when": 1796980800000,
+			"tag": "20261211162000_migrate_hazardous_event_attachments",
+			"breakpoints": true
 		}
 	]
 }
