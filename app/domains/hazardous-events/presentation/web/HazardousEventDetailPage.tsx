@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { HazardousEventDetailDto } from "~/domains/hazardous-events/application/dto/HazardousEventDetailDto";
 import type { PageProps } from "~/frontend/page-props";
@@ -17,15 +16,6 @@ import { HazardousEventAuditLogCard } from "./HazardousEventAuditLogCard";
 import { orDash } from "./orDash";
 import { hazardousEventStatusBadgeClassName } from "./hazardousEventStatusBadgeClassName";
 import { ReviewField } from "./ReviewField";
-
-/** Inline label/value row; Location Card only. */
-function Field({ label, value }: { label: string; value: ReactNode }) {
-	return (
-		<p>
-			<strong>{label}:</strong> {value}
-		</p>
-	);
-}
 
 export function HazardousEventDetailPage({
 	data,
@@ -178,16 +168,6 @@ export function HazardousEventDetailPage({
 						<p>{t("detail.spatial_observation.none")}</p>
 					) : (
 						<div className="space-y-5">
-							<Field
-								label={t("detail.spatial_observation.observation_time")}
-								value={formatDate(
-									data.currentSpatialObservation.observationTime,
-								)}
-							/>
-							<Field
-								label={t("detail.spatial_observation.note")}
-								value={data.currentSpatialObservation.note ?? "—"}
-							/>
 							<HazardousEventLocationMap
 								geometries={data.currentSpatialObservation.geometries}
 								aria-label={t("detail.spatial_observation.map_label")}

@@ -758,7 +758,7 @@ describe("HazardousEventDetailPage", () => {
 			expect(html).not.toMatch(/aria-label="Spatial footprint map"/);
 		});
 
-		it("renders the observation's time/note and a map container when one is recorded", () => {
+		it("renders a map container and omits observation time and note when an observation is recorded", () => {
 			const html = cardHtml(
 				renderWithI18n(
 					<HazardousEventDetailPage
@@ -780,8 +780,14 @@ describe("HazardousEventDetailPage", () => {
 				hazardousEvents.detail.sections.attachments,
 			);
 
-			expect(html).toContain("2026-02-01");
-			expect(html).toContain("Flooded road");
+			expect(html).not.toContain(
+				hazardousEvents.detail.spatial_observation.observation_time,
+			);
+			expect(html).not.toContain(
+				hazardousEvents.detail.spatial_observation.note,
+			);
+			expect(html).not.toContain("2026-02-01");
+			expect(html).not.toContain("Flooded road");
 			expect(html).toMatch(/aria-label="Spatial footprint map"/);
 		});
 
@@ -810,8 +816,8 @@ describe("HazardousEventDetailPage", () => {
 			expect(html).not.toMatch(/aria-label="Spatial footprint map"/);
 		});
 
-		// Populated branch only, matching legacy's Group B item-to-item gap (Decision 14).
-		it("wraps the populated branch's Observation time, Note, and map in a space-y-5 div", () => {
+		// Populated branch only, spacing map and optional division list evenly.
+		it("wraps the populated branch's content elements in a space-y-5 div", () => {
 			const html = cardHtml(
 				renderWithI18n(
 					<HazardousEventDetailPage
@@ -822,7 +828,7 @@ describe("HazardousEventDetailPage", () => {
 								observationTime: "2026-02-01T00:00:00.000Z",
 								note: "Flooded road",
 								geometries: [{ type: "Point", coordinates: [0, 0] }],
-								divisionIds: [],
+								divisionIds: ["div-1"],
 								createdAt: "2026-02-01T00:00:00.000Z",
 								updatedAt: "2026-02-01T00:00:00.000Z",
 							},
@@ -834,7 +840,7 @@ describe("HazardousEventDetailPage", () => {
 			);
 
 			expect(html).toMatch(
-				/<div class="space-y-5"><p><strong>Observation time/,
+				/<div class="space-y-5"><div role="region" aria-label="Spatial footprint map"/,
 			);
 		});
 
