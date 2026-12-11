@@ -37,6 +37,7 @@
 		"design:check": "tsx scripts/check-design-a11y.ts",
 		"check:design-system": "tsx scripts/check-design-system.ts",
 		"check:workflow-integrity": "tsx scripts/check-workflow-integrity.ts",
+		"check:he-attachments-migration": "tsx scripts/check-he-attachments-migration.ts",
 		"build:css": "sass source/scss:public/assets/css"
 	},
 	"keywords": [],
