@@ -7,6 +7,8 @@ CREATE TABLE IF NOT EXISTS delta_migrations.applied (
 DO $migration$
 DECLARE
     legacy_password text := current_setting('delta.legacy_super_admin_password', true);
+    -- Verify the input independently of whether any account still uses the former default.
+    legacy_password_verifier CONSTANT text := '$2a$10$zkA0Re9m8sMW2WVI3YrbqObZjOO3reB1i8N7ORZkTcQkBGvp8G93y';
 BEGIN
     LOCK TABLE delta_migrations.applied IN SHARE ROW EXCLUSIVE MODE;
 
@@ -19,6 +21,10 @@ BEGIN
     IF EXISTS (SELECT 1 FROM public.super_admin_users WHERE password <> '') THEN
         IF COALESCE(legacy_password, '') = '' THEN
             RAISE EXCEPTION 'Legacy super-admin password check requires operator input; see the installation guide.';
+        END IF;
+
+        IF public.crypt(legacy_password, legacy_password_verifier) IS DISTINCT FROM legacy_password_verifier THEN
+            RAISE EXCEPTION 'Incorrect former default super-admin password; verify the value and retry the upgrade.';
         END IF;
 
         UPDATE public.super_admin_users

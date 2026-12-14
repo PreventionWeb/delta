@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-14
+goal: Fix B-1 and B-2 without reintroducing a default super-admin; add
+  behavioral regression tests and safe upgrade/recovery guidance.

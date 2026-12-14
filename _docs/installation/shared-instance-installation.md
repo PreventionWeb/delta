@@ -247,13 +247,23 @@ For a binary installation, use the same subshell and replace `yarn dbsync`
 with `psql "$DATABASE_URL" --set ON_ERROR_STOP=on -f ./dts_database/upgrade_database.sql`
 from the release directory. In Docker, pass `PGOPTIONS` by name (`-e PGOPTIONS`)
 to a one-off migration container; do not pass the value to the long-running
-application. Use the database owner over a trusted connection. After a
-successful migration, verify that any known unchanged account has password
-login disabled before reopening access. Subsequent startups do not require
-the input.
+application. Use the database owner over a trusted connection.
 
-To recover a disabled account, generate a new bcrypt hash as above and update
-the exact account:
+If the former default is missing or incorrect when required, the migration
+fails without changing super-admin passwords or marking the credential
+remediation complete. Check the value in your authorized release records and
+retry. If `yarn dbsync` exits without showing the reason, check the PostgreSQL
+error log. Databases without super-admin password accounts and databases
+where remediation is already recorded do not require the input.
+
+After a successful upgrade, verify that any known unchanged account has
+password login disabled before reopening access. If an earlier upgrade
+reported success but left the former default active, rerunning the migration
+will not fix it. Rotate the affected account to a unique password before
+reopening access; do not delete migration records to force a retry.
+
+To rotate an affected password or recover a disabled account, generate a
+new bcrypt hash as above and update the exact account:
 
 ```sql
 UPDATE public.super_admin_users
