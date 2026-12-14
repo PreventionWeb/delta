@@ -11,8 +11,9 @@
   `@testing-library/react` + `user-event`). A test opts into the `"dom"` project purely by naming
   itself `*.dom.test.{ts,tsx}`. No PostgreSQL setup required. See `.github/copilot-instructions.md`'s
   test infrastructure table for why the two projects can't share Vite plugins.
-- `yarn test:run3` — Vitest against real PostgreSQL. Needs only a running Docker engine: the tier
-  provisions its own PostGIS container and test database (see
+- `yarn test:run3` — Vitest against real PostgreSQL. Needs a running Docker engine: the tier
+  provisions its own PostGIS container and test database. Alternatively, `REALDB_TEST_DATABASE_URL`
+  set in the shell or CI job points it at an existing PostgreSQL 17 + PostGIS 3.5 server (see
   [test:run3](#testrun3-vitest--real-postgresql)). Used for integration tests of route
   loaders/actions.
 - `yarn test:e2e` — Playwright end-to-end tests against a running app.
@@ -166,11 +167,18 @@ Uses Vitest against a real PostgreSQL instance that the tier provisions itself:
 - Mocks session/auth but uses real database operations
 - Supports PostGIS and database extensions
 
-### Prerequisite: Docker only
+### Prerequisite: Docker, or an existing server
 
-A running Docker engine with Docker Compose v2 (Docker Desktop on Windows/macOS, Docker Engine on
-Linux). No PostgreSQL install, database URL or `.env.test` edit is needed. If Docker is missing or
-stopped, the run fails before any test file executes, with a message saying how to fix it.
+By default (Docker mode) the tier needs a running Docker engine with Docker Compose v2 (Docker
+Desktop on Windows/macOS, Docker Engine on Linux). No PostgreSQL install, database URL or
+`.env.test` edit is needed.
+
+Instead of Docker, the tier can use an existing PostgreSQL server named by
+`REALDB_TEST_DATABASE_URL` (see [External server](#external-server-realdb_test_database_url)).
+
+If the variable is not set and Docker is missing or stopped, the run fails before any test file
+executes, with one message that says `REALDB_TEST_DATABASE_URL` is not set, what is wrong with
+Docker, and how to fix either one.
 
 ### What a run does
 
@@ -196,6 +204,11 @@ stopped, the run fails before any test file executes, with a message saying how 
 The test database name passes the same `_test`/`_e2e`/`_playwright` guard as the E2E tier
 (`tests/helpers/testDatabaseGuard.ts`).
 
+These steps describe Docker mode. In external mode, step 1 only takes the run lock, step 2 is
+skipped, step 3 connects to the server the URL names and checks only the versions (not
+`cluster_name`), and step 4 uses the database named in the URL; see
+[External server](#external-server-realdb_test_database_url).
+
 ### Host port
 
 The container publishes `127.0.0.1:45432`. If that port is taken, set `DELTA_REALDB_TEST_PORT` in
@@ -214,6 +227,63 @@ docker compose -p delta-realdb-test -f docker-compose.realdb-test.yml down
 
 This is safe: the project is dedicated to this tier, and the data lives on tmpfs.
 
+### External server (`REALDB_TEST_DATABASE_URL`)
+
+Set `REALDB_TEST_DATABASE_URL` to use an existing PostgreSQL server instead of Docker, for example
+a CI service container, a shared test server or a local server.
+
+- **Shell or CI job only.** Never put it in a dotenv file. The React Router Vite plugin loads
+  `.env`, `.env.local`, `.env.test` and `.env.test.local` into the process environment, so the tier
+  cannot tell a file value from a shell value. If any of those files defines the variable (in any
+  letter case), with any value, the run fails at once, naming the file. An empty or
+  whitespace-only value in the shell counts as unset (Docker mode). A value with leading or
+  trailing whitespace is refused; the URL is otherwise used verbatim.
+- **Form.** A `postgres://` or `postgresql://` URL whose path names the test database.
+  Percent-encode `/ ? # @ :` and spaces in the user name or password, and `@` in query values
+  (`%40`):
+
+  ```powershell
+  # PowerShell
+  $env:REALDB_TEST_DATABASE_URL = "postgresql://user:password@db.example.org:5432/delta_ci_test"
+  yarn test:run3
+  ```
+
+  ```bash
+  # bash
+  export REALDB_TEST_DATABASE_URL="postgresql://user:password@db.example.org:5432/delta_ci_test"
+  yarn test:run3
+  ```
+
+  On Linux and macOS a Unix socket also works:
+  `postgresql://user1@localhost/delta_test?host=/var/run/postgresql`.
+
+- **Server.** PostgreSQL 17 with PostGIS 3.5 available, the versions of the image pinned in
+  `docker-compose.realdb-test.yml`. The run fails on any other version. The `cluster_name` check
+  of Docker mode is not applied.
+- **Database name.** Taken from the URL's path, as `pg` resolves it; a query parameter such as
+  `database=` cannot change it. It must use only letters, digits and `_`, and end in `_test`,
+  `_e2e` or `_playwright`.
+- **Role privileges.** The tier connects to the `postgres` database on the same server with the
+  same credentials and connection options, to check the server and to create or drop the test
+  database. The role needs:
+  - `CONNECT` on `postgres` (granted to `PUBLIC` by default);
+  - `CREATEDB`, only when the test database does not exist yet;
+  - the right to run `CREATE EXTENSION` for `pgcrypto` and `postgis` (for example superuser), or a
+    test database in which an administrator has already created both extensions.
+- **Ownership.** As in Docker mode: a database this run created is dropped at the end; an existing
+  one is journal-checked, migrated and left in place. Nothing else on the server is created,
+  changed, stopped or removed.
+- **No Docker, no fallback.** External mode runs no Docker command, so Docker may be absent. If the
+  server cannot be used (unreachable, wrong password, wrong versions, refused name), the run fails
+  with that error; it never falls back to Docker. Connection errors are retried for up to 60 s
+  before they are reported.
+- **`DELTA_REALDB_TEST_PORT`** has no effect; the URL names the port.
+- **Shared servers.** The run lock covers only runs that share an OS temp directory (one user on
+  one machine). CI jobs or machines that share one server must each use a distinct database name,
+  for example `ci_<run id>_test`; the tier does not coordinate them.
+- **Logs** show only the host (or socket directory), port and database, never the user, password
+  or query string.
+
 ### Troubleshooting
 
 - **"Another real-DB test run (pid N) is in progress"** — another `test:run3` holds the lock. Wait
@@ -227,6 +297,15 @@ This is safe: the project is dedicated to this tier, and the data lives on tmpfs
   command above.
 - **First run is slow or times out** — the image is being pulled. Pull it first with
   `docker compose -p delta-realdb-test -f docker-compose.realdb-test.yml pull`.
+- **"test:run3 has no database: REALDB_TEST_DATABASE_URL is not set or empty …"** — neither route
+  is available. Fix the Docker problem the message names, or set `REALDB_TEST_DATABASE_URL` in the
+  shell or CI job.
+- **"REALDB_TEST_DATABASE_URL is defined in ".env.test""** (or another dotenv file) — remove it
+  from that file and set it in the shell or CI job instead.
+- **"Real-DB test server version mismatch"** with an external server — the server is not
+  PostgreSQL 17 with PostGIS 3.5. Use a matching server, or unset the variable to use Docker.
+- **"was migrated from a different checkout"** with an external server — drop that database on the
+  server, or use a different `_test` database name.
 
 Test structure:
 
@@ -354,8 +433,9 @@ The database should be created before running tests. Tests will create/cleanup d
 
 ### test:run3
 
-Needs only Docker; it provisions and migrates its own database and ignores `DATABASE_URL` from
-`.env.test` and the shell. See [test:run3](#testrun3-vitest--real-postgresql).
+Needs Docker, or an existing server named by `REALDB_TEST_DATABASE_URL` in the shell or CI job.
+It provisions and migrates its own test database and ignores `DATABASE_URL` from `.env.test` and
+the shell. See [test:run3](#testrun3-vitest--real-postgresql).
 
 ### test:run2
 

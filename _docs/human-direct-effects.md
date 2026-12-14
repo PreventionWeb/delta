@@ -338,7 +338,7 @@ Runs tests with node's built-in test runner (`node:test`) against testdb1 databa
 
 ### `yarn test:run3`
 
-Runs tests with vitest against a real PostgreSQL database that the tier provisions itself in Docker (it does not use testdb1):
+Runs tests with vitest against a real PostgreSQL database that the tier provisions itself, in Docker or on an existing server named by `REALDB_TEST_DATABASE_URL` in the shell or CI job (it does not use testdb1):
 
 - `tests/integration-realdb/routes/disaster-record/human-effects/` - HTTP endpoint tests (load, save, clear, delete)
 

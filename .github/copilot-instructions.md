@@ -13,7 +13,7 @@ yarn tsc           # TypeScript type checking
 
 # Testing
 yarn test:run2     # Unit + PGlite integration tests (no external DB needed)
-yarn test:run3     # Integration tests against real PostgreSQL (needs Docker; provisions its own database)
+yarn test:run3     # Integration tests against real PostgreSQL (needs Docker, or REALDB_TEST_DATABASE_URL in the shell/CI; provisions its own database)
 yarn test:e2e      # Playwright end-to-end tests
 yarn coverage      # Code coverage report
 yarn vitest run path/to/test.ts   # Run a single test file
