@@ -153,7 +153,8 @@
 		"tsx": "^4.21.0",
 		"typescript": "5.9.3",
 		"vite": "^7.3.7",
-		"vitest": "^4.1.10"
+		"vitest": "^4.1.10",
+		"yaml": "2.9.0"
 	},
 	"lint-staged": {
 		"*.{ts,tsx,js,jsx,json,css,md}": [

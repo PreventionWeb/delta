@@ -1,0 +1,52 @@
+{
+  "name": "delta-realdb-test",
+  "networks": {
+    "default": {
+      "name": "delta-realdb-test_default",
+      "ipam": {}
+    }
+  },
+  "services": {
+    "db": {
+      "restart": "no",
+      "container_name": "delta-realdb-test-db",
+      "command": [
+        "postgres",
+        "-c",
+        "cluster_name=delta-realdb-test"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "POSTGRES_DB": "postgres",
+        "POSTGRES_PASSWORD": "postgres",
+        "POSTGRES_USER": "postgres",
+        "TZ": "UTC"
+      },
+      "image": "postgis/postgis:17-3.5",
+      "networks": {
+        "default": null
+      },
+      "tmpfs": [
+        "/var/lib/postgresql/data"
+      ],
+      "healthcheck": {
+        "test": [
+          "CMD-SHELL",
+          "pg_isready -h 127.0.0.1 -U postgres -d postgres"
+        ],
+        "timeout": "3s",
+        "interval": "1s",
+        "retries": 90
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "127.0.0.1",
+          "target": 5432,
+          "published": "45432",
+          "protocol": "tcp"
+        }
+      ]
+    }
+  }
+}

@@ -6,7 +6,10 @@ export default mergeConfig(
 	viteConfig,
 	defineConfig({
 		test: {
+			globalSetup: "./tests/integration-realdb/globalSetup.ts",
 			setupFiles: "./tests/integration-realdb/setup.ts",
+			// One shared database: serial files avoid cross-file email collisions and deadlocks.
+			fileParallelism: false,
 			environment: "node",
 			globals: true,
 

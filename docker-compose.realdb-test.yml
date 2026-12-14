@@ -1,0 +1,28 @@
+# Real-DB Vitest tier (yarn test:run3) only; provisioned by tests/integration-realdb/globalSetup.ts.
+# Own project name so no command here can address the dev stack.
+name: delta-realdb-test
+
+services:
+  db:
+    container_name: delta-realdb-test-db
+    # Must equal docker-compose.yml's db image (tests/unit/integration-realdb/composeImagePin.test.ts).
+    image: postgis/postgis:17-3.5
+    # Lets the tier verify it is talking to this server, not whatever else answers on the port.
+    command: ["postgres", "-c", "cluster_name=delta-realdb-test"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: postgres
+      TZ: UTC
+    # Loopback only: the fixed test credentials never reach the LAN.
+    ports:
+      - "127.0.0.1:${DELTA_REALDB_TEST_PORT:-45432}:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      # TCP probe: initdb's temporary server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 90
+    restart: "no"
