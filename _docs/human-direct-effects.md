@@ -338,8 +338,8 @@ Runs tests with node's built-in test runner (`node:test`) against testdb1 databa
 
 ### `yarn test:run3`
 
-Runs tests with vitest against testdb1 database:
+Runs tests with vitest against a real PostgreSQL database that the tier provisions itself in Docker (it does not use testdb1):
 
 - `tests/integration-realdb/routes/disaster-record/human-effects/` - HTTP endpoint tests (load, save, clear, delete)
 
-Note: Both use testdb1 database. Running in parallel causes deadlocks. Run sequentially.
+Note: see [testing.md](code-structure/testing.md#testrun3-vitest--real-postgresql) for prerequisites, cleanup and the run lock. The tier runs its test files one at a time.

@@ -178,8 +178,9 @@ planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern 
 - `yarn test:run2` (307/307 files green after the fixes):
   - `UnifiedSinglePortServer`: it boots the whole app, whose Vite-loaded pages open their own
     database connection that the PGlite mock can't reach. Moved to `tests/integration-realdb/`
-    with a 60 s setup hook and a proper teardown. **Not yet run:** `test:run3` has no database on
-    Windows until the real-DB tier provisions its own (next prerequisite below).
+    with a 60 s setup hook and a proper teardown. Passes 3/3 under the self-provisioning real-DB
+    tier (prerequisite below); its catch-all test timeout went from 20 s to 60 s because a fresh
+    database runs the translation import alongside the first cold SSR request.
   - `settingsService.languagePersistence` (`zh`): the test predated #815's default language list.
     Now pins `zh` rejected by default and accepted when `SUPPORTED_LANGUAGES` lists it.
   - `checkDesignSystem` (prototype-evidence paths): expected values now built with `path.resolve`,
@@ -198,12 +199,20 @@ planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern 
     displayed value" timed out once waiting for the cleared URL; passed 3/3 alone. Not
     investigated. Same for the error-boundary copy-button test (failed once on 2026-12-04).
 
-**Prerequisite — real-DB tier provisions its own database (2026-12-10, before 0-early).**
-`test:run3` today needs a pre-existing database reached through a Linux socket (`.env.test`), so
-it cannot run on Windows, and 0-early's pins live in that tier. Agreed target: a pinned-version
-Postgres/PostGIS docker-compose service; test setup reuses a running container of that version or
-starts one, creates the test database if missing, runs the real migrations, and cleans up after the
-run. Goes through spec-writer as its own change.
+**✅ Prerequisite — real-DB tier provisions its own database (2026-12-10, before 0-early).**
+Implemented in OpenSpec change `test-realdb-self-provisioning` (archived as
+`openspec/changes/archive/2026-12-14-test-realdb-self-provisioning/`, branch
+`test/realdb-self-provisioning`, pending merge).
+`test:run3` now needs only Docker: it reuses or starts the dedicated `docker-compose.realdb-test.yml`
+service (pinned to `docker-compose.yml`'s PostGIS image), creates the test database if missing,
+runs the real migrations and cleans up only what the run created. See
+`_docs/code-structure/testing.md`. Before this, it needed a pre-existing database reached through a
+Linux socket (`.env.test`), so it could not run on Windows, and 0-early's pins live in that tier.
+Baseline (2026-12-14, Windows and Linux/WSL2 alike): 28 of 39 files pass, 37 of 231 tests fail.
+All failures are legacy route assertions in 10 files, plus the fully commented-out
+`disaster-event/delete.$id.test.ts`; none are caused by provisioning. **Decided (2026-12-11):**
+0-early starts by settling each of these 37 against current behaviour (update the test, or flag
+the behaviour), before adding new pins.
 
 ## Phase 0 — Characterization tests + verification
 

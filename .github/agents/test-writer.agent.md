@@ -21,7 +21,7 @@ tests that are readable, maintainable, and catch real bugs.
 | ------------------- | -------------------------------- | ---------------------------------------------------------------------- |
 | Unit (Vitest)       | `yarn vitest run tests/unit/...` | Pure logic with no DB or HTTP — validation, transformations, utilities |
 | PGlite integration  | `yarn test:run2`                 | Model functions, handlers that need a DB — no external DB needed       |
-| Real-DB integration | `yarn test:run3`                 | PostGIS queries, migration-sensitive behaviour, needs `.env.test`      |
+| Real-DB integration | `yarn test:run3`                 | PostGIS queries, migration-sensitive behaviour, needs Docker           |
 | Playwright E2E      | `yarn test:e2e`                  | Full user journeys through the UI — needs the app running on PORT=4000 |
 
 Default to PGlite integration tests for anything touching the DB. Only escalate to real-DB when
