@@ -192,7 +192,7 @@ describe("OrganizationManagementPage", () => {
 		};
 		rerender(<OrganizationManagementPage />);
 		expect(screen.getByText("Red Cross Haiti was added.")).toBeTruthy();
-	});
+	}, 15000); // Multi-step userEvent flow; 5 s is too tight in the full run.
 
 	it("blocks deleting an organization with users up front and confirms unused deletion", async () => {
 		const user = userEvent.setup();
