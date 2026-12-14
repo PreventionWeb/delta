@@ -273,7 +273,7 @@ describe("SystemSettingsPage", () => {
 		expect(
 			screen.getByText("Settings saved. They apply the next time you sign in."),
 		).toBeTruthy();
-	});
+	}, 15000); // Multi-step userEvent flow; 5 s is too tight in the full run.
 
 	it("keeps dialog open and shows server error callout on failed action response", async () => {
 		const user = userEvent.setup();
