@@ -70,7 +70,7 @@ EventCausalityDependent | CausalChainDependent> }`, where:
 
 - `DisasterEventDependent` is `{ type: "DISASTER_EVENT"; count: number }`
 - `EventCausalityDependent` is `{ type: "EVENT_CAUSALITY"; count: number;
-  crossTenantReferenceExists: boolean }`, where `count` SHALL equal the same-tenant count only
+crossTenantReferenceExists: boolean }`, where `count` SHALL equal the same-tenant count only
   — it SHALL NEVER equal or be derived from the cross-tenant count
 - `CausalChainDependent` is `{ type: "CAUSAL_CHAIN"; count: number }`
 
@@ -123,7 +123,7 @@ row.
 - **WHEN** `execute(command)` is called
 - **THEN** it SHALL throw `ConflictError`
 - **AND** the error's `context.dependents` SHALL include `{ type: "EVENT_CAUSALITY", count: 1,
-  crossTenantReferenceExists: false }`
+crossTenantReferenceExists: false }`
 - **AND** neither `IWorkflowRepository.deleteByEntity` nor `IHazardousEventRepository.delete`
   SHALL be called
 
@@ -135,7 +135,7 @@ row.
 - **WHEN** `execute(command)` is called
 - **THEN** it SHALL throw `ConflictError`
 - **AND** the error's `context.dependents` SHALL include `{ type: "EVENT_CAUSALITY", count: 0,
-  crossTenantReferenceExists: true }`
+crossTenantReferenceExists: true }`
 - **AND** the error's `context` SHALL NOT contain the number `1` (the cross-tenant count)
   anywhere under the `EVENT_CAUSALITY` entry
 - **AND** neither `IWorkflowRepository.deleteByEntity` nor `IHazardousEventRepository.delete`
@@ -149,7 +149,7 @@ row.
 - **WHEN** `execute(command)` is called
 - **THEN** it SHALL throw `ConflictError`
 - **AND** the error's `context.dependents` SHALL include `{ type: "EVENT_CAUSALITY", count: 2,
-  crossTenantReferenceExists: true }`
+crossTenantReferenceExists: true }`
 - **AND** the error's `context` SHALL NOT contain the number `3` (the cross-tenant count)
   anywhere under the `EVENT_CAUSALITY` entry
 
@@ -238,28 +238,30 @@ itself has not yet written — SHALL roll back.
 
 ### Requirement: A successful delete is logged once; a blocked or failed delete is not
 
-`execute()` SHALL emit exactly one structured log event when the delete succeeds, naming
+`execute()` SHALL emit exactly one structured outcome event when the delete succeeds, naming
 `command.id`, `command.tenantId`, and `command.actingUserId`, and SHALL NOT emit a log event
-when it throws `NotFoundError`, `ValidationError`, or `ConflictError`, or when any repository
-call rejects.
+when it throws `NotFoundError`, `ValidationError`, `AuthorizationError` or `ConflictError`, or when any
+repository call rejects. The one exception is the `warn` line for a corrupt workflow that was already
+caught: it records the swallowed failure and is emitted whatever the outcome.
 
 #### Scenario: Successful delete is logged once
 
 - **GIVEN** all three dependent-reference checks resolve non-blocking
 - **AND** `IWorkflowRepository.deleteByEntity` resolves successfully
 - **WHEN** `execute(command)` succeeds
-- **THEN** a structured log event SHALL be emitted exactly once, naming `command.id`,
+- **THEN** a structured outcome event SHALL be emitted exactly once, naming `command.id`,
   `command.tenantId`, and `command.actingUserId`
 
 #### Scenario: No log event when blocked by a dependent
 
-- **WHEN** `execute(command)` throws `ConflictError` for any dependent
+- **WHEN** `execute(command)` throws `ConflictError` for any dependent, and no corrupt workflow was
+  caught
 - **THEN** no log event SHALL be emitted
 
 #### Scenario: No log event on any other failure
 
-- **WHEN** `execute(command)` throws `NotFoundError` or `ValidationError`, or any repository
-  call rejects with an error
+- **WHEN** `execute(command)` throws `NotFoundError`, `ValidationError` or `AuthorizationError`, or any
+  repository call rejects with an error, and no corrupt workflow was caught
 - **THEN** no log event SHALL be emitted
 
 ### Requirement: Repository errors propagate unmodified
@@ -273,7 +275,7 @@ it occurs after this same call's own earlier `findById` has already resolved suc
 "execute() treats a post-findById NotFoundError from findByIdForUpdate as a successful no-op,"
 below. Every other error `findByIdForUpdate` rejects with (e.g. `ValidationError` from a failed
 rehydration) still propagates unmodified, and `findByIdForUpdate`'s own `NotFoundError` still
-propagates unmodified in every case where it is this call's *first* existence check to reject —
+propagates unmodified in every case where it is this call's _first_ existence check to reject —
 it cannot be, since `execute()`'s own earlier `findById` call already would have rejected first
 in that case.
 
@@ -368,7 +370,7 @@ command.tenantId)` call, in the same position it runs today, before opening any 
 this is what still rejects with `NotFoundError` for a genuinely missing or foreign-tenant id,
 unconditionally, exactly as before this change (design.md Decision 8). Only once that call has
 already resolved successfully does `execute()` open a transaction and call `findByIdForUpdate`
-to acquire the lock. A `NotFoundError` from *that* specific call — which can only mean a
+to acquire the lock. A `NotFoundError` from _that_ specific call — which can only mean a
 concurrent transaction deleted and committed the row while this call waited for the lock, since
 the preceding `findById` already confirmed the row existed — SHALL be caught by `execute()`.
 When caught, `execute()` SHALL run none of the three dependent-reference counts, SHALL call
@@ -438,6 +440,37 @@ check-then-delete race.
   foreign-key violation (the referenced row no longer exists) rather than silently succeeding
   against a row that was concurrently deleted out from under it
 
+### Requirement: Deleting a HazardousEvent deletes its File-type attachments' on-disk files
+
+When `DeleteHazardousEventUseCase.execute(command)` proceeds to delete a `HazardousEvent` (i.e.
+no blocking dependent exists), every `File`-type attachment belonging to that event SHALL have
+its on-disk file deleted via the shared attachments port, in addition to the cascade
+deletion of the `hazardous_event_attachment` rows themselves. `Link`-type attachments require no
+file-storage call.
+
+#### Scenario: Deleting an event with File-type attachments deletes their files
+
+- **GIVEN** a `HazardousEvent` with one `File`-type attachment already promoted to permanent
+  storage, and no blocking dependents
+- **WHEN** `execute(command)` is called
+- **THEN** the `HazardousEvent` and its attachment row are deleted
+- **AND** the attachment's on-disk file is deleted via the shared attachments port
+
+#### Scenario: Deleting an event with only Link-type attachments requires no file-storage call
+
+- **GIVEN** a `HazardousEvent` with one `Link`-type attachment, and no blocking dependents
+- **WHEN** `execute(command)` is called
+- **THEN** the `HazardousEvent` and its attachment row are deleted
+- **AND** no file-storage delete operation is invoked
+
+#### Scenario: A blocked delete (dependents exist) does not delete any attachment file
+
+- **GIVEN** a `HazardousEvent` with one `File`-type attachment and at least one blocking
+  dependent (e.g. a referencing Disaster Event)
+- **WHEN** `execute(command)` is called
+- **THEN** the call rejects with `ConflictError`
+- **AND** the attachment row and its on-disk file both remain untouched
+
 #### Scenario: A dependent inserted and committed before the lock is acquired is counted, blocking the delete exactly as today
 
 - **GIVEN** a `disaster_event` row referencing `hazardousEventId` is inserted and committed on a
@@ -447,3 +480,130 @@ check-then-delete race.
   reflecting that already-committed row
 - **AND** `execute()` MUST throw `ConflictError`, exactly as it would without this change's own
   locking mechanism
+
+### Requirement: An audit row is written inside the same transaction as a delete
+
+`DeleteHazardousEventUseCase.execute()` SHALL write one `audit_logs` row — `tableName:
+"hazardous_event"`, `recordId` the deleted event's id, `userId: command.actingUserId`, `action:
+"delete"` (lowercase, matching legacy's own existing convention for this action), `oldValues` the
+full pre-delete row, `newValues: null`, `countryAccountsId: command.tenantId` — as part of the
+same transaction as the row delete, not after it.
+
+#### Scenario: A successful delete writes exactly one correctly-shaped audit row
+
+- **WHEN** `execute()` is called for an event with no blocking dependents and completes
+  successfully
+- **THEN** exactly one `audit_logs` row exists for the deleted event's id afterward
+- **AND** its `action` is `"delete"`, its `oldValues` matches the event's state immediately
+  before the delete, and its `newValues` is null
+- **AND** its `countryAccountsId` equals `command.tenantId`
+
+#### Scenario: A delete blocked by a dependent writes no audit row
+
+- **WHEN** `execute()` finds a blocking dependent (a referencing Disaster Event, event-causality
+  link, or causal-chain edge) and throws `ConflictError` before the row delete runs
+- **THEN** no `audit_logs` row is written for that event
+
+#### Scenario: A no-op delete (row already removed by a concurrent caller) writes no audit row
+
+- **WHEN** `execute()`'s row-lock step finds the event already deleted by a concurrent transaction
+  and resolves as a no-op, as it already does today
+- **THEN** no `audit_logs` row is written for that attempt
+
+### Requirement: A role-aware delete treats a corrupt workflow like an unknown status
+
+When the unconditional workflow read in `DeleteHazardousEventUseCase.execute(command)` rejects with
+`WorkflowInstanceCorruptedError`, `execute(command)` SHALL apply the role rule
+(`isStatusAwareDeleteBlocked`) with a `null` status. The caught error SHALL be logged exactly once,
+where it is caught, as one `warn` line `hazardous_event.workflow_corrupted` with the event id, the
+tenant, and the error under `err`. Any other error from the workflow read SHALL propagate unchanged.
+This one `warn` line is the exception to every other requirement of this capability that says no log
+event, or exactly one, is emitted: those count outcome lines.
+
+#### Scenario: An admin or data-validator deletes a corrupt event
+
+- **GIVEN** an event in `command.tenantId` with a corrupt workflow row and no dependents
+- **WHEN** `execute` is called with `actingUserRole` `admin` or `data-validator`
+- **THEN** the event, its workflow row and its attachment files are deleted, and audited once
+- **AND** exactly one `warn` line carries the error, and no error-level line is logged
+
+#### Scenario: A data-collector is refused on a corrupt event
+
+- **WHEN** `execute` is called with `actingUserRole` `data-collector` for a corrupt event
+- **THEN** it MUST reject with `AuthorizationError`, and nothing is deleted or audited
+- **AND** exactly one `warn` line carries the error
+
+#### Scenario: A corrupt event with dependents stays blocked
+
+- **GIVEN** a corrupt event with a blocking dependent
+- **WHEN** an admin deletes it
+- **THEN** it MUST reject with `ConflictError`, nothing is deleted, and the one `warn` line remains
+
+#### Scenario: Any other read failure still fails the delete
+
+- **GIVEN** the workflow read rejects with an error that is not `WorkflowInstanceCorruptedError`
+- **WHEN** `execute` is called
+- **THEN** it MUST reject with that same error, nothing is deleted and nothing is logged
+
+#### Scenario: Two concurrent deletes of a corrupt event
+
+- **WHEN** two admin `execute` calls for the same corrupt event run at the same time, both past their
+  own workflow read
+- **THEN** neither MUST throw, and the event is deleted and audited once
+- **AND** each call has logged one `warn` for its own read, and one `hazardous_event.deleted` line is logged
+  in total
+
+#### Scenario: Another tenant's corrupt event is not found
+
+- **GIVEN** a corrupt event in tenant T2
+- **WHEN** `execute` is called with its id and `tenantId: T1`
+- **THEN** it MUST reject with `NotFoundError`, no workflow read is made and nothing is logged
+
+### Requirement: Every delete enforces the role-aware delete policy unconditionally
+
+`DeleteHazardousEventUseCase` SHALL require `getWorkflowInstanceByEntityUseCase` and
+`command.actingUserRole: string | null`, with no optional bypass. After `findById` and before the
+write transaction, `execute()` SHALL read the workflow instance and evaluate
+`isStatusAwareDeleteBlocked(command.actingUserRole, existingWorkflow?.status ?? null)`, throwing
+`AuthorizationError` when blocked (including for a runtime-`undefined` role).
+
+#### Scenario: Admin or data-validator deletes an event in any workflow status
+
+- **GIVEN** a `HazardousEvent` in `command.tenantId` with zero dependents and workflow status in
+  `DRAFT`, `SUBMITTED`, `REVISION_REQUESTED`, `APPROVED`, `REJECTED`, `PUBLISHED`, or missing
+  (`null`)
+- **WHEN** `execute(command)` is called with `actingUserRole` `"admin"` or `"data-validator"`
+- **THEN** `isStatusAwareDeleteBlocked` evaluates to `false`
+- **AND** the delete proceeds and resolves without throwing
+
+#### Scenario: Data-collector deletes an event in an editable status
+
+- **GIVEN** a `HazardousEvent` in `command.tenantId` with zero dependents and workflow status
+  `DRAFT`, `REVISION_REQUESTED`, or `REJECTED`
+- **WHEN** `execute(command)` is called with `actingUserRole` `"data-collector"`
+- **THEN** `isStatusAwareDeleteBlocked` evaluates to `false`
+- **AND** the delete proceeds and resolves without throwing
+
+#### Scenario: Data-collector is refused on a locked or missing-workflow event
+
+- **GIVEN** a `HazardousEvent` in `command.tenantId` with workflow status `SUBMITTED`, `APPROVED`,
+  `PUBLISHED`, or no workflow instance (`null`)
+- **WHEN** `execute(command)` is called with `actingUserRole` `"data-collector"`
+- **THEN** `execute()` SHALL reject with `AuthorizationError`
+- **AND** no write transaction, dependent check, delete, file cleanup, or audit log write SHALL run
+
+#### Scenario: Viewer, null, unknown, or runtime-undefined role is always refused
+
+- **GIVEN** a `HazardousEvent` in `command.tenantId` in any workflow status (including `DRAFT`)
+- **WHEN** `execute(command)` is called with `actingUserRole` `"data-viewer"`, `"super_admin"`,
+  `null`, an unrecognized string, or `undefined` (bypassing TypeScript)
+- **THEN** `execute()` SHALL reject with `AuthorizationError`
+- **AND** no write transaction, dependent check, delete, file cleanup, or audit log write SHALL run
+
+#### Scenario: Missing or foreign-tenant event still throws NotFoundError before any workflow read
+
+- **GIVEN** no `HazardousEvent` exists for `command.id` in `command.tenantId`
+- **WHEN** `execute(command)` is called with any `actingUserRole` (including `"data-viewer"` or
+  `null`)
+- **THEN** `execute()` SHALL reject with `NotFoundError`
+- **AND** `getWorkflowInstanceByEntityUseCase.execute` SHALL NOT be called

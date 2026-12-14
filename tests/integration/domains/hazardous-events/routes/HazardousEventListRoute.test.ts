@@ -15,13 +15,14 @@ import type { HazardousEventListItemDto } from "~/domains/hazardous-events/appli
 import {
 	seedCountryAccount,
 	seedSpecificHazard,
+	seedUser,
 } from "../../../db/models/hazardousEventTestHelpers";
 import type { ErrorResponse } from "~/shared/errors/ErrorResponse";
 import {
 	withRequestContext,
 	getRequestContext,
 } from "~/utils/requestContext.server";
-import { i18nextMiddleware } from "~/middleware/i18next.server";
+import { getInstance, i18nextMiddleware } from "~/middleware/i18next.server";
 
 let testingModule: TestingModule;
 
@@ -38,6 +39,7 @@ vi.mock("~/utils/session", async (importOriginal) => {
 		...original,
 		getCountryAccountsIdFromSession: vi.fn(),
 		getUserRoleFromSession: vi.fn(),
+		getCountrySettingsFromSession: vi.fn(),
 	};
 });
 
@@ -49,6 +51,7 @@ vi.mock("~/utils/auth", async (importOriginal) => {
 import {
 	getCountryAccountsIdFromSession,
 	getUserRoleFromSession,
+	getCountrySettingsFromSession,
 } from "~/utils/session";
 import { requireUser } from "~/utils/auth";
 import { loader } from "~/routes/$lang+/_authenticated+/he-preview+/_index";
@@ -57,6 +60,9 @@ const mockGetCountryAccountsIdFromSession = vi.mocked(
 	getCountryAccountsIdFromSession,
 );
 const mockGetUserRoleFromSession = vi.mocked(getUserRoleFromSession);
+const mockGetCountrySettingsFromSession = vi.mocked(
+	getCountrySettingsFromSession,
+);
 const mockRequireUser = vi.mocked(requireUser);
 
 const TEST_USER_ID = randomUUID();
@@ -135,7 +141,7 @@ async function seedEventWithWorkflow(
 		specificHazardLocalName: null,
 		specificHazardNationalName: null,
 		apiImportId: null,
-		actingUserId: randomUUID(),
+		actingUserId: await seedUser(),
 		hazardDriverIds: [],
 		attachments: [],
 		fieldValues: [],
@@ -193,6 +199,7 @@ describe("Hazardous event list route loader", () => {
 
 		mockGetCountryAccountsIdFromSession.mockReset();
 		mockGetUserRoleFromSession.mockReset();
+		mockGetCountrySettingsFromSession.mockReset();
 		mockRequireUser.mockReset();
 		tenantId = await seedCountryAccount();
 		specificHazardId = await seedSpecificHazard();
@@ -326,6 +333,25 @@ describe("Hazardous event list route loader", () => {
 		executeSpy.mockRestore();
 	});
 
+	it("ignores a malformed hazardTypeId filter and returns the list (status quo pinned, 6b)", async () => {
+		await seedEventWithWorkflow(tenantId, specificHazardId);
+		await seedEventWithoutWorkflow(tenantId, specificHazardId);
+
+		const unfiltered = await loader(
+			await makeArgs("http://localhost/en/he-preview", tenantId, "admin"),
+		);
+		const result = await loader(
+			await makeArgs(
+				"http://localhost/en/he-preview?hazardTypeId=not-a-uuid",
+				tenantId,
+				"admin",
+			),
+		);
+
+		expect(unfiltered.totalCount).toBeGreaterThan(0);
+		expect(result.totalCount).toBe(unfiltered.totalCount);
+	});
+
 	it("calls GetHazardTaxonomyOptionsUseCase exactly once and includes its result as taxonomyOptions", async () => {
 		const { GetHazardTaxonomyOptionsUseCase } =
 			await import("~/domains/hazardous-events/application/use-cases/GetHazardTaxonomyOptionsUseCase");
@@ -347,6 +373,31 @@ describe("Hazardous event list route loader", () => {
 		expect(Array.isArray(result.taxonomyOptions.clusters)).toBe(true);
 		expect(Array.isArray(result.taxonomyOptions.specificHazards)).toBe(true);
 		executeSpy.mockRestore();
+	});
+
+	// design.md Decision 15: new to this loader -- settings.websiteName threaded through as
+	// instanceName for HazardousEventListHeader, same fallback legacy's own HazardEventHeader uses.
+	it("calls getCountrySettingsFromSession and returns instanceName: settings.websiteName when set", async () => {
+		mockGetCountrySettingsFromSession.mockResolvedValue({
+			websiteName: "Example Country Instance",
+		} as never);
+
+		const result = (await loader(
+			await makeArgs("http://localhost/en/he-preview", tenantId),
+		)) as { instanceName: string };
+
+		expect(mockGetCountrySettingsFromSession).toHaveBeenCalledTimes(1);
+		expect(result.instanceName).toBe("Example Country Instance");
+	});
+
+	it("falls back to instanceName: 'DELTA Resilience' when settings/websiteName is absent", async () => {
+		mockGetCountrySettingsFromSession.mockResolvedValue(undefined as never);
+
+		const result = (await loader(
+			await makeArgs("http://localhost/en/he-preview", tenantId),
+		)) as { instanceName: string };
+
+		expect(result.instanceName).toBe("DELTA Resilience");
 	});
 
 	it("returns items + totalCount with no generic success wrapper, covering both DEF-031 WorkflowInstance states", async () => {
@@ -459,6 +510,57 @@ describe("Hazardous event list route loader", () => {
 		executeSpy.mockRestore();
 	});
 
+	it("sends only { field } from a ValidationError's context (6b, D8)", async () => {
+		const { ListHazardousEventsUseCase } =
+			await import("~/domains/hazardous-events/application/use-cases/ListHazardousEvents");
+		const { ValidationError } = await import("~/shared/errors/DomainError");
+		const executeSpy = vi
+			.spyOn(testingModule.get(ListHazardousEventsUseCase), "execute")
+			.mockRejectedValueOnce(
+				new ValidationError("bad", {
+					field: "page",
+					tenantId: "t-1",
+					sql: "select 1",
+				}),
+			);
+
+		const thrown = await loader(
+			await makeArgs("http://localhost/en/he-preview", tenantId),
+		).catch((e: unknown) => e);
+
+		const text = await (thrown as Response).text();
+		expect((JSON.parse(text) as ErrorResponse).error.details).toEqual({
+			field: "page",
+		});
+		expect(text).not.toContain('"t-1"');
+		expect(text).not.toContain("select 1");
+		executeSpy.mockRestore();
+	});
+
+	it("never sends a ConflictError's context (6b, D8)", async () => {
+		const { ListHazardousEventsUseCase } =
+			await import("~/domains/hazardous-events/application/use-cases/ListHazardousEvents");
+		const { ConflictError } = await import("~/shared/errors/DomainError");
+		const executeSpy = vi
+			.spyOn(testingModule.get(ListHazardousEventsUseCase), "execute")
+			.mockRejectedValueOnce(
+				new ConflictError("x", {
+					id: "he-1",
+					tenantId: "t-1",
+					reason: "OTHER",
+				}),
+			);
+
+		const thrown = await loader(
+			await makeArgs("http://localhost/en/he-preview", tenantId),
+		).catch((e: unknown) => e);
+
+		expect((thrown as Response).status).toBe(409);
+		const body = (await (thrown as Response).json()) as ErrorResponse;
+		expect(body.error).not.toHaveProperty("details");
+		executeSpy.mockRestore();
+	});
+
 	// Code-review finding: the two use cases in the loader's own Promise.all were only ever tested
 	// with ListHazardousEventsUseCase rejecting -- confirms the taxonomy use case's own rejection
 	// path is handled identically (same try/catch, same throwHazardousEventLoaderError), not special-cased.
@@ -542,6 +644,21 @@ describe("Hazardous event list route loader", () => {
 		executeSpy.mockRestore();
 	});
 
+	it("loads the hazardous-events namespace before a 403 is thrown (6b, D5)", async () => {
+		const args = await makeArgs(
+			"http://localhost/en/he-preview",
+			tenantId,
+			null,
+		);
+
+		const thrown = await loader(args).catch((e: unknown) => e);
+
+		expect((thrown as Response).status).toBe(403);
+		expect(
+			getInstance(args.context).hasLoadedNamespace("hazardous-events"),
+		).toBe(true);
+	});
+
 	it("calls requireUser before resolving the tenant (session gate runs first)", async () => {
 		await loader(await makeArgs("http://localhost/en/he-preview", tenantId));
 
@@ -573,17 +690,30 @@ describe("Hazardous event list route loader", () => {
 		executeSpy.mockRestore();
 	});
 
-	it("logs and rethrows a non-DomainError failure unmodified", async () => {
+	/** Asserts the D4 envelope: 500, INTERNAL_ERROR, nothing from the original error. */
+	async function expectInternalError(thrown: unknown, secret: string) {
+		expect(thrown).toBeInstanceOf(Response);
+		const response = thrown as Response;
+		expect(response.status).toBe(500);
+		const text = await response.text();
+		const body = JSON.parse(text) as ErrorResponse;
+		expect(body.error.code).toBe("INTERNAL_ERROR");
+		expect(body.error).not.toHaveProperty("details");
+		expect(text).not.toContain(secret);
+	}
+
+	it("logs once and throws a 500 INTERNAL_ERROR envelope for a non-DomainError use-case failure", async () => {
 		const { getPinoLogger } =
 			await import("~/infrastructure/logging/PinoLogger.server");
-		const errorSpy = vi.spyOn(getPinoLogger(), "error");
+		const errorSpy = vi
+			.spyOn(getPinoLogger(), "error")
+			.mockImplementation(() => undefined);
 
 		const { ListHazardousEventsUseCase } =
 			await import("~/domains/hazardous-events/application/use-cases/ListHazardousEvents");
-		const dbError = new Error("DB connection lost");
 		const executeSpy = vi
 			.spyOn(testingModule.get(ListHazardousEventsUseCase), "execute")
-			.mockRejectedValueOnce(dbError);
+			.mockRejectedValueOnce(new Error("DB connection lost"));
 
 		let thrown: unknown;
 		try {
@@ -592,10 +722,32 @@ describe("Hazardous event list route loader", () => {
 			thrown = err;
 		}
 
-		expect(thrown).toBe(dbError);
+		await expectInternalError(thrown, "DB connection lost");
 		expect(errorSpy).toHaveBeenCalledTimes(1);
 
 		executeSpy.mockRestore();
+		errorSpy.mockRestore();
+	});
+
+	it("throws a 500 INTERNAL_ERROR envelope when the country-settings lookup fails", async () => {
+		const { getPinoLogger } =
+			await import("~/infrastructure/logging/PinoLogger.server");
+		const errorSpy = vi
+			.spyOn(getPinoLogger(), "error")
+			.mockImplementation(() => undefined);
+		mockGetCountrySettingsFromSession.mockRejectedValueOnce(
+			new Error("settings lookup failed"),
+		);
+
+		let thrown: unknown;
+		try {
+			await loader(await makeArgs("http://localhost/en/he-preview", tenantId));
+		} catch (err) {
+			thrown = err;
+		}
+
+		await expectInternalError(thrown, "settings lookup failed");
+		expect(errorSpy).toHaveBeenCalledTimes(1);
 		errorSpy.mockRestore();
 	});
 

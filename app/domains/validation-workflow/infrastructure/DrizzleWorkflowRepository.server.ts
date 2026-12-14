@@ -10,6 +10,7 @@ import {
 	ConflictError,
 	ValidationError,
 } from "~/shared/errors";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import type { IWorkflowRepository } from "~/domains/validation-workflow/application/ports/IWorkflowRepository";
 import {
 	WorkflowInstance,
@@ -72,8 +73,9 @@ export class DrizzleWorkflowRepository implements IWorkflowRepository {
 	async findByEntity(
 		entityId: string,
 		entityType: EntityType,
+		tx?: Tx,
 	): Promise<WorkflowInstance | null> {
-		const rows = await this.db
+		const rows = await (tx ?? this.db)
 			.select()
 			.from(workflowInstanceTable)
 			.where(
@@ -90,17 +92,13 @@ export class DrizzleWorkflowRepository implements IWorkflowRepository {
 		try {
 			return WorkflowInstance.create(this.toProps(rows[0]));
 		} catch (err) {
-			// Matches findByEntityIds's own skip pattern (Decision 7, ADR-003).
 			if (!(err instanceof ValidationError)) {
 				throw err;
 			}
-			getPinoLogger().warn({
-				msg: "workflow_instance.invariant_violation_skipped",
-				entityId: rows[0].entityId,
-				entityType: rows[0].entityType,
-				err,
+			// Never null: callers read null as "not locked" (6n D12).
+			throw new WorkflowInstanceCorruptedError(entityId, entityType, {
+				cause: err,
 			});
-			return null;
 		}
 	}
 

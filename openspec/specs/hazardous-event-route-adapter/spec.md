@@ -88,9 +88,13 @@ taxonomyOptions, role }`, where `taxonomyOptions` is that same `HazardTaxonomyOp
 Each loader SHALL throw `Response.json(errorResponse, { status: err.statusHint })` when its
 resolved use case's `execute()` rejects with an instance of `DomainError`, where `errorResponse`
 follows the ADR-003 envelope: `{ success: false, error: { code, message, details?, traceId,
-timestamp } }`. `details` MUST be present only when `err.context` is not `undefined`. `traceId`
-MUST be `getRequestContext()?.traceId` when a request-context store is active, or a freshly
-generated UUID otherwise.
+timestamp } }`. `details` MUST be present only when `err` is a `ValidationError` whose `context`
+has a string `field` property, and MUST then equal exactly `{ field }`; for every other
+`DomainError`, and for a `ValidationError` without a string `field`, `details` MUST be absent, and
+no `context` property other than `field` MAY be copied into the body. `message` is the error's own
+message and is not affected by this requirement. `traceId` MUST be
+`getRequestContext()?.traceId` when a request-context store is active, or a freshly generated UUID
+otherwise.
 
 #### Scenario: Detail loader — unknown or cross-tenant id
 
@@ -98,32 +102,30 @@ generated UUID otherwise.
   does not exist, or exists under a different tenant
 - **THEN** the detail loader MUST throw a `Response` with status `404`
 - **AND** the thrown response body's `error.code` MUST equal `"NOT_FOUND"`
+- **AND** the thrown response body MUST NOT have an `error.details` property
+- **AND** the body MUST NOT contain the requested id
 
 #### Scenario: List loader — a DomainError with context
 
-- **WHEN** `ListHazardousEventsUseCase.execute()` rejects with a `DomainError` whose `context` is
-  `{ field: "page" }`
+- **WHEN** `ListHazardousEventsUseCase.execute()` rejects with `new ValidationError("bad query", { field: "page" })`
 - **THEN** the thrown response body's `error.details` MUST equal `{ field: "page" }`
+
+#### Scenario: Extra context keys on a ValidationError are dropped
+
+- **WHEN** a loader's use case rejects with `new ValidationError("bad", { field: "page", tenantId: "t-1", sql: "select 1" })`
+- **THEN** `error.details` MUST equal `{ field: "page" }`
+- **AND** the body MUST NOT contain `"t-1"` or `"select 1"`
+
+#### Scenario: Conflict context is never sent
+
+- **WHEN** a loader or action handles `new ConflictError("x", { id: "he-1", tenantId: "t-1", reason: "OTHER" })`
+- **THEN** the thrown response body MUST NOT have an `error.details` property
 
 #### Scenario: traceId is sourced from the active request context
 
 - **WHEN** either loader's use case rejects with a `DomainError`
 - **AND** `getRequestContext()` returns a store with `traceId: "trace-123"`
 - **THEN** the thrown response body's `error.traceId` MUST equal `"trace-123"`
-
-### Requirement: HE list and detail loaders log and rethrow non-DomainError failures
-
-Each loader SHALL call `getPinoLogger().error(...)` and then rethrow the original error unmodified
-when its use case's `execute()` rejects with a value that is not an instance of `DomainError`. The
-logged record MUST include the error and the request URL. The loader MUST NOT construct an
-`ErrorResponse` envelope for this case.
-
-#### Scenario: Use case throws a plain Error
-
-- **WHEN** a loader's resolved use case rejects with `new Error("DB connection lost")`
-- **THEN** `getPinoLogger().error` MUST be called exactly once
-- **AND** the loader MUST rethrow the same `Error` instance
-- **AND** the loader MUST NOT throw a `Response.json` envelope
 
 ### Requirement: HE list loader parses filter query params and forwards them to the use case
 
@@ -282,3 +284,258 @@ consistent with Invariant 2 (direct-URL-only access).
 
 - **WHEN** `app/components/RegularMenuBar.tsx` (and any other navigation component) is inspected
 - **THEN** it MUST NOT contain any reference to the `he-preview` path segment
+
+### Requirement: API Route Boundary
+
+The system SHALL reserve `/api/*` for NestJS handling.
+
+#### Scenario: API route request
+
+- **WHEN** request path starts with `/api/`
+- **THEN** request is handled by NestJS
+- **AND** not delegated to React Router
+
+### Requirement: Frontend Route Delegation
+
+The system SHALL delegate non-API routes to React Router server handling.
+
+#### Scenario: Frontend route request
+
+- **WHEN** request path does not start with `/api/`
+- **THEN** request is handled by React Router
+- **AND** deep-link routes resolve successfully
+
+### Requirement: API-First Route Precedence
+
+The server SHALL register API routes before React Router catch-all routes.
+
+#### Scenario: Route registration
+
+- **WHEN** handlers are mounted
+- **THEN** `/api` routes are mounted before catch-all handling
+- **AND** catch-all does not intercept `/api/*`
+
+### Requirement: HE detail loader resolves and returns the acting role
+
+The `loader` exported from `app/routes/$lang+/_authenticated+/he-preview+/$id.tsx` SHALL continue
+to call `requireViewDataPermission({ request })` for its authorization side-effect (a real
+`ViewData` gate, shared with the list loader), but SHALL NOT capture its return value or include a
+`role` field in the loader's return value. This reverses the "Captured (was previously discarded)"
+change made by a different, already-archived change
+(`2026-11-04-ca-he-route-adapter-write`, design.md Decision 16) to feed the Edit/add-cause links
+the two Requirements below now remove.
+
+#### Scenario: Detail loader returns the resolved role alongside the event
+
+- **GIVEN** an authenticated session with `ViewData` permission and role `"data-collector"`
+- **WHEN** the detail loader runs for an existing, tenant-scoped event
+- **THEN** `requireViewDataPermission({ request })` SHALL still have resolved and authorized that
+  role (its 403-on-missing-permission behavior is unchanged)
+- **AND** the loader's return value SHALL NOT include a `role` field alongside the event (title
+  retained from the superseded requirement for delta continuity; the behavior is now the opposite
+  of what the title describes literally — see the Requirement text above)
+
+### Requirement: HE detail page renders an "Edit" link, gated by EditData AND the same status-aware check the edit route's own loader enforces
+
+`HazardousEventDetailPage` SHALL NOT render a link to `he-preview/edit/{id}`, for any role or
+`workflowStatus`. This reverses the Requirement of the same name added by
+`2026-11-04-ca-he-route-adapter-write` (design.md Decision 16): a fresh manual review against
+legacy's real current detail page (`app/frontend/events/hazardeventform.tsx`'s
+`HazardousEventView`, `hideEditButton={true}` at line 693, honored unconditionally by
+`app/frontend/components/data-collection/View.tsx:624`) found legacy has no Edit link on this page
+at all — Edit remains reachable from the Hazardous events list page's own row actions instead.
+Every scenario below (titles retained from the superseded requirement for delta continuity) now
+asserts the link is absent in the case it used to assert the link was present.
+
+#### Scenario: A role with EditData sees the Edit link for an editable status (DRAFT)
+
+- **GIVEN** a detail page rendered for a role with `EditData` permission (e.g. `"data-collector"`)
+  and `data.workflowStatus: "DRAFT"`
+- **WHEN** the page renders
+- **THEN** no link to `he-preview/edit/{id}` SHALL be present
+
+#### Scenario: A role with EditData sees the Edit link for REVISION_REQUESTED
+
+- **GIVEN** a detail page rendered for a role with `EditData` permission (e.g. `"admin"`) and
+  `data.workflowStatus: "REVISION_REQUESTED"`
+- **WHEN** the page renders
+- **THEN** no link to `he-preview/edit/{id}` SHALL be present
+
+#### Scenario: A role with EditData never sees the Edit link for a locked status
+
+- **GIVEN** a detail page rendered with `role: "admin"` and `data.workflowStatus` one of
+  `"SUBMITTED"`, `"APPROVED"`, `"PUBLISHED"`
+- **WHEN** the page renders
+- **THEN** no link to `he-preview/edit/{id}` SHALL be present
+
+#### Scenario: data-viewer never sees the Edit link
+
+- **GIVEN** a detail page rendered with `role: "data-viewer"`
+- **WHEN** the page renders
+- **THEN** no link to `he-preview/edit/{id}` SHALL be present
+
+#### Scenario: A null/missing role never sees the Edit link
+
+- **GIVEN** a detail page rendered with `role: null`
+- **WHEN** the page renders
+- **THEN** no link to `he-preview/edit/{id}` SHALL be present
+
+### Requirement: HE detail page renders an "Add hazardous event caused by this event" link, gated the same way
+
+`HazardousEventDetailPage` SHALL NOT render a link to `he-preview/new?parent={id}`, for any role.
+This reverses the Requirement of the same name added by `2026-11-04-ca-he-route-adapter-write`
+(design.md Decision 16): a fresh manual review against legacy's real current detail page found no
+equivalent entry point for this link anywhere on the page's redesign. The route at
+`he-preview/new.tsx` and its `?parent=` query-param handling are unchanged and still function if
+reached directly by URL — only the in-app link to it from this page is removed. Both scenarios
+below (titles retained from the superseded requirement for delta continuity) now assert the link
+is absent in the case that used to assert it was present.
+
+#### Scenario: A role with EditData sees the add-cause link
+
+- **GIVEN** a detail page rendered for a role with `EditData` permission (e.g. `"admin"`) for
+  event id `"evt-1"`
+- **WHEN** the page renders
+- **THEN** no link to `he-preview/new?parent=evt-1` SHALL be present
+
+#### Scenario: data-viewer never sees the add-cause link
+
+- **GIVEN** a detail page rendered with `role: "data-viewer"`
+- **WHEN** the page renders
+- **THEN** no link to `he-preview/new?parent={id}` SHALL be present
+
+### Requirement: HE detail page renders attachments as a Title/Tags/File-URL table
+
+`HazardousEventDetailPage` SHALL render a non-empty `data.attachments` collection as a table with
+exactly three columns, in this order: Title, Tags, File/URL — built from the design-system
+`Table`/`TableColumn`/`TableRow`/`TableCell` components, matching legacy's own equivalent
+read-only view (`app/frontend/attachmentsView.tsx`) with the deviations stated below. This
+replaces the previous title-only `<ul>`/`<li>` rendering. The existing empty-state branch
+(`data.attachments.length === 0` renders `t("detail.attachments_none")`) SHALL be unchanged.
+
+#### Scenario: A non-empty attachments collection renders as a table, not a list
+
+- **GIVEN** a detail page rendered with one or more attachments
+- **WHEN** the page renders
+- **THEN** the attachments SHALL render inside a table with column headers for Title, Tags, and
+  File/URL
+- **AND** no bare `<ul>`/`<li>` attachments markup SHALL be present
+
+#### Scenario: The empty-attachments state is unchanged
+
+- **GIVEN** a detail page rendered with `data.attachments: []`
+- **WHEN** the page renders
+- **THEN** the translated string for `detail.attachments_none` SHALL be present
+- **AND** no attachments table SHALL be rendered
+
+### Requirement: An attachment's tags render joined by name, with a dash fallback
+
+Each attachment row's Tags cell SHALL render `attachment.tag`'s entries joined by their `name`
+field, comma-separated. When `attachment.tag` is `null` or an empty array, the cell SHALL render
+`"—"`, matching this same page's own existing convention for a null nullable field (not legacy's
+`"N/A"` string).
+
+#### Scenario: An attachment with tags renders them joined by name
+
+- **GIVEN** an attachment with `tag: [{id: "t1", name: "Flood"}, {id: "t2", name: "Urban"}]`
+- **WHEN** the page renders
+- **THEN** the attachment's Tags cell SHALL contain "Flood, Urban"
+
+#### Scenario: An attachment with no tags renders a dash
+
+- **GIVEN** an attachment with `tag: null`
+- **WHEN** the page renders
+- **THEN** the attachment's Tags cell SHALL contain "—"
+- **AND** the cell SHALL NOT contain "N/A"
+
+### Requirement: A File-type attachment renders a working download link using fileKey for the href and fileName for the display text
+
+A `type: "File"` attachment's File/URL cell SHALL render an `<a>` element whose `href` resolves
+to the existing `/hazardous-event/file-viewer` route with a `name` query value built from the
+event's own `id` and the attachment's `fileKey` (the on-disk basename), and whose visible text
+is `attachment.fileName` (the human-readable display name) — never the reverse. The link SHALL
+carry `target="_blank" rel="noopener noreferrer"`.
+
+#### Scenario: A File-type attachment's link targets fileKey and displays fileName
+
+- **GIVEN** a detail page rendered for event id `"evt-1"` with an attachment
+  `{type: "File", fileKey: "abc123__survey.jpg", fileName: "survey.jpg"}`
+- **WHEN** the page renders
+- **THEN** the rendered `<a>` element's `href` SHALL contain `evt-1/abc123__survey.jpg`
+- **AND** the rendered `<a>` element's visible text SHALL be "survey.jpg"
+- **AND** the `<a>` element SHALL have `target="_blank"` and `rel="noopener noreferrer"`
+
+### Requirement: A Link-type attachment renders a working hyperlink to its URL
+
+A `type: "Link"` attachment's File/URL cell SHALL render an `<a>` element whose `href` is
+`attachment.url` and whose visible text is `attachment.url`, carrying
+`target="_blank" rel="noopener noreferrer"`.
+
+#### Scenario: A Link-type attachment's link targets its own url
+
+- **GIVEN** an attachment `{type: "Link", url: "https://example.org/report"}`
+- **WHEN** the page renders
+- **THEN** the rendered `<a>` element's `href` SHALL be "https://example.org/report"
+- **AND** the `<a>` element SHALL have `target="_blank"` and `rel="noopener noreferrer"`
+
+### Requirement: HE route loaders and actions turn a non-DomainError failure into a generic 500 error envelope
+
+When a he-preview loader or action (list, detail, create, edit, picker, and the delete action's
+unexpected-error path) handles a failure that is not an instance of `DomainError` and not a thrown
+`Response`, it SHALL log the failure at `error` level with the error and the request URL, and
+SHALL then throw an HTTP 500 response whose body is the ADR-003 envelope
+`{ success: false, error: { code: "INTERNAL_ERROR", message, traceId, timestamp } }`. `message`
+SHALL be a fixed generic text that contains nothing from the original error. `details` SHALL be
+absent. `traceId` SHALL be the active request context's `traceId` when one exists, or a freshly
+generated UUID otherwise. A thrown `Response` (for example a redirect) SHALL propagate unchanged.
+
+#### Scenario: Use case throws a plain Error
+
+- **WHEN** the detail loader's use case rejects with `new Error("DB connection lost")`
+- **THEN** the error logger SHALL be called exactly once with that error and the request URL
+- **AND** the loader SHALL throw a Response with status 500
+- **AND** the body's `error.code` SHALL equal `"INTERNAL_ERROR"`
+- **AND** the body SHALL NOT contain "DB connection lost" anywhere
+- **AND** the body SHALL NOT have a `details` property
+
+#### Scenario: traceId comes from the request context
+
+- **WHEN** a loader's use case rejects with a plain `Error`
+- **AND** the active request context has `traceId: "trace-500"`
+- **THEN** the thrown body's `error.traceId` SHALL equal `"trace-500"`
+- **AND** the logged record SHALL carry the same `traceId`
+
+#### Scenario: A thrown redirect is not converted
+
+- **WHEN** the value handled is a `Response` with status 302
+- **THEN** that same `Response` SHALL propagate unchanged and nothing SHALL be logged at `error`
+
+#### Scenario: Concurrent failing requests keep their own trace ids
+
+- **WHEN** two requests with request-context trace ids "trace-a" and "trace-b" fail with plain errors at the same time
+- **THEN** the response for the first SHALL carry "trace-a" and the response for the second "trace-b"
+
+### Requirement: HE UI route loaders load their translation namespaces before any check can fail
+
+The list, detail, create, edit and picker loaders, and the create and edit actions, SHALL load the
+`hazardous-events` and `common` translation namespaces for the request language before running
+any authentication, tenant, permission or use-case step that can throw, so that an error state
+rendered for that request is fully translated.
+
+#### Scenario: Permission failure still has translations loaded
+
+- **GIVEN** a signed-in user whose role lacks ViewData
+- **WHEN** the detail loader runs for `/fr/he-preview/<uuid>`
+- **THEN** it SHALL throw a 403 error response
+- **AND** the request's i18n instance SHALL already have the French `hazardous-events` namespace loaded
+
+#### Scenario: Not-found on edit still has translations loaded
+
+- **WHEN** the edit loader runs for a UUID with no event in the user's tenant
+- **THEN** it SHALL throw a 404 error response
+- **AND** the request's i18n instance SHALL already have the `hazardous-events` namespace loaded
+
+#### Scenario: Unauthenticated request still redirects
+
+- **WHEN** any of these loaders runs without a signed-in session
+- **THEN** it SHALL redirect to the login page exactly as before

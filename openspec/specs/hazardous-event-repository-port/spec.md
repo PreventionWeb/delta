@@ -11,15 +11,12 @@ explicit tenant-scoping contract on every method that reads, writes, or deletes 
 ### Requirement: IHazardousEventRepository interface compiles as a valid, framework-free TypeScript port
 
 The file `app/domains/hazardous-events/application/ports/IHazardousEventRepository.ts` MUST export
-an interface named `IHazardousEventRepository`. It MUST declare exactly the eleven methods
-described below with the exact signatures shown (the original ten plus `countAll`). The file MUST
-NOT import from any Drizzle, NestJS, or Remix module, **except** `app/db.server.ts`'s exported
-`Tx` type, imported as
-`import type { Tx } from "~/db.server"` — a type-only import, erased at compile time, so this
-file never loads `db.server.ts`'s runtime `dr` connection or pool. `Tx` carries no table-shape
-information (it is a union over "the module-level connection" and "an already-open transaction
-handle"), unlike a Drizzle `$inferSelect`/`$inferInsert` row type — the distinction this
-exception exists to preserve (design.md Decision 3).
+an interface named `IHazardousEventRepository` and an options interface named
+`HazardousEventUpdateOptions`. `IHazardousEventRepository` MUST declare exactly the fourteen methods
+described below with the exact signatures shown (the existing thirteen plus `touchUpdatedAt`). The
+file MUST NOT import from any Drizzle, NestJS, or Remix module, **except** `app/db.server.ts`'s
+exported `Tx` type, imported as `import type { Tx } from "~/db.server"` — a type-only import, erased
+at compile time, so this file never loads `db.server.ts`'s runtime `dr` connection or pool.
 
 #### Scenario: TypeScript compilation succeeds
 
@@ -385,66 +382,88 @@ nesting this call inside its own open transaction observes this method's own wri
 
 ### Requirement: update persists a change against a previously-read HazardousEvent, guarded by optimistic locking
 
-`update(entity: HazardousEvent, expectedUpdatedAt: Date | null, tx?: Tx): Promise<HazardousEvent>`
-MUST be declared on the interface. `expectedUpdatedAt` is the `updatedAt` value the caller
-read before computing `entity`'s new state — it is `null` when the entity being updated has
-never been updated since its own `insert()` (matching `HazardousEvent.updatedAt`'s own
-`Date | null` type — this interface deliberately differs from `IWorkflowRepository.
-update()`'s non-nullable `Date` token, since `WorkflowInstance.updatedAt` is never null
-while `HazardousEvent.updatedAt` genuinely is until a first update; design.md Decision 2).
-An implementation MUST perform a conditional update that only succeeds when the stored
-row's current `updatedAt` still matches `expectedUpdatedAt` — it MUST NOT silently insert a
-row when no matching row exists (no upsert fallback). It MUST atomically replace all four
-child collections (`hazardDriverIds`, `attachments`, `fieldValues`, `customFieldValues`)
-with `entity`'s own current values as part of the same guarded operation — a rejected
-update (stale token, or no matching row) MUST leave every existing child collection
-unchanged. A referential-integrity violation or malformed input in the write itself (e.g. a
-child collection referencing a nonexistent id) MUST reject with `ValidationError`, not an
-opaque database error, and MUST leave every existing child collection unchanged. When `tx`
-is supplied, every statement this method issues — including the zero-row diagnostic
-re-read and the child-collection read needed to assemble the resolved return value — MUST
-execute against that same `tx`, not a separate connection.
+`update(entity: HazardousEvent, expectedUpdatedAt: Date | null, tx?: Tx, options?: HazardousEventUpdateOptions): Promise<HazardousEvent>`
+MUST be declared on the interface, where `HazardousEventUpdateOptions` declares
+`readonly replaceAttachments?: boolean` (defaulting to `true`).
+
+An implementation MUST perform a conditional update that succeeds only when `updatedAt` still
+matches `expectedUpdatedAt` (including `null` for never-updated rows), MUST NOT upsert, MUST
+atomically replace `hazardDriverIds`, `fieldValues`, and `customFieldValues`, and MUST leave all
+child collections untouched on rejection. When `options?.replaceAttachments === false`,
+`hazardous_event_attachment` rows MUST be left untouched; otherwise owned existing attachment UUIDs
+and `createdAt` MUST be preserved in place, removed rows deleted, and unowned/new/duplicate IDs
+inserted with fresh UUIDs. Every SQL statement MUST execute against `tx` when supplied.
 
 #### Scenario: Method signature has exactly three parameters, the third optional
 
-- **GIVEN** the `IHazardousEventRepository` interface's `update` method
+- **GIVEN** the `IHazardousEventRepository` interface's `update` method (scenario title preserved for historical continuity; now has four parameters with two optional)
 - **WHEN** its parameter list is inspected
-- **THEN** it MUST declare exactly three parameters: `entity: HazardousEvent` and
-  `expectedUpdatedAt: Date | null`, both required with no default, and an optional `tx?: Tx`
+- **THEN** it MUST declare `[entity: HazardousEvent, expectedUpdatedAt: Date | null, tx?: Tx, options?: HazardousEventUpdateOptions]`
 
 #### Scenario: A matching expectedUpdatedAt persists the change and replaces all four child collections
 
 - **GIVEN** a persisted `HazardousEvent` whose stored `updatedAt` equals a caller's
-  previously-read value, and a changed entity with a different `hazardDriverIds` set
+  previously-read value, and a changed entity with updated `hazardDriverIds`, `fieldValues`,
+  `customFieldValues`, and `attachments`
 - **WHEN** `update(changedEntity, thatPreviouslyReadValue)` is called
 - **THEN** the call MUST resolve with the persisted, updated entity
-- **AND** a subsequent `findById` MUST resolve `hazardDriverIds` matching exactly the
-  changed entity's set, not a union with the prior set
+- **AND** a subsequent `findById` MUST resolve all four child collections matching the changed
+  entity's sets, preserving owned attachment UUIDs and replacing removed/added attachments
+
+#### Scenario: Omitting replaceAttachments or setting it to true preserves existing owned attachment UUIDs and createdAt
+
+- **GIVEN** a persisted `HazardousEvent` with existing attachments `A` (id `uuid-a`, createdAt `T0`)
+  and `B` (id `uuid-b`)
+- **WHEN** `update()` is called with matching `expectedUpdatedAt` and `entity.attachments` containing
+  `A` (with `id: uuid-a` and updated `title`) plus a new attachment `C` (with temporary id `"temp-1"`),
+  omitting `B`
+- **THEN** `A` MUST retain `id === uuid-a` and its original `createdAt === T0`, with its updated
+  `title` persisted
+- **AND** `B` MUST be deleted from `hazardous_event_attachment`
+- **AND** `C` MUST be inserted with a newly generated valid UUID (not `"temp-1"`)
+
+#### Scenario: Setting replaceAttachments to false leaves all attachment rows and IDs untouched
+
+- **GIVEN** a persisted `HazardousEvent` with attachment `A` (id `uuid-a`), and an updated entity
+  instance whose `description` changed while carrying stale or empty `attachments`
+- **WHEN** `update(changedEntity, expectedUpdatedAt, undefined, { replaceAttachments: false })` is
+  called
+- **THEN** attachment `A` MUST remain in `hazardous_event_attachment` with `id === uuid-a` and
+  unchanged columns/timestamps
+- **AND** the resolved `HazardousEvent` MUST still include attachment `A` with `id === uuid-a`
+
+#### Scenario: A foreign-event or duplicate attachment ID is never reused as a primary key
+
+- **GIVEN** event `E1` and a distinct event `E2` that owns attachment `X` (id `uuid-foreign`), plus a
+  command updating `E1` whose `attachments` array includes an item with `id: uuid-foreign` and two
+  items sharing an id owned by `E1` (`uuid-dup`)
+- **WHEN** `update()` runs for `E1` with `replaceAttachments: true`
+- **THEN** `E2`'s attachment `X` MUST remain untouched
+- **AND** `E1`'s item claiming `uuid-foreign` MUST receive a newly generated UUID distinct from
+  `uuid-foreign`
+- **AND** at most one row under `E1` keeps `uuid-dup`, while the second item receives a newly
+  generated UUID
 
 #### Scenario: An expectedUpdatedAt of null matches a row that has never been updated
 
-- **GIVEN** a `HazardousEvent` persisted via `insert()` and never since updated (stored
-  `updatedAt` is `null`)
+- **GIVEN** a `HazardousEvent` persisted via `insert()` and never since updated (stored `updatedAt`
+  is `null`)
 - **WHEN** `update(changedEntity, null)` is called
-- **THEN** the call MUST resolve with the persisted, updated entity — a `null` token MUST
-  NOT be treated as "no token supplied" or rejected outright
+- **THEN** the call MUST resolve with the persisted, updated entity
 
 #### Scenario: A stale expectedUpdatedAt is rejected with ConcurrentModificationError, no child collection touched
 
-- **GIVEN** a persisted `HazardousEvent` whose stored `updatedAt` no longer matches a
-  caller's previously-read value (another write committed in between)
+- **GIVEN** a persisted `HazardousEvent` whose stored `updatedAt` no longer matches a caller's
+  previously-read value
 - **WHEN** `update(changedEntity, thatStaleValue)` is called
 - **THEN** the call MUST reject with `ConcurrentModificationError`
-- **AND** a subsequent `findById` MUST resolve every one of the four child collections
-  exactly as they were before this call, unchanged
+- **AND** a subsequent `findById` MUST resolve all four child collections unchanged
 
 #### Scenario: update() never resurrects a concurrently-deleted row
 
 - **GIVEN** a `HazardousEvent` that `delete()` has already fully removed
-- **WHEN** `update(changedEntity, thatRow'sLastKnownUpdatedAt)` is called for the same id
-- **THEN** the call MUST reject with `ConcurrentModificationError`
-- **AND** no row MUST exist for that id afterward — the rejected `update()` MUST NOT
-  insert one
+- **WHEN** `update(changedEntity, thatRow'sLastKnownUpdatedAt)` is called
+- **THEN** the call MUST reject with `ConcurrentModificationError` and insert no row
 
 #### Scenario: Concurrent callers updating the same row — the losing write is rejected, the winning write and its child collections persist cleanly
 
@@ -459,12 +478,10 @@ execute against that same `tx`, not a separate connection.
 
 #### Scenario: A caller-supplied tx's zero-row diagnostic reads within the same transaction
 
-- **GIVEN** an open transaction handle `tx` under which this method's conditional UPDATE
-  matches zero rows
-- **WHEN** `update(entity, expectedUpdatedAt, tx)` resolves or rejects
-- **THEN** the diagnostic re-read that classifies the zero-row result MUST execute against
-  that same `tx`, not a separate connection, so it reflects state as this transaction
-  itself sees it
+- **GIVEN** an open transaction handle `tx` under which this method's conditional UPDATE matches
+  zero rows
+- **WHEN** `update(entity, expectedUpdatedAt, tx)` rejects
+- **THEN** the diagnostic re-read MUST execute against that same `tx`
 
 ### Requirement: delete is tenant-scoped
 
@@ -917,3 +934,205 @@ propagate `ValidationError` unmodified, exactly as `findById` does, not resolve 
 - **WHEN** `findByIdForUpdate(id, tenantId, tx)` is called
 - **THEN** the call MUST reject with `ValidationError`
 - **AND** it MUST NOT reject with `NotFoundError`
+
+### Requirement: Read-by-id methods treat a malformed id as not found
+
+`findById`, `findByIdForUpdate` and `delete` SHALL treat an `id` that is not a well-formed UUID
+(hyphenated 8-4-4-4-12 hexadecimal, any letter case) exactly like an id that matches no row in the
+tenant, and SHALL decide this before sending any query: `findById` and `findByIdForUpdate` SHALL
+reject with `NotFoundError`, and `delete` SHALL resolve normally without deleting anything (its
+existing no-throw-on-no-match contract, requirement "delete is tenant-scoped"). Because no query
+is sent, a caller's open transaction SHALL stay usable. No raw driver error, SQL text or SQLSTATE
+SHALL cross the port for this case. A Postgres `22P02` for a well-formed `id` (for example a
+malformed `tenantId`) and any other driver failure SHALL propagate unchanged. Write-path mapping (`insert`/`update`, where `22P02` means malformed
+column data and maps to `ValidationError`) is unchanged.
+
+#### Scenario: findById with a malformed id
+
+- **WHEN** `findById("not-a-uuid", tenantId)` is called
+- **THEN** it SHALL reject with `NotFoundError`
+- **AND** the rejection SHALL NOT be a driver error and SHALL NOT carry SQL text in its message
+
+#### Scenario: findByIdForUpdate with a malformed id inside a transaction
+
+- **GIVEN** an open transaction `tx`
+- **WHEN** `findByIdForUpdate("not-a-uuid", tenantId, tx)` is called
+- **THEN** it SHALL reject with `NotFoundError`
+- **AND** a following query on the same `tx` SHALL succeed
+
+#### Scenario: findById with a malformed id inside a transaction leaves it usable
+
+- **GIVEN** an open transaction `tx`
+- **WHEN** `findById("not-a-uuid", tenantId, tx)` rejects with `NotFoundError`
+- **THEN** a following `findById` of an existing event on the same `tx` SHALL resolve it
+
+#### Scenario: An uppercase id still resolves
+
+- **WHEN** `findById` is called with an existing event's id written in uppercase
+- **THEN** it SHALL resolve that event
+
+#### Scenario: A malformed tenantId is not reported as not found
+
+- **WHEN** `findById(<well-formed uuid>, "not-a-uuid")` or `delete(<existing id>, "not-a-uuid")` is called
+- **THEN** it SHALL reject with the driver's `22P02` error, not `NotFoundError`
+- **AND** nothing SHALL be deleted
+
+#### Scenario: delete with a malformed id
+
+- **GIVEN** a tenant with existing hazardous events
+- **WHEN** `delete("not-a-uuid", tenantId)` is called
+- **THEN** it SHALL resolve normally, the same as for a well-formed id with no matching row
+- **AND** every existing hazardous event, `event_relationship` and `event` row SHALL remain
+
+#### Scenario: Malformed id and missing id behave the same
+
+- **WHEN** `findById` is called once with `"not-a-uuid"` and once with a well-formed UUID that matches no row in the tenant
+- **THEN** both calls SHALL reject with `NotFoundError` with the same `code`
+
+#### Scenario: A different driver failure still propagates
+
+- **WHEN** `findById` is called with a well-formed id and the database query fails with any driver error
+- **THEN** the original error SHALL propagate unchanged, not as `NotFoundError`
+
+#### Scenario: Concurrent malformed lookups
+
+- **WHEN** `findById("bad-1", tenantId)` and `findById("bad-2", tenantId)` run at the same time
+- **THEN** each SHALL reject with its own `NotFoundError` and neither SHALL leave a connection or transaction in an aborted state for later queries
+
+### Requirement: findIdByApiImportId is tenant-scoped
+
+`IHazardousEventRepository.findIdByApiImportId(apiImportId: string, tenantId: string, tx?: Tx):
+Promise<string | null>` SHALL return the id of the event in `tenantId` whose `api_import_id`
+equals `apiImportId`, or `null` when there is none. It MUST NOT return a row with the same
+`api_import_id` in another tenant, or a row with a null `country_accounts_id`. When `tx` is
+given, the read MUST use it. An empty `apiImportId` SHALL resolve `null` and MUST NOT match rows
+whose `api_import_id` is empty. On the CA path, this replaces the legacy
+`hazardousEventIdByImportId`, which has no tenant filter (0e bug 3).
+
+#### Scenario: Match in the tenant
+
+- **GIVEN** an event in T1 with `api_import_id = "A1"`
+- **WHEN** `findIdByApiImportId("A1", T1)` is called
+- **THEN** it resolves with that event's id
+
+#### Scenario: Same id in another tenant is not visible
+
+- **GIVEN** an event in T2 with `api_import_id = "A1"` and none in T1
+- **WHEN** `findIdByApiImportId("A1", T1)` is called
+- **THEN** it resolves `null`
+
+#### Scenario: A null-tenant legacy row is not visible
+
+- **GIVEN** a legacy row with `api_import_id = "A1"` and `country_accounts_id = NULL`
+- **WHEN** `findIdByApiImportId("A1", T1)` is called
+- **THEN** it resolves `null`
+
+#### Scenario: Uncommitted insert in the same transaction is visible
+
+- **GIVEN** a transaction `tx` in which an event with `api_import_id = "A1"` was inserted for T1
+- **WHEN** `findIdByApiImportId("A1", T1, tx)` is called before commit
+- **THEN** it resolves with that event's id
+- **AND** the same call without `tx`, made from another connection at that moment, resolves
+  `null`
+
+### Requirement: findExportRows returns a tenant-scoped projection without rehydrating the entity
+
+`IHazardousEventRepository.findExportRows(tenantId: string, tx?: Tx): Promise<HazardousEventExportRow[]>`
+SHALL return one plain projection object per event in `tenantId`, ordered by `id` ascending,
+with no role or status filter (OD-9). Each object SHALL carry:
+
+- the event's columns;
+- the WorkflowInstance status and attribution pairs, or `null`;
+- the taxonomy `source_ref_id` of its specific hazard, cluster and type, or `null`;
+- the CA cause id, or `null` (the lowest cause id when migrated data holds several, so each
+  event is still exactly one row);
+- the number of CA cause links of the event (`causeCount`), so the import can refuse a `parent`
+  change that would replace several causes;
+- the event's current CA spatial observation (latest by observation time), as its observation
+  time, its geometries in GeoJSON and its division ids, or `null` when the event has none;
+- the event's CA attachment rows, each with type, title, URL, tag, file key and file type;
+- for each of those, the legacy fallback value:
+  - the stored `approvalStatus` and attribution columns;
+  - the `hip_*` columns;
+  - the `event_relationship` parent;
+  - the legacy footprint geometries (GeoJSON) and division ids;
+  - the legacy `attachments` jsonb.
+
+It MUST NOT construct a `HazardousEvent` entity, so a row that would fail rehydration (for
+example, one with a null `specific_hazard_id`) is still returned. It SHALL read with a single
+statement, or inside one read transaction, so the result is a consistent snapshot.
+`HazardousEventExportRow` MUST be a plain type declared in the application layer, not a Drizzle
+row type. When `tx` is given, the read MUST run on it, so the import's unchanged check (NOD-4)
+compares inside its own transaction without a second connection (NOD-12). Every footprint and
+attachment value MUST belong to an event of `tenantId`.
+
+#### Scenario: A row that findAll skips is returned
+
+- **GIVEN** an event in T1 with `specific_hazard_id = NULL`
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** the event is in the result with `specificHazardId: null`
+- **AND** `findAll(T1, ...)` still skips it, unchanged
+
+#### Scenario: Tenant scope and order
+
+- **GIVEN** events in T1 and T2
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** it returns only T1 events, sorted by `id` ascending
+
+#### Scenario: Legacy fallback values are carried for an unmigrated row
+
+- **GIVEN** an event in T1 with no WorkflowInstance, legacy `approvalStatus = "published"`, an
+  `event_relationship` parent P, one legacy geometry row and a legacy `attachments` jsonb
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** its projection has `workflowStatus: null` and carries the legacy status, P, the
+  geometry and the jsonb as fallback values
+
+#### Scenario: The current observation is the latest by observation time
+
+- **GIVEN** an event in T1 with two spatial observations, the later-dated one inserted first
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** the projection's current observation is the later-dated one, with its geometries and
+  division ids
+
+#### Scenario: Attachments of the event are carried
+
+- **GIVEN** an event in T1 with one Link and one File attachment
+- **WHEN** `findExportRows(T1)` is called
+- **THEN** its projection lists both, with the Link's URL and the File's key and type
+
+#### Scenario: Concurrent export reads during a write
+
+- **GIVEN** an open, uncommitted transaction that has inserted an event in T1
+- **WHEN** `findExportRows(T1)` runs at the same time on another connection
+- **THEN** it does not return the uncommitted event
+- **AND** it returns every committed event
+
+### Requirement: touchUpdatedAt advances updatedAt monotonically and locks the parent row within a caller transaction
+
+`touchUpdatedAt(id: string, tenantId: string, now: Date, tx: Tx): Promise<void>` MUST be declared
+with `tx` required. Within `tx`, it MUST lock and update the `hazardous_event` row scoped by `id`
+and `tenantId`, strictly advancing `updated_at` at millisecond precision so consecutive same-millisecond
+writes still advance it. If no row matches (missing, malformed, or foreign-tenant), it MUST reject
+with `NotFoundError` without aborting `tx`.
+
+#### Scenario: Method signature requires tx
+
+- **GIVEN** the `IHazardousEventRepository` interface's `touchUpdatedAt` method
+- **WHEN** its parameter list is inspected
+- **THEN** it MUST declare `[id: string, tenantId: string, now: Date, tx: Tx]`
+
+#### Scenario: Same-millisecond calls strictly advance updatedAt
+
+- **GIVEN** a persisted `HazardousEvent` with `updatedAt` equal to `T` (or `null`)
+- **WHEN** `touchUpdatedAt(id, tenantId, T, tx)` is called inside a transaction and committed
+- **THEN** a subsequent `findById(id, tenantId)` MUST resolve an `updatedAt` whose millisecond
+  timestamp is strictly greater than `T` (or equals `T` at millisecond precision when `updatedAt` was
+  `null`)
+
+#### Scenario: Missing or foreign-tenant event throws NotFoundError without poisoning tx
+
+- **GIVEN** an open transaction `tx` and an `id` that is malformed, missing, or belongs to a
+  different tenant than `tenantId`
+- **WHEN** `touchUpdatedAt(id, tenantId, new Date(), tx)` is called
+- **THEN** it MUST reject with `NotFoundError`
+- **AND** `tx` MUST remain usable for subsequent statements if the caller catches the error

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeEach,
+	describe,
+	expect,
+	expectTypeOf,
+	it,
+	vi,
+} from "vitest";
 import {
 	HazardousEvent,
 	type HazardousEventProps,
@@ -6,6 +14,7 @@ import {
 import type { CausalEdge } from "../../domain/CausalChain";
 import type { Tx } from "~/db.server";
 import {
+	AuthorizationError,
 	ConcurrentModificationError,
 	ConflictError,
 	NotFoundError,
@@ -13,17 +22,38 @@ import {
 } from "~/shared/errors";
 import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
-import { WorkflowInstance } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import {
+	WorkflowInstance,
+	type Status,
+} from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { IWorkflowRepository } from "~/domains/validation-workflow/application/ports/IWorkflowRepository";
 import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
-import type { IHazardousEventRepository } from "../ports/IHazardousEventRepository";
+import type {
+	HazardousEventUpdateOptions,
+	IHazardousEventRepository,
+} from "../ports/IHazardousEventRepository";
 import type { ICausalChainRepository } from "../ports/ICausalChainRepository";
 import type { IHazardTaxonomyRepository } from "../ports/IHazardTaxonomyRepository";
+import type {
+	HipCrosswalkIds,
+	IHipCrosswalkPort,
+} from "../ports/IHipCrosswalkPort";
 import type {
 	RecordSpatialObservationCommand,
 	RecordSpatialObservationUseCase,
 } from "./RecordSpatialObservation";
 import type { SpatialObservationDto } from "../dto/SpatialObservationDto";
+import type {
+	AttachmentDescriptor,
+	IAttachmentStoragePort,
+	StagedFileReference,
+} from "~/domains/shared/attachments/application/ports/IAttachmentStoragePort";
+import type { HazardousEventAttachmentInput } from "../dto/HazardousEventAttachmentInput";
+import type {
+	AuditLogEntry,
+	IAuditLogPort,
+} from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 import {
 	UpdateHazardousEventUseCase,
 	type UpdateHazardousEventCommand,
@@ -40,8 +70,7 @@ class FakeLogger implements ILogger {
 	constructor(private readonly callLog?: string[]) {}
 }
 
-/** No real transaction semantics — just invokes fn with a placeholder tx, matching this
- * codebase's own inline-fake convention for every other port these use cases fake. */
+/** No real transaction semantics — just invokes fn with a placeholder tx (same inline-fake convention used for every other port here). */
 const fakeTx = {} as Tx;
 
 class FakeTransactionRunner implements ITransactionRunner {
@@ -100,6 +129,7 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		entity: HazardousEvent;
 		expectedUpdatedAt: Date | null;
 		tx?: Tx;
+		options?: HazardousEventUpdateOptions;
 	}[] = [];
 	readonly findByIdCalls: { id: string; tenantId: string }[] = [];
 	private readonly store = new Map<string, HazardousEvent>();
@@ -150,8 +180,20 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
 	}
 
+	async findSpatialObservations(): Promise<never> {
+		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	}
+
 	async findSpatialObservationByTime(): Promise<never> {
 		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	}
+
+	async findIdByApiImportId(): Promise<never> {
+		throw new Error("findIdByApiImportId is not used by this test");
+	}
+
+	async findExportRows(): Promise<never> {
+		throw new Error("findExportRows is not used by this test");
 	}
 
 	async saveSpatialObservation(): Promise<never> {
@@ -169,8 +211,9 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		entity: HazardousEvent,
 		expectedUpdatedAt: Date | null,
 		tx?: Tx,
+		options?: HazardousEventUpdateOptions,
 	): Promise<HazardousEvent> {
-		this.updateCalls.push({ entity, expectedUpdatedAt, tx });
+		this.updateCalls.push({ entity, expectedUpdatedAt, tx, options });
 		const key = this.key(entity.id, entity.tenantId);
 		const current = this.store.get(key);
 		if (current === undefined) {
@@ -195,10 +238,20 @@ class FakeHazardousEventRepository implements IHazardousEventRepository {
 		this.callLog.push("hazardousEvent.update");
 		return entity;
 	}
+
+	async touchUpdatedAt(): Promise<never> {
+		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	}
 }
 
 class FakeWorkflowRepository implements IWorkflowRepository {
-	readonly findByEntityCalls: { entityId: string; entityType: string }[] = [];
+	readonly findByEntityCalls: {
+		entityId: string;
+		entityType: string;
+		tx?: Tx;
+	}[] = [];
+	/** Consumed one per lookup before falling back to the seeded store. */
+	findByEntitySequence: (WorkflowInstance | Error | null)[] = [];
 	private readonly store = new Map<string, WorkflowInstance>();
 
 	constructor(seed: readonly WorkflowInstance[] = []) {
@@ -210,8 +263,16 @@ class FakeWorkflowRepository implements IWorkflowRepository {
 	async findByEntity(
 		entityId: string,
 		entityType: string,
+		tx?: Tx,
 	): Promise<WorkflowInstance | null> {
-		this.findByEntityCalls.push({ entityId, entityType });
+		this.findByEntityCalls.push({ entityId, entityType, tx });
+		const next = this.findByEntitySequence.shift();
+		if (next instanceof Error) {
+			throw next;
+		}
+		if (next !== undefined) {
+			return next;
+		}
 		return this.store.get(entityId) ?? null;
 	}
 
@@ -339,6 +400,14 @@ class FakeCausalChainRepository implements ICausalChainRepository {
 		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
 	}
 
+	async findCauseEdge(): Promise<never> {
+		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	}
+
+	async findEffectEdges(): Promise<never> {
+		throw new Error("not used by UpdateHazardousEventUseCase's own tests");
+	}
+
 	all(): readonly CausalEdge[] {
 		return [...this.edges];
 	}
@@ -372,6 +441,109 @@ class FakeRecordSpatialObservationUseCase implements Pick<
 			createdAt: now,
 			updatedAt: now,
 		};
+	}
+}
+
+const DEFAULT_HIP_IDS: HipCrosswalkIds = {
+	hipHazardId: null,
+	hipClusterId: null,
+	hipTypeId: null,
+};
+
+class FakeHipCrosswalkPort implements IHipCrosswalkPort {
+	readonly resolveCalls: string[] = [];
+	readonly stampCalls: {
+		eventId: string;
+		tenantId: string;
+		ids: HipCrosswalkIds;
+		tx: Tx;
+	}[] = [];
+	resolveResult: HipCrosswalkIds = DEFAULT_HIP_IDS;
+	stampBehavior: "succeed" | Error = "succeed";
+
+	constructor(private readonly callLog: string[] = []) {}
+
+	async resolve(specificHazardId: string): Promise<HipCrosswalkIds> {
+		this.resolveCalls.push(specificHazardId);
+		this.callLog.push("hipCrosswalkPort.resolve");
+		return this.resolveResult;
+	}
+
+	async stamp(
+		eventId: string,
+		tenantId: string,
+		ids: HipCrosswalkIds,
+		tx: Tx,
+	): Promise<void> {
+		this.stampCalls.push({ eventId, tenantId, ids, tx });
+		this.callLog.push("hipCrosswalkPort.stamp");
+		if (this.stampBehavior instanceof Error) {
+			throw this.stampBehavior;
+		}
+	}
+}
+
+class FakeAttachmentStoragePort implements IAttachmentStoragePort {
+	readonly promoteCalls: {
+		descriptor: AttachmentDescriptor;
+		staged: StagedFileReference;
+	}[] = [];
+	readonly deleteCalls: {
+		descriptor: AttachmentDescriptor;
+		fileKey: string;
+	}[] = [];
+	/** fileKey -> Error, for the partial-delete-failure test (Gate 8 finding). */
+	deleteFailuresByFileKey = new Map<string, Error>();
+
+	constructor(private readonly callLog: string[] = []) {}
+
+	async stage(): Promise<StagedFileReference> {
+		throw new Error("not used by this test file");
+	}
+
+	async promote(
+		descriptor: AttachmentDescriptor,
+		staged: StagedFileReference,
+	): Promise<{ fileKey: string; fileSize: number; fileName: string }> {
+		this.promoteCalls.push({ descriptor, staged });
+		this.callLog.push("attachmentStoragePort.promote");
+		// Deterministic, derived from input -- lets a test assert fileKey without real filesystem behavior.
+		return {
+			fileKey: `promoted-${staged.name}`,
+			fileSize: 1,
+			fileName: staged.name,
+		};
+	}
+
+	async delete(
+		descriptor: AttachmentDescriptor,
+		fileKey: string,
+	): Promise<void> {
+		this.deleteCalls.push({ descriptor, fileKey });
+		this.callLog.push("attachmentStoragePort.delete");
+		const failure = this.deleteFailuresByFileKey.get(fileKey);
+		if (failure !== undefined) {
+			throw failure;
+		}
+	}
+
+	async retrieve(): Promise<Buffer> {
+		throw new Error("not used by this test file");
+	}
+}
+
+class FakeAuditLogPort implements Pick<IAuditLogPort, "record"> {
+	readonly recordCalls: { entry: AuditLogEntry; tx: Tx | undefined }[] = [];
+	recordBehavior: "succeed" | Error = "succeed";
+
+	constructor(private readonly callLog: string[] = []) {}
+
+	async record(entry: AuditLogEntry, tx?: Tx): Promise<void> {
+		this.recordCalls.push({ entry, tx });
+		this.callLog.push("auditLogPort.record");
+		if (this.recordBehavior instanceof Error) {
+			throw this.recordBehavior;
+		}
 	}
 }
 
@@ -424,6 +596,28 @@ function makeWorkflow(entityId: string): WorkflowInstance {
 	});
 }
 
+function makeWorkflowIn(status: Status): WorkflowInstance {
+	const at = new Date("2026-01-02T00:00:00.000Z");
+	const submitted = status === "DRAFT" ? null : "user-1";
+	const published = status === "PUBLISHED" ? "user-1" : null;
+	return WorkflowInstance.create({
+		id: "workflow-event-A",
+		entityId: "event-A",
+		entityType: "HE",
+		status,
+		submittedByUserId: submitted,
+		submittedAt: submitted && at,
+		validatedByUserId: published,
+		validatedAt: published && at,
+		approvedByUserId: null,
+		approvedAt: null,
+		publishedByUserId: published,
+		publishedAt: published && at,
+		createdAt: at,
+		updatedAt: at,
+	});
+}
+
 function makeCommand(
 	overrides: Partial<UpdateHazardousEventCommand> & {
 		id: string;
@@ -461,6 +655,9 @@ function createHarness(options: HarnessOptions = {}) {
 	const recordSpatialObservationUseCase =
 		new FakeRecordSpatialObservationUseCase(callLog);
 	const transactionRunner = new FakeTransactionRunner(callLog);
+	const hipCrosswalkPort = new FakeHipCrosswalkPort(callLog);
+	const attachmentStoragePort = new FakeAttachmentStoragePort(callLog);
+	const auditLogPort = new FakeAuditLogPort(callLog);
 	const useCase = new UpdateHazardousEventUseCase(
 		logger,
 		taxonomyRepository,
@@ -469,9 +666,15 @@ function createHarness(options: HarnessOptions = {}) {
 		causalChainRepository,
 		recordSpatialObservationUseCase,
 		transactionRunner,
+		hipCrosswalkPort,
+		attachmentStoragePort,
+		auditLogPort,
 	);
 	return {
 		callLog,
+		hipCrosswalkPort,
+		attachmentStoragePort,
+		auditLogPort,
 		logger,
 		taxonomyRepository,
 		hazardousEventRepository,
@@ -559,6 +762,9 @@ describe("UpdateHazardousEventUseCase", () => {
 			const existingAttachment = {
 				id: "attachment-1",
 				title: "Original",
+				type: "File" as const,
+				url: null,
+				tag: null,
 				fileKey: "key-1",
 				fileName: "file-1.pdf",
 				fileType: "application/pdf",
@@ -586,14 +792,16 @@ describe("UpdateHazardousEventUseCase", () => {
 			);
 			expect(unchangedDto.attachments).toEqual([existingAttachment]);
 			expect(unchangedDto.fieldValues).toEqual([existingFieldValue]);
+			// Attachments field absent -- no promote/delete call at all (design.md spec:
+			// "An absent attachments field leaves existing files untouched").
+			expect(harness.attachmentStoragePort.deleteCalls).toEqual([]);
 
-			const newAttachment = {
+			const newAttachment: HazardousEventAttachmentInput = {
+				kind: "link",
 				id: "attachment-2",
 				title: "New",
-				fileKey: "key-2",
-				fileName: "file-2.pdf",
-				fileType: "application/pdf",
-				fileSize: 200,
+				tag: null,
+				url: "https://example.com/new",
 			};
 			const newFieldValue = {
 				hazardTypeFieldDefinitionId: "field-2",
@@ -607,8 +815,89 @@ describe("UpdateHazardousEventUseCase", () => {
 					fieldValues: [newFieldValue],
 				}),
 			);
-			expect(replacedDto.attachments).toEqual([newAttachment]);
+			expect(replacedDto.attachments).toEqual([
+				{
+					id: "attachment-2",
+					title: "New",
+					type: "Link",
+					url: "https://example.com/new",
+					tag: null,
+					fileKey: null,
+					fileName: null,
+					fileType: null,
+					fileSize: null,
+				},
+			]);
 			expect(replacedDto.fieldValues).toEqual([newFieldValue]);
+			// The old File-type attachment is gone from the new collection -- its on-disk file must
+			// be deleted (spec: "Removing a File-type attachment deletes its on-disk file").
+			expect(harness.attachmentStoragePort.deleteCalls).toEqual([
+				{
+					descriptor: {
+						tenantId: "tenant-1",
+						ownerType: "hazardous-event",
+						ownerId: "event-A",
+					},
+					fileKey: "key-1",
+				},
+			]);
+		});
+
+		// Gate 8 finding / Decision 7 addendum: a delete() failure on one removed attachment must
+		// not roll back the row write that already committed the other removals -- it's logged, not thrown, and every other fileKey is still attempted.
+		it("still commits the row write when one of several removed File-type attachments fails to delete, logging the failure instead of propagating it", async () => {
+			const harness = createHarness({
+				seedEvents: [
+					makeEvent({
+						attachments: [
+							{
+								id: "attachment-1",
+								title: "First",
+								type: "File",
+								url: null,
+								tag: null,
+								fileKey: "key-1",
+								fileName: "file-1.pdf",
+								fileType: "application/pdf",
+								fileSize: 100,
+							},
+							{
+								id: "attachment-2",
+								title: "Second",
+								type: "File",
+								url: null,
+								tag: null,
+								fileKey: "key-2",
+								fileName: "file-2.pdf",
+								fileType: "application/pdf",
+								fileSize: 200,
+							},
+						],
+					}),
+				],
+			});
+			harness.attachmentStoragePort.deleteFailuresByFileKey.set(
+				"key-1",
+				Object.assign(new Error("EPERM: locked"), { code: "EPERM" }),
+			);
+
+			const result = await harness.useCase.execute(
+				makeCommand({ id: "event-A", tenantId: "tenant-1", attachments: [] }),
+			);
+
+			// Row write committed despite the mid-loop failure.
+			expect(result.attachments).toEqual([]);
+			// Both removed attachments' deletes were attempted, not just the one before the failure.
+			expect(
+				harness.attachmentStoragePort.deleteCalls.map((c) => c.fileKey).sort(),
+			).toEqual(["key-1", "key-2"]);
+			// The failure was logged, not thrown back out of execute().
+			expect(harness.logger.error).toHaveBeenCalledWith(
+				expect.objectContaining({
+					msg: "hazardous_event_attachment.delete_failed",
+					fileKey: "key-1",
+				}),
+			);
 		});
 
 		it("re-validates a carried-over collection id and throws if it is no longer valid", async () => {
@@ -941,9 +1230,8 @@ describe("UpdateHazardousEventUseCase", () => {
 		);
 	});
 
-	// Folded into one parameterized test per field (matching DeleteHazardousEvent.test.ts's own
-	// it.each pattern) -- each pins the exact assertNonEmptyString message, not just the class,
-	// so a mutant swapping the field-name argument (e.g. "tenantId" for "id") still fails.
+	// Parameterized per field (matches DeleteHazardousEvent.test.ts); pins the exact message,
+	// not just the class, so a mutant swapping the field-name argument still fails.
 	it.each([
 		["id", { id: 12345, tenantId: "tenant-1" }],
 		["tenantId", { id: "event-A", tenantId: 12345 }],
@@ -1480,7 +1768,10 @@ describe("UpdateHazardousEventUseCase", () => {
 			);
 
 			expect(harness.callLog).toEqual([
+				"hipCrosswalkPort.resolve",
 				"hazardousEvent.update",
+				"auditLogPort.record",
+				"hipCrosswalkPort.stamp",
 				"transactionRunner.run.resolving",
 				"logger.info",
 			]);
@@ -1545,9 +1836,8 @@ describe("UpdateHazardousEventUseCase", () => {
 			);
 		});
 
-		// The real adapter now rolls back the field/causal-link changes too (DEF-026) --
-		// the fake has no rollback semantics, so this only checks call counts/order, not
-		// persisted state (Task 7.7's PGlite test proves the real rollback).
+		// The real adapter rolls back the field/causal-link changes too (DEF-026); the fake has
+		// no rollback semantics, so this only checks call counts/order (Task 7.7's PGlite test proves the real rollback).
 		it("propagates a ConflictError from the delegated call, after the HazardousEvent update and causal-link calls were made", async () => {
 			const harness = createHarness({
 				seedEvents: [
@@ -1577,7 +1867,10 @@ describe("UpdateHazardousEventUseCase", () => {
 				1,
 			);
 			expect(harness.callLog).toEqual([
+				"hipCrosswalkPort.resolve",
 				"hazardousEvent.update",
+				"auditLogPort.record",
+				"hipCrosswalkPort.stamp",
 				"spatialObservation.execute",
 			]);
 			expect(harness.logger.info).not.toHaveBeenCalled();
@@ -1649,8 +1942,7 @@ describe("UpdateHazardousEventUseCase", () => {
 					}),
 				),
 			).rejects.toThrow(ConflictError);
-			// Exactly once, not zero -- the first call above succeeded and logged; only the
-			// second (rejected) call must not add a second log event.
+			// Exactly once: the first call succeeded and logged; the rejected second call must not add a log.
 			expect(harness.logger.info).toHaveBeenCalledTimes(1);
 		});
 
@@ -1712,7 +2004,7 @@ describe("UpdateHazardousEventUseCase", () => {
 					id: "workflow-event-A",
 					entityId: "event-A",
 					entityType: "HE",
-					status: "SUBMITTED",
+					status: "REVISION_REQUESTED",
 					submittedByUserId: "user-1",
 					submittedAt: new Date("2026-01-02T00:00:00.000Z"),
 					validatedByUserId: null,
@@ -1736,7 +2028,7 @@ describe("UpdateHazardousEventUseCase", () => {
 		);
 
 		expect(dto.description).toBe("Updated");
-		expect(dto.workflowStatus).toBe("SUBMITTED");
+		expect(dto.workflowStatus).toBe("REVISION_REQUESTED");
 	});
 
 	it("reads the WorkflowInstance by entityType HE", async () => {
@@ -1748,6 +2040,7 @@ describe("UpdateHazardousEventUseCase", () => {
 
 		expect(harness.workflowRepository.findByEntityCalls).toEqual([
 			{ entityId: "event-A", entityType: "HE" },
+			{ entityId: "event-A", entityType: "HE", tx: fakeTx },
 		]);
 	});
 
@@ -1788,9 +2081,8 @@ describe("UpdateHazardousEventUseCase", () => {
 		);
 	});
 
-	// Migrated from RecordSpatialObservation.test.ts (design.md Decision 6 addendum) --
-	// RecordSpatialObservationUseCase no longer logs its own success; this use case, its only
-	// current caller, does so itself, after its own outer transaction resolves.
+	// Migrated from RecordSpatialObservation.test.ts: that use case no longer logs its own success;
+	// this use case, its only caller, does so itself after its own outer transaction resolves.
 	describe("spatial_observation.recorded logging", () => {
 		it("logs spatial_observation.recorded, after the transaction resolves, when a spatial observation is bundled", async () => {
 			const harness = createHarness();
@@ -1814,8 +2106,7 @@ describe("UpdateHazardousEventUseCase", () => {
 				tenantId: "tenant-1",
 				observationTime: observationTime.toISOString(),
 			});
-			// Both log calls (hazardous_event.updated and spatial_observation.recorded) fire
-			// strictly after the transaction-resolving marker, never mid-transaction.
+			// Both log calls must fire strictly after the transaction-resolving marker, never mid-transaction.
 			const resolvingIndex = harness.callLog.indexOf(
 				"transactionRunner.run.resolving",
 			);
@@ -1936,5 +2227,820 @@ describe("UpdateHazardousEventUseCase", () => {
 			expect(persisted.description).toBe(winnerDescription);
 			expect(["caller A", "caller B"]).toContain(persisted.description);
 		});
+	});
+
+	// design.md Decision 17 (task 9d): IHipCrosswalkPort composition -- resolve() with the
+	// merged, final specificHazardId (command's new value when present, else the existing
+	// event's own), before the transaction; stamp() inside it, immediately after update().
+	describe("IHipCrosswalkPort composition (design.md Decision 17)", () => {
+		it("re-stamps using the existing event's own specificHazardId when the command omits it", async () => {
+			const harness = createHarness();
+
+			await harness.useCase.execute(
+				makeCommand({ id: "event-A", tenantId: "tenant-1", description: "x" }),
+			);
+
+			expect(harness.hipCrosswalkPort.resolveCalls).toEqual(["hazard-1"]);
+		});
+
+		it("re-stamps using the command's new specificHazardId when provided", async () => {
+			const harness = createHarness();
+
+			await harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					specificHazardId: "hazard-2",
+				}),
+			);
+
+			expect(harness.hipCrosswalkPort.resolveCalls).toEqual(["hazard-2"]);
+		});
+
+		it("stamp() writes an explicit null for a level the new crosswalk resolves to null, clearing any previously-stamped value rather than leaving it stale", async () => {
+			const harness = createHarness();
+			const partiallyNullIds: HipCrosswalkIds = {
+				hipHazardId: "hip-hazard-2",
+				hipClusterId: null,
+				hipTypeId: "hip-type-2",
+			};
+			harness.hipCrosswalkPort.resolveResult = partiallyNullIds;
+
+			await harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					specificHazardId: "hazard-2",
+				}),
+			);
+
+			expect(harness.hipCrosswalkPort.stampCalls).toEqual([
+				{
+					eventId: "event-A",
+					tenantId: "tenant-1",
+					ids: partiallyNullIds,
+					tx: expect.anything(),
+				},
+			]);
+		});
+
+		// Same fake-level limitation as CreateHazardousEvent.test.ts's equivalent test (no rollback
+		// semantics) -- the real rollback guarantee is proven against the real adapter (DEF-026 suite).
+		it("propagates a rejection from stamp(), logging nothing", async () => {
+			const harness = createHarness();
+			const thrown = new Error("boom-stamp");
+			harness.hipCrosswalkPort.stampBehavior = thrown;
+
+			await expect(
+				harness.useCase.execute(
+					makeCommand({ id: "event-A", tenantId: "tenant-1" }),
+				),
+			).rejects.toBe(thrown);
+
+			expect(harness.logger.info).not.toHaveBeenCalled();
+		});
+
+		// Mandatory concurrent-callers scenario (design.md, under Decision 17's "Concurrency"
+		// passage): stamp() is strictly placed
+		// after update() succeeds, so the losing caller -- rejected by update()'s own optimistic
+		// lock -- must never reach stamp() at all.
+		it("never calls stamp() for the losing caller of two concurrent execute() calls on the same event", async () => {
+			const harness = createHarness();
+
+			const outcomes = await Promise.allSettled([
+				harness.useCase.execute(
+					makeCommand({
+						id: "event-A",
+						tenantId: "tenant-1",
+						description: "caller A",
+					}),
+				),
+				harness.useCase.execute(
+					makeCommand({
+						id: "event-A",
+						tenantId: "tenant-1",
+						description: "caller B",
+					}),
+				),
+			]);
+
+			const rejected = outcomes.filter((o) => o.status === "rejected");
+			expect(rejected).toHaveLength(1);
+			expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+				ConcurrentModificationError,
+			);
+			expect(harness.hipCrosswalkPort.stampCalls).toHaveLength(1);
+		});
+	});
+
+	// design.md Decision 6: record() runs inside the transaction, immediately after update() succeeds.
+	describe("IAuditLogPort composition (design.md Decision 6)", () => {
+		it("calls record() with the pre-update and post-update rows, the command's own actingUserId/tenantId, and the same tx", async () => {
+			const harness = createHarness();
+
+			await harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					actingUserId: "user-9",
+					description: "Updated description",
+				}),
+			);
+
+			expect(harness.auditLogPort.recordCalls).toHaveLength(1);
+			const [{ entry, tx }] = harness.auditLogPort.recordCalls;
+			expect(entry).toMatchObject({
+				tableName: "hazardous_event",
+				recordId: "event-A",
+				userId: "user-9",
+				action: "Update hazardous event",
+				countryAccountsId: "tenant-1",
+			});
+			expect((entry.oldValues as { description: string }).description).toBe(
+				"Original",
+			);
+			expect((entry.newValues as { description: string }).description).toBe(
+				"Updated description",
+			);
+			expect(tx).toBeDefined();
+		});
+
+		it("propagates a rejection from record(), logging nothing", async () => {
+			const harness = createHarness();
+			const thrown = new Error("boom-audit-record");
+			harness.auditLogPort.recordBehavior = thrown;
+
+			await expect(
+				harness.useCase.execute(
+					makeCommand({ id: "event-A", tenantId: "tenant-1" }),
+				),
+			).rejects.toBe(thrown);
+
+			expect(harness.logger.info).not.toHaveBeenCalled();
+		});
+	});
+});
+
+describe("UpdateHazardousEventUseCase: caller version and attachment rules (6d-2)", () => {
+	const seededUpdatedAt = new Date("2026-01-05T12:30:00.000Z");
+
+	it("rejects with ConcurrentModificationError when the event changed since the caller's read", async () => {
+		const harness = createHarness({
+			seedEvents: [makeEvent({ id: "event-A", updatedAt: seededUpdatedAt })],
+		});
+
+		await expect(
+			harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					description: "Updated",
+					expectedUpdatedAt: new Date("2026-01-01T00:00:00.000Z"),
+				}),
+			),
+		).rejects.toBeInstanceOf(ConcurrentModificationError);
+		expect(harness.hazardousEventRepository.updateCalls).toEqual([]);
+	});
+
+	it("rejects a caller's null version when the event has since been updated", async () => {
+		const harness = createHarness({
+			seedEvents: [makeEvent({ id: "event-A", updatedAt: seededUpdatedAt })],
+		});
+
+		await expect(
+			harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					description: "U",
+					expectedUpdatedAt: null,
+				}),
+			),
+		).rejects.toBeInstanceOf(ConcurrentModificationError);
+	});
+
+	it("proceeds when the caller's version matches", async () => {
+		const harness = createHarness({
+			seedEvents: [makeEvent({ id: "event-A", updatedAt: seededUpdatedAt })],
+		});
+
+		await harness.useCase.execute(
+			makeCommand({
+				id: "event-A",
+				tenantId: "tenant-1",
+				description: "Updated",
+				expectedUpdatedAt: new Date(seededUpdatedAt.getTime()),
+			}),
+		);
+
+		expect(harness.hazardousEventRepository.updateCalls).toHaveLength(1);
+	});
+
+	it.each([
+		[
+			"a data: link",
+			{
+				kind: "link" as const,
+				id: "a",
+				title: "L",
+				tag: null,
+				url: "data:text/html,x",
+			},
+		],
+		[
+			"a malformed tag",
+			{
+				kind: "link" as const,
+				id: "a",
+				title: "L",
+				tag: [{ id: 1 }] as unknown as ReadonlyArray<{
+					id: string;
+					name: string;
+				}>,
+				url: "https://a.example",
+			},
+		],
+	])(
+		"rejects %s with a ValidationError on attachments before any write",
+		async (_, attachment) => {
+			const harness = createHarness({
+				seedEvents: [makeEvent({ id: "event-A" })],
+			});
+
+			const error = await harness.useCase
+				.execute(
+					makeCommand({
+						id: "event-A",
+						tenantId: "tenant-1",
+						attachments: [attachment],
+					}),
+				)
+				.catch((err: unknown) => err);
+
+			expect(error).toBeInstanceOf(ValidationError);
+			expect((error as ValidationError).context).toMatchObject({
+				field: "attachments",
+			});
+			expect(harness.hazardousEventRepository.updateCalls).toEqual([]);
+		},
+	);
+});
+
+describe("UpdateHazardousEventUseCase: workflow edit lock (6n)", () => {
+	const command = makeCommand({
+		id: "event-A",
+		tenantId: "tenant-1",
+		description: "Updated",
+	});
+	const newFile: HazardousEventAttachmentInput = {
+		kind: "newFile",
+		id: "attachment-new",
+		title: "New file",
+		tag: null,
+		stagedFileName: "staged.pdf",
+		contentType: "application/pdf",
+	};
+	const existingFile = {
+		id: "attachment-old",
+		title: "Old file",
+		type: "File" as const,
+		url: null,
+		tag: null,
+		fileKey: "old-key",
+		fileName: "old.pdf",
+		fileType: "application/pdf",
+		fileSize: 1,
+	};
+
+	type Harness = ReturnType<typeof createHarness>;
+
+	async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
+		return promise.then(
+			() => {
+				throw new Error("expected the update to be refused");
+			},
+			(error: unknown) => error,
+		);
+	}
+
+	function expectLockRefusal(error: unknown, workflowStatus: Status) {
+		expect(error).toBeInstanceOf(AuthorizationError);
+		expect((error as AuthorizationError).message).toBe(
+			"Record cannot be edited in its current workflow status",
+		);
+		expect((error as AuthorizationError).context).toStrictEqual({
+			reason: "EDIT_LOCKED",
+			hazardousEventId: "event-A",
+			workflowStatus,
+		});
+	}
+
+	function expectNoSideEffects(harness: Harness) {
+		expect(harness.hazardousEventRepository.updateCalls).toEqual([]);
+		expect(harness.auditLogPort.recordCalls).toEqual([]);
+		expect(harness.hipCrosswalkPort.stampCalls).toEqual([]);
+		expect(harness.causalChainRepository.replaceCauseEdgeCalls).toEqual([]);
+		expect(harness.recordSpatialObservationUseCase.executeCalls).toEqual([]);
+		expect(harness.attachmentStoragePort.promoteCalls).toEqual([]);
+		expect(harness.attachmentStoragePort.deleteCalls).toEqual([]);
+		expect(harness.logger.info).not.toHaveBeenCalled();
+	}
+
+	describe.each(["SUBMITTED", "APPROVED", "PUBLISHED"] as const)(
+		"%s event",
+		(status) => {
+			it("is refused with no side effect, with no role anywhere in the call", async () => {
+				const harness = createHarness({
+					seedEvents: [
+						makeEvent({ attachments: [existingFile] }),
+						makeEvent({ id: "cause-X" }),
+					],
+					seedWorkflows: [makeWorkflowIn(status)],
+				});
+
+				const error = await rejectionOf(
+					harness.useCase.execute({
+						...command,
+						attachments: [newFile],
+						causeId: "cause-X",
+						spatialObservation: { geometries: [], divisionIds: [] },
+					}),
+				);
+
+				expectLockRefusal(error, status);
+				expectNoSideEffects(harness);
+				// Refused early: no field validation read and no transaction.
+				expect(harness.transactionRunner.runCalls).toBe(0);
+				expect(
+					harness.taxonomyRepository.findValidHazardDriverIdsCalls,
+				).toEqual([]);
+				expect(
+					harness.taxonomyRepository.findValidCustomFieldDefinitionIdsCalls,
+				).toEqual([]);
+				expect(harness.hipCrosswalkPort.resolveCalls).toEqual([]);
+			});
+		},
+	);
+
+	it("promotes no file for a PUBLISHED event when the command only adds a File attachment", async () => {
+		const harness = createHarness({
+			seedWorkflows: [makeWorkflowIn("PUBLISHED")],
+		});
+
+		await rejectionOf(
+			harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					attachments: [newFile],
+				}),
+			),
+		);
+
+		expect(harness.attachmentStoragePort.promoteCalls).toEqual([]);
+		expect(harness.attachmentStoragePort.deleteCalls).toEqual([]);
+	});
+
+	it("records neither a spatial reading nor a cause for a SUBMITTED event", async () => {
+		const harness = createHarness({
+			seedEvents: [makeEvent(), makeEvent({ id: "cause-X" })],
+			seedWorkflows: [makeWorkflowIn("SUBMITTED")],
+		});
+
+		const error = await rejectionOf(
+			harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					causeId: "cause-X",
+					spatialObservation: { geometries: [], divisionIds: [] },
+				}),
+			),
+		);
+
+		expectLockRefusal(error, "SUBMITTED");
+		expect(harness.causalChainRepository.replaceCauseEdgeCalls).toEqual([]);
+		expect(harness.recordSpatialObservationUseCase.executeCalls).toEqual([]);
+	});
+
+	it("ignores a leftover actingUserRole on the caller's object (6n D21)", async () => {
+		const harness = createHarness({ seedWorkflows: [makeWorkflowIn("DRAFT")] });
+		const callerInput = { ...command, actingUserRole: "data-viewer" };
+
+		await harness.useCase.execute(callerInput);
+
+		const persisted = await harness.hazardousEventRepository.findById(
+			"event-A",
+			"tenant-1",
+		);
+		expect(persisted.description).toBe("Updated");
+	});
+
+	it("has no role in its command type (checked by tsc, 6n D21)", () => {
+		expectTypeOf<UpdateHazardousEventCommand>().not.toHaveProperty(
+			"actingUserRole",
+		);
+	});
+
+	it.each(["DRAFT", "REVISION_REQUESTED", "REJECTED", null] as const)(
+		"updates an event in %s as before",
+		async (status) => {
+			const harness = createHarness({
+				seedWorkflows: status === null ? [] : [makeWorkflowIn(status)],
+			});
+
+			const result = await harness.useCase.execute(command);
+
+			expect(result.workflowStatus).toBe(status);
+			const persisted = await harness.hazardousEventRepository.findById(
+				"event-A",
+				"tenant-1",
+			);
+			expect(persisted.description).toBe("Updated");
+		},
+	);
+
+	describe("precedence", () => {
+		it("reports the lock, not a missing cause", async () => {
+			const harness = createHarness({
+				seedWorkflows: [makeWorkflowIn("SUBMITTED")],
+			});
+
+			const error = await rejectionOf(
+				harness.useCase.execute({ ...command, causeId: "no-such-event" }),
+			);
+
+			expectLockRefusal(error, "SUBMITTED");
+			expect(harness.taxonomyRepository.findValidHazardDriverIdsCalls).toEqual(
+				[],
+			);
+			expect(harness.hipCrosswalkPort.resolveCalls).toEqual([]);
+		});
+
+		it("reports NotFoundError for another tenant's locked event", async () => {
+			const harness = createHarness({
+				seedWorkflows: [makeWorkflowIn("PUBLISHED")],
+			});
+
+			const error = await rejectionOf(
+				harness.useCase.execute({ ...command, tenantId: "tenant-2" }),
+			);
+
+			expect(error).toBeInstanceOf(NotFoundError);
+		});
+
+		it.each([
+			["an empty tenantId", { tenantId: "" }],
+			["an empty id", { id: "" }],
+			["an empty actingUserId", { actingUserId: "" }],
+			[
+				"a disallowed attachment",
+				{
+					attachments: [
+						{
+							kind: "link" as const,
+							id: "a",
+							title: "L",
+							tag: null,
+							url: "data:text/html,x",
+						},
+					],
+				},
+			],
+		])("reports %s before the lock", async (_label, overrides) => {
+			const harness = createHarness({
+				seedWorkflows: [makeWorkflowIn("PUBLISHED")],
+			});
+
+			const error = await rejectionOf(
+				harness.useCase.execute({ ...command, ...overrides }),
+			);
+
+			expect(error).toBeInstanceOf(ValidationError);
+		});
+
+		it.each([
+			["a causal cycle", { causeId: "effect-X" }],
+			["a cause starting after the effect", { causeId: "late-X" }],
+			[
+				"an invalid entity field",
+				{ startDate: "2026-06-01", endDate: "2026-01-01" },
+			],
+		])("reports the lock, not %s", async (_label, overrides) => {
+			const options = {
+				seedEvents: [
+					makeEvent(),
+					makeEvent({ id: "effect-X" }),
+					makeEvent({ id: "late-X", startDate: "2026-12-01" }),
+				],
+				seedCausalEdges: [{ causeId: "event-A", effectId: "effect-X" }],
+			};
+			const unlocked = createHarness(options);
+			const locked = createHarness({
+				...options,
+				seedWorkflows: [makeWorkflowIn("SUBMITTED")],
+			});
+
+			// Proves the command is really invalid, so the lock is what outranks it.
+			const invalid = await rejectionOf(
+				unlocked.useCase.execute({ ...command, ...overrides }),
+			);
+			const error = await rejectionOf(
+				locked.useCase.execute({ ...command, ...overrides }),
+			);
+
+			expect(invalid).not.toBeInstanceOf(AuthorizationError);
+			expectLockRefusal(error, "SUBMITTED");
+		});
+
+		it("reports a stale expectedUpdatedAt before the lock", async () => {
+			const harness = createHarness({
+				seedWorkflows: [makeWorkflowIn("PUBLISHED")],
+			});
+
+			const error = await rejectionOf(
+				harness.useCase.execute({
+					...command,
+					expectedUpdatedAt: new Date("2025-01-01T00:00:00.000Z"),
+				}),
+			);
+
+			expect(error).toBeInstanceOf(ConcurrentModificationError);
+		});
+	});
+
+	describe("status read inside the transaction", () => {
+		it("refuses with nothing written when the status becomes locked before the in-transaction read", async () => {
+			const harness = createHarness();
+			harness.workflowRepository.findByEntitySequence = [
+				makeWorkflowIn("DRAFT"),
+				makeWorkflowIn("SUBMITTED"),
+			];
+
+			const error = await rejectionOf(
+				harness.useCase.execute({
+					...command,
+					attachments: [newFile],
+					spatialObservation: { geometries: [], divisionIds: [] },
+				}),
+			);
+
+			expectLockRefusal(error, "SUBMITTED");
+			expectNoSideEffects(harness);
+			expect(harness.workflowRepository.findByEntityCalls).toHaveLength(2);
+			expect(harness.workflowRepository.findByEntityCalls[1].tx).toBe(fakeTx);
+		});
+
+		it("commits when both reads see DRAFT", async () => {
+			const harness = createHarness();
+			harness.workflowRepository.findByEntitySequence = [
+				makeWorkflowIn("DRAFT"),
+				makeWorkflowIn("DRAFT"),
+			];
+
+			const result = await harness.useCase.execute(command);
+
+			expect(result.workflowStatus).toBe("DRAFT");
+			expect(harness.hazardousEventRepository.updateCalls).toHaveLength(1);
+		});
+
+		// Distinct unlocked statuses: two DRAFT reads could not tell which one was returned.
+		it.each([
+			["without", undefined],
+			["with", {} as Tx],
+		])(
+			"returns the in-transaction status %s a caller tx",
+			async (_label, tx) => {
+				const harness = createHarness();
+				harness.workflowRepository.findByEntitySequence = [
+					makeWorkflowIn("DRAFT"),
+					makeWorkflowIn("REVISION_REQUESTED"),
+				];
+
+				const result = await harness.useCase.execute({ ...command, tx });
+
+				expect(result.workflowStatus).toBe("REVISION_REQUESTED");
+				expect(harness.workflowRepository.findByEntityCalls[0].tx).toBe(tx);
+			},
+		);
+
+		it("logs workflowStatusMissing from the in-transaction read", async () => {
+			const created = createHarness();
+			created.workflowRepository.findByEntitySequence = [
+				null,
+				makeWorkflowIn("DRAFT"),
+			];
+			const missing = createHarness();
+			missing.workflowRepository.findByEntitySequence = [
+				makeWorkflowIn("DRAFT"),
+				null,
+			];
+
+			await created.useCase.execute(command);
+			await missing.useCase.execute(command);
+
+			expect(created.logger.info).toHaveBeenCalledWith(
+				expect.not.objectContaining({ workflowStatusMissing: true }),
+			);
+			expect(missing.logger.info).toHaveBeenCalledWith(
+				expect.objectContaining({ workflowStatusMissing: true }),
+			);
+		});
+
+		it("refuses both of two concurrent updates of a PUBLISHED event, writing nothing", async () => {
+			const harness = createHarness({
+				seedWorkflows: [makeWorkflowIn("PUBLISHED")],
+			});
+
+			const outcomes = await Promise.allSettled([
+				harness.useCase.execute(command),
+				harness.useCase.execute(command),
+			]);
+
+			for (const outcome of outcomes) {
+				expect(outcome.status).toBe("rejected");
+				expectLockRefusal(
+					(outcome as PromiseRejectedResult).reason,
+					"PUBLISHED",
+				);
+			}
+			expectNoSideEffects(harness);
+		});
+	});
+
+	describe("a corrupt workflow (6n D12)", () => {
+		const cause = new ValidationError("SUBMITTED requires submittedAt");
+		const corrupted = new WorkflowInstanceCorruptedError("event-A", "HE", {
+			cause,
+		});
+		const bundled = {
+			...command,
+			attachments: [newFile],
+			spatialObservation: { geometries: [], divisionIds: [] },
+		};
+
+		function expectNothingLogged(harness: Harness) {
+			for (const level of ["debug", "info", "warn", "error"] as const) {
+				expect(harness.logger[level]).not.toHaveBeenCalled();
+			}
+		}
+
+		it.each([
+			["the first read", [corrupted]],
+			["the in-transaction read only", [makeWorkflowIn("DRAFT"), corrupted]],
+		])(
+			"refuses with no side effect and no log when %s is corrupt",
+			async (_label, sequence) => {
+				const harness = createHarness();
+				harness.workflowRepository.findByEntitySequence = [...sequence];
+
+				const error = await rejectionOf(harness.useCase.execute(bundled));
+
+				expect(error).toBe(corrupted);
+				expect((error as Error).cause).toBe(cause);
+				expectNoSideEffects(harness);
+				expectNothingLogged(harness);
+				expect(harness.workflowRepository.findByEntityCalls).toHaveLength(
+					sequence.length,
+				);
+			},
+		);
+
+		it("propagates a nested spatial refusal unchanged, unlogged", async () => {
+			const harness = createHarness();
+			harness.recordSpatialObservationUseCase.executeBehavior = corrupted;
+
+			const error = await rejectionOf(
+				harness.useCase.execute({ ...bundled, attachments: undefined }),
+			);
+
+			expect(error).toBe(corrupted);
+			expect((error as Error).cause).toBe(cause);
+			expectNothingLogged(harness);
+		});
+
+		it("reports NotFoundError for another tenant's event, with no workflow read", async () => {
+			const harness = createHarness();
+			harness.workflowRepository.findByEntitySequence = [corrupted];
+
+			const error = await rejectionOf(
+				harness.useCase.execute({ ...command, tenantId: "tenant-2" }),
+			);
+
+			expect(error).toBeInstanceOf(NotFoundError);
+			expect(harness.workflowRepository.findByEntityCalls).toEqual([]);
+		});
+
+		it("reports the corruption, not a missing cause", async () => {
+			const harness = createHarness();
+			harness.workflowRepository.findByEntitySequence = [corrupted];
+
+			const error = await rejectionOf(
+				harness.useCase.execute({ ...command, causeId: "no-such-event" }),
+			);
+
+			expect(error).toBe(corrupted);
+		});
+
+		it("refuses both of two concurrent updates, writing nothing", async () => {
+			const harness = createHarness();
+			harness.workflowRepository.findByEntitySequence = [corrupted, corrupted];
+
+			const outcomes = await Promise.allSettled([
+				harness.useCase.execute(command),
+				harness.useCase.execute(command),
+			]);
+
+			expect(outcomes).toEqual([
+				{ status: "rejected", reason: corrupted },
+				{ status: "rejected", reason: corrupted },
+			]);
+			expectNoSideEffects(harness);
+		});
+	});
+});
+
+describe("UpdateHazardousEventUseCase: replaceAttachments option (#885/#886)", () => {
+	it("passes { replaceAttachments: false } when command.attachments is omitted", async () => {
+		const existing = makeEvent();
+		const harness = createHarness({
+			seedEvents: [existing],
+			seedWorkflows: [makeWorkflow("event-A")],
+		});
+
+		await harness.useCase.execute(
+			makeCommand({
+				id: "event-A",
+				tenantId: "tenant-1",
+				description: "Updated description",
+			}),
+		);
+
+		expect(harness.hazardousEventRepository.updateCalls).toHaveLength(1);
+		expect(harness.hazardousEventRepository.updateCalls[0].options).toEqual({
+			replaceAttachments: false,
+		});
+	});
+
+	it.each([
+		{
+			label: "empty array",
+			attachments: [],
+		},
+		{
+			label: "non-empty array",
+			attachments: [
+				{
+					kind: "link" as const,
+					id: "link-1",
+					title: "Link",
+					tag: null,
+					url: "https://example.com",
+				},
+			],
+		},
+	])(
+		"passes { replaceAttachments: true } when command.attachments is $label",
+		async ({ attachments }) => {
+			const existing = makeEvent();
+			const harness = createHarness({
+				seedEvents: [existing],
+				seedWorkflows: [makeWorkflow("event-A")],
+			});
+
+			await harness.useCase.execute(
+				makeCommand({
+					id: "event-A",
+					tenantId: "tenant-1",
+					attachments,
+				}),
+			);
+
+			expect(harness.hazardousEventRepository.updateCalls).toHaveLength(1);
+			expect(harness.hazardousEventRepository.updateCalls[0].options).toEqual({
+				replaceAttachments: true,
+			});
+		},
+	);
+
+	it("advances persisted updatedAt monotonically when existingEvent.updatedAt already equals wall-clock now", async () => {
+		const sameMs = new Date("2026-02-01T10:00:00.000Z");
+		vi.useFakeTimers();
+		vi.setSystemTime(sameMs);
+		try {
+			const existing = makeEvent({ updatedAt: sameMs });
+			const harness = createHarness({
+				seedEvents: [existing],
+				seedWorkflows: [makeWorkflow("event-A")],
+			});
+
+			const dto = await harness.useCase.execute(
+				makeCommand({ id: "event-A", tenantId: "tenant-1" }),
+			);
+
+			expect(dto.updatedAt).toBe("2026-02-01T10:00:00.001Z");
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

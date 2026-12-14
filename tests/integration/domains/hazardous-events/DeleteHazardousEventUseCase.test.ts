@@ -1,6 +1,10 @@
 import "../../db/setup";
 import { randomUUID } from "crypto";
-import { describe, expect, it, vi } from "vitest";
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { dr } from "~/db.server";
 import { eventTable } from "~/drizzle/schema/eventTable";
 import { disasterEventTable } from "~/drizzle/schema/disasterEventTable";
@@ -13,14 +17,27 @@ import { DeleteWorkflowInstanceUseCase } from "~/domains/validation-workflow/app
 import { WorkflowInstance } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import {
 	HazardousEvent,
+	type HazardousEventAttachmentProps,
 	type HazardousEventProps,
 } from "~/domains/hazardous-events/domain/HazardousEvent";
+import { hazardousEventAttachmentTable } from "~/domains/hazardous-events/infrastructure/hazardousEventAttachmentTable";
+import { auditLogsTable } from "~/drizzle/schema/auditLogsTable";
 import { DeleteHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEvent";
-import { ConflictError, NotFoundError } from "~/shared/errors";
+import { LocalDiskAttachmentStorageAdapter } from "~/domains/shared/attachments/infrastructure/LocalDiskAttachmentStorageAdapter.server";
+import { DrizzleAuditLogAdapter } from "~/domains/shared/audit-log/infrastructure/DrizzleAuditLogAdapter.server";
+import {
+	AuthorizationError,
+	ConflictError,
+	NotFoundError,
+} from "~/shared/errors";
+import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
+import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
+import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
 import type { ILogger } from "~/shared/logging/ILogger";
 import {
 	seedCountryAccount,
 	seedSpecificHazard,
+	seedUser,
 } from "../../db/models/hazardousEventTestHelpers";
 
 class RecordingLogger implements ILogger {
@@ -28,7 +45,10 @@ class RecordingLogger implements ILogger {
 	info(data: Record<string, unknown>): void {
 		this.infoCalls.push(data);
 	}
-	warn(): void {}
+	warnCalls: Record<string, unknown>[] = [];
+	warn(data: Record<string, unknown>): void {
+		this.warnCalls.push(data);
+	}
 	error(): void {}
 	debug(): void {}
 }
@@ -74,14 +94,75 @@ interface Harness {
 	logger: RecordingLogger;
 }
 
-async function seedEventWithWorkflow(): Promise<{
+// Per-test temp upload root, shared by seedEventWithWorkflow and direct stage/promote calls.
+let tempRoot: string;
+let attachmentStoragePort: LocalDiskAttachmentStorageAdapter;
+
+beforeEach(() => {
+	tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "delta-delete-he-test-"));
+	attachmentStoragePort = new LocalDiskAttachmentStorageAdapter(tempRoot);
+});
+
+afterEach(() => {
+	fs.rmSync(tempRoot, { recursive: true, force: true });
+});
+
+/** Adapter's own on-disk layout -- for real-disk assertions only, never to bypass the port. */
+function promotedFilePath(
+	tenantId: string,
+	ownerId: string,
+	fileKey: string,
+): string {
+	return path.join(
+		tempRoot,
+		`tenant-${tenantId}`,
+		"hazardous-event",
+		ownerId,
+		fileKey,
+	);
+}
+
+/** Genuinely stages+promotes a file via the real adapter; `ownerId` must be the event id it'll be inserted under. */
+async function promoteFileAttachment(
+	tenantId: string,
+	ownerId: string,
+	fileName = "report.pdf",
+): Promise<HazardousEventAttachmentProps> {
+	const staged = await attachmentStoragePort.stage(tenantId, {
+		name: fileName,
+		content: Buffer.from(`real content for ${fileName}`),
+	});
+	const { fileKey, fileSize } = await attachmentStoragePort.promote(
+		{ tenantId, ownerType: "hazardous-event", ownerId },
+		staged,
+	);
+	return {
+		id: randomUUID(),
+		title: "Attachment",
+		type: "File",
+		url: null,
+		tag: null,
+		fileKey,
+		fileName,
+		fileType: "application/pdf",
+		fileSize,
+	};
+}
+
+async function seedEventWithWorkflow(
+	options: {
+		id?: string;
+		tenantId?: string;
+		attachments?: readonly HazardousEventAttachmentProps[];
+	} = {},
+): Promise<{
 	id: string;
 	tenantId: string;
 	harness: Harness;
 }> {
-	const tenantId = (await seedCountryAccount()) as string;
+	const tenantId = options.tenantId ?? ((await seedCountryAccount()) as string);
 	const specificHazardId = await seedSpecificHazard();
-	const id = randomUUID();
+	const id = options.id ?? randomUUID();
 	const hazardousEventRepository = new DrizzleHazardousEventRepository(dr);
 	const workflowRepository = new DrizzleWorkflowRepository(dr);
 	const causalChainRepository = new DrizzleCausalChainRepository(dr);
@@ -91,7 +172,10 @@ async function seedEventWithWorkflow(): Promise<{
 
 	await hazardousEventRepository.insert(
 		HazardousEvent.create(
-			baseEventProps(id, tenantId, specificHazardId),
+			{
+				...baseEventProps(id, tenantId, specificHazardId),
+				attachments: options.attachments ?? [],
+			},
 			new Set(),
 			new Set(),
 		),
@@ -112,6 +196,9 @@ async function seedEventWithWorkflow(): Promise<{
 		causalChainRepository,
 		new DeleteWorkflowInstanceUseCase(workflowRepository),
 		transactionRunner,
+		attachmentStoragePort,
+		new DrizzleAuditLogAdapter(dr),
+		new GetWorkflowInstanceByEntityUseCase(workflowRepository),
 	);
 
 	return {
@@ -126,8 +213,18 @@ describe("DeleteHazardousEventUseCase against real adapters (DEF-033 lock proof)
 		const { id, tenantId, harness } = await seedEventWithWorkflow();
 
 		const outcomes = await Promise.allSettled([
-			harness.useCase.execute({ id, tenantId, actingUserId: "user-1" }),
-			harness.useCase.execute({ id, tenantId, actingUserId: "user-2" }),
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
 		]);
 
 		expect(outcomes[0].status).toBe("fulfilled");
@@ -151,7 +248,12 @@ describe("DeleteHazardousEventUseCase against real adapters (DEF-033 lock proof)
 		});
 
 		await expect(
-			harness.useCase.execute({ id, tenantId, actingUserId: "user-1" }),
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
 		).rejects.toThrow(ConflictError);
 	});
 
@@ -163,10 +265,20 @@ describe("DeleteHazardousEventUseCase against real adapters (DEF-033 lock proof)
 	it("a sequential second execute(), made only after the first call's transaction has already fully committed, still throws NotFoundError from findById", async () => {
 		const { id, tenantId, harness } = await seedEventWithWorkflow();
 
-		await harness.useCase.execute({ id, tenantId, actingUserId: "user-1" });
+		await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId: await seedUser(),
+			actingUserRole: "admin",
+		});
 
 		await expect(
-			harness.useCase.execute({ id, tenantId, actingUserId: "user-2" }),
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
 		).rejects.toThrow(NotFoundError);
 	});
 
@@ -179,7 +291,12 @@ describe("DeleteHazardousEventUseCase against real adapters (DEF-033 lock proof)
 		).mockRejectedValueOnce(new Error("boom-delete-by-entity"));
 
 		await expect(
-			harness.useCase.execute({ id, tenantId, actingUserId: "user-1" }),
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
 		).rejects.toThrow("boom-delete-by-entity");
 
 		await expect(
@@ -200,7 +317,12 @@ describe("DeleteHazardousEventUseCase against real adapters (DEF-033 lock proof)
 		);
 
 		await expect(
-			harness.useCase.execute({ id, tenantId, actingUserId: "user-1" }),
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
 		).rejects.toThrow("boom-hazardous-event-delete");
 
 		await expect(
@@ -210,4 +332,251 @@ describe("DeleteHazardousEventUseCase against real adapters (DEF-033 lock proof)
 			harness.hazardousEventRepository.findById(id, tenantId),
 		).resolves.toBeDefined();
 	});
+});
+
+// ca-shared-audit-log: a successful delete writes one correctly-shaped audit_logs row. No
+// rollback case here -- deleteAttachmentFiles (the only step after record()) swallows its own
+// failures by design; the generic tx-join/rollback mechanic is proven elsewhere
+// (DrizzleAuditLogAdapter.test.ts, Create/UpdateHazardousEventUseCase's own proofs above).
+describe("DeleteHazardousEventUseCase audit log write (ca-shared-audit-log)", () => {
+	it('writes exactly one audit_logs row with the pre-delete row as oldValues, null newValues, and the lowercase "delete" action', async () => {
+		const { id, tenantId, harness } = await seedEventWithWorkflow();
+		const actingUserId = await seedUser();
+
+		await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId,
+			actingUserRole: "admin",
+		});
+
+		const rows = await dr
+			.select()
+			.from(auditLogsTable)
+			.where(eq(auditLogsTable.recordId, id));
+		expect(rows).toHaveLength(1);
+		const [row] = rows;
+		expect(row.tableName).toBe("hazardous_event");
+		expect(row.userId).toBe(actingUserId);
+		expect(row.action).toBe("delete");
+		expect(row.newValues).toBeNull();
+		expect(row.countryAccountsId).toBe(tenantId);
+		expect((row.oldValues as { id: string }).id).toBe(id);
+	});
+});
+
+// ca-shared-attachments-module, design.md Decision 8 / specs/delete-hazardous-event/spec.md.
+describe("DeleteHazardousEventUseCase attachment file cleanup (ca-shared-attachments-module)", () => {
+	it("deleting an event with File-type attachments deletes their files", async () => {
+		const tenantId = (await seedCountryAccount()) as string;
+		const id = randomUUID();
+		const attachment = await promoteFileAttachment(tenantId, id);
+		const filePath = promotedFilePath(
+			tenantId,
+			id,
+			attachment.fileKey as string,
+		);
+		expect(fs.existsSync(filePath)).toBe(true);
+
+		const { harness } = await seedEventWithWorkflow({
+			id,
+			tenantId,
+			attachments: [attachment],
+		});
+
+		await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId: await seedUser(),
+			actingUserRole: "admin",
+		});
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).rejects.toThrow(NotFoundError);
+		const attachmentRows = await dr
+			.select()
+			.from(hazardousEventAttachmentTable)
+			.where(eq(hazardousEventAttachmentTable.hazardousEventId, id));
+		expect(attachmentRows).toHaveLength(0);
+		expect(fs.existsSync(filePath)).toBe(false);
+	});
+
+	it("deleting an event with only Link-type attachments requires no file-storage call", async () => {
+		const deleteSpy = vi.spyOn(attachmentStoragePort, "delete");
+		const { id, tenantId, harness } = await seedEventWithWorkflow({
+			attachments: [
+				{
+					id: randomUUID(),
+					title: "Link attachment",
+					type: "Link",
+					url: "https://example.com/resource",
+					tag: null,
+					fileKey: null,
+					fileName: null,
+					fileType: null,
+					fileSize: null,
+				},
+			],
+		});
+
+		await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId: await seedUser(),
+			actingUserRole: "admin",
+		});
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).rejects.toThrow(NotFoundError);
+		expect(deleteSpy).not.toHaveBeenCalled();
+	});
+
+	it("a blocked delete (dependents exist) does not delete any attachment file", async () => {
+		const tenantId = (await seedCountryAccount()) as string;
+		const id = randomUUID();
+		const attachment = await promoteFileAttachment(tenantId, id, "blocked.pdf");
+		const filePath = promotedFilePath(
+			tenantId,
+			id,
+			attachment.fileKey as string,
+		);
+
+		const { harness } = await seedEventWithWorkflow({
+			id,
+			tenantId,
+			attachments: [attachment],
+		});
+		const [event] = await dr
+			.insert(eventTable)
+			.values({})
+			.returning({ id: eventTable.id });
+		await dr.insert(disasterEventTable).values({
+			id: event.id,
+			hazardousEventId: id,
+			countryAccountsId: tenantId,
+		});
+
+		await expect(
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
+		).rejects.toThrow(ConflictError);
+
+		const attachmentRows = await dr
+			.select()
+			.from(hazardousEventAttachmentTable)
+			.where(eq(hazardousEventAttachmentTable.hazardousEventId, id));
+		expect(attachmentRows).toHaveLength(1);
+		expect(fs.existsSync(filePath)).toBe(true);
+	});
+});
+
+describe("DeleteHazardousEventUseCase with a corrupt workflow row and a role (6n D22)", () => {
+	async function seedCorruptEvent() {
+		const seeded = await seedEventWithWorkflow();
+		// SUBMITTED with a null submitted pair breaks WorkflowInstance's invariants.
+		await dr
+			.update(workflowInstanceTable)
+			.set({ status: "SUBMITTED" })
+			.where(eq(workflowInstanceTable.entityId, seeded.id));
+		return seeded;
+	}
+
+	async function workflowRowCount(id: string): Promise<number> {
+		const rows = await dr
+			.select({ id: workflowInstanceTable.id })
+			.from(workflowInstanceTable)
+			.where(eq(workflowInstanceTable.entityId, id));
+		return rows.length;
+	}
+
+	it("lets an admin delete the event and its workflow row, with one warn", async () => {
+		const { id, tenantId, harness } = await seedCorruptEvent();
+
+		await harness.useCase.execute({
+			id,
+			tenantId,
+			actingUserId: await seedUser(),
+			actingUserRole: "admin",
+		});
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).rejects.toThrow(NotFoundError);
+		expect(await workflowRowCount(id)).toBe(0);
+		expect(harness.logger.warnCalls).toEqual([
+			{
+				msg: "hazardous_event.workflow_corrupted",
+				hazardousEventId: id,
+				tenantId,
+				err: expect.any(WorkflowInstanceCorruptedError),
+			},
+		]);
+	});
+
+	it("refuses a data-collector and keeps both rows", async () => {
+		const { id, tenantId, harness } = await seedCorruptEvent();
+
+		await expect(
+			harness.useCase.execute({
+				id,
+				tenantId,
+				actingUserId: await seedUser(),
+				actingUserRole: "data-collector",
+			}),
+		).rejects.toThrow(AuthorizationError);
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).resolves.toBeDefined();
+		expect(await workflowRowCount(id)).toBe(1);
+		expect(harness.logger.warnCalls).toHaveLength(1);
+	});
+
+	it("is NotFoundError for another tenant, with both rows kept and nothing logged", async () => {
+		const { id, tenantId, harness } = await seedCorruptEvent();
+
+		await expect(
+			harness.useCase.execute({
+				id,
+				tenantId: (await seedCountryAccount()) as string,
+				actingUserId: await seedUser(),
+				actingUserRole: "admin",
+			}),
+		).rejects.toThrow(NotFoundError);
+
+		await expect(
+			harness.hazardousEventRepository.findById(id, tenantId),
+		).resolves.toBeDefined();
+		expect(await workflowRowCount(id)).toBe(1);
+		expect(harness.logger.warnCalls).toEqual([]);
+		expect(harness.logger.infoCalls).toEqual([]);
+	});
+
+	it.each([null, undefined] as const)(
+		"fails closed with AuthorizationError when actingUserRole is %s on a DRAFT event, mutating nothing (Decision #887)",
+		async (role) => {
+			const { id, tenantId, harness } = await seedEventWithWorkflow();
+
+			await expect(
+				harness.useCase.execute({
+					id,
+					tenantId,
+					actingUserId: await seedUser(),
+					actingUserRole: role as unknown as null,
+				}),
+			).rejects.toThrow(AuthorizationError);
+
+			await expect(
+				harness.hazardousEventRepository.findById(id, tenantId),
+			).resolves.toBeDefined();
+			expect(await workflowRowCount(id)).toBe(1);
+			expect(harness.logger.infoCalls).toEqual([]);
+		},
+	);
 });

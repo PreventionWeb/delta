@@ -3,6 +3,7 @@ import type { SpatialObservationProps } from "../../domain/SpatialObservation";
 import type { Tx } from "~/db.server";
 import type { Pagination } from "~/shared/types";
 import type { Status } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import type { HazardousEventExportRow } from "../dto/HazardousEventExportRow";
 
 /** Type alias, not a separate interface — a field change is one edit, not two (closes DEF-027). */
 export type SpatialObservationRecord = SpatialObservationProps;
@@ -32,6 +33,20 @@ export interface HazardousEventRepositoryFilters {
  * type-only `Tx` import above — never a `$inferSelect`/`$inferInsert` row type (design.md
  * Decision 3).
  */
+/** `context.reason` on `delete()`'s ConflictError when another event records this one as its legacy
+ * parent (outgoing `event_relationship`, DEF-044). */
+export const OUTGOING_EVENT_RELATIONSHIP_CONFLICT =
+	"OUTGOING_EVENT_RELATIONSHIP";
+
+/** `context.reason` on insert()/update()'s ConflictError when the tenant already has this
+ * `apiImportId`. */
+export const API_IMPORT_ID_CONFLICT = "API_IMPORT_ID_TAKEN";
+
+export interface HazardousEventUpdateOptions {
+	/** When false, `update()` leaves `hazardous_event_attachment` rows untouched (default: true). */
+	readonly replaceAttachments?: boolean;
+}
+
 export interface IHazardousEventRepository {
 	/** @throws {NotFoundError} when no HazardousEvent exists for `id` within `tenantId`. `tx` lets a caller nesting this inside its own open transaction avoid mixing connections (design.md Decision 9). */
 	findById(id: string, tenantId: string, tx?: Tx): Promise<HazardousEvent>;
@@ -55,13 +70,25 @@ export interface IHazardousEventRepository {
 	/** First-time persistence of all four child collections as one atomic unit; no separate `tenantId` param -- the entity's own property carries tenancy (Decision 1). */
 	insert(entity: HazardousEvent, tx?: Tx): Promise<HazardousEvent>;
 
-	/** Conditional update guarded by optimistic locking, replacing all four child collections wholesale; `expectedUpdatedAt` is `Date | null` (Decision 2).
+	/** Conditional update guarded by optimistic locking; `expectedUpdatedAt` is `Date | null` (Decision 2).
+	 * Updates child collections (syncing attachments in place unless `options.replaceAttachments` is `false`).
 	 * @throws {ConcurrentModificationError} when no row matches — never falls back to an upsert. */
 	update(
 		entity: HazardousEvent,
 		expectedUpdatedAt: Date | null,
 		tx?: Tx,
+		options?: HazardousEventUpdateOptions,
 	): Promise<HazardousEvent>;
+
+	/** Locks and monotonically advances `hazardous_event.updated_at` inside `tx` so attachment
+	 * mutations participate in optimistic concurrency control.
+	 * @throws {NotFoundError} when no row matches `id` within `tenantId`. */
+	touchUpdatedAt(
+		id: string,
+		tenantId: string,
+		now: Date,
+		tx: Tx,
+	): Promise<void>;
 
 	/** Tenant-scoped delete. Resolves normally, not throwing, when no row matches. */
 	delete(id: string, tenantId: string, tx?: Tx): Promise<void>;
@@ -89,6 +116,13 @@ export interface IHazardousEventRepository {
 		tx?: Tx,
 	): Promise<SpatialObservationRecord | null>;
 
+	/** All spatial observations for `hazardousEventId` under `tenantId`, ordered newest-first (`observationTime DESC`). */
+	findSpatialObservations(
+		hazardousEventId: string,
+		tenantId: string,
+		tx?: Tx,
+	): Promise<SpatialObservationRecord[]>;
+
 	/** Exact-`observationTime` lookup, needed by Phase 3d's duplicate-time conflict check before insert. `tx` per Decision 9. */
 	findSpatialObservationByTime(
 		hazardousEventId: string,
@@ -104,4 +138,17 @@ export interface IHazardousEventRepository {
 		tenantId: string,
 		tx?: Tx,
 	): Promise<SpatialObservationRecord>;
+
+	/** Tenant-scoped `api_import_id` lookup, `null` when absent; an empty id never matches
+	 * (0e bug 3). */
+	findIdByApiImportId(
+		apiImportId: string,
+		tenantId: string,
+		tx?: Tx,
+	): Promise<string | null>;
+
+	/** One plain projection per tenant event, `id` ascending, no role filter (OD-9) and no
+	 * rehydration, read in one statement (D9), including the current observation, attachments
+	 * and their legacy fallbacks. `tx` lets the import compare inside its own transaction (NOD-12). */
+	findExportRows(tenantId: string, tx?: Tx): Promise<HazardousEventExportRow[]>;
 }

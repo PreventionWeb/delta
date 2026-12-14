@@ -12,12 +12,15 @@ import { NotFoundError } from "~/shared/errors";
 import {
 	seedCountryAccount,
 	seedSpecificHazard,
+	seedUser,
 } from "../../db/models/hazardousEventTestHelpers";
 
 import { HAZARDOUS_EVENT_REPOSITORY } from "~/domains/hazardous-events/infrastructure/HazardousEventRepositoryToken";
 import { CAUSAL_CHAIN_REPOSITORY } from "~/domains/hazardous-events/infrastructure/CausalChainRepositoryToken";
 import { HAZARD_TAXONOMY_REPOSITORY } from "~/domains/hazardous-events/infrastructure/HazardTaxonomyRepositoryToken";
 import { SPECIFIC_HAZARD_TAXONOMY_REPOSITORY } from "~/domains/hazardous-events/infrastructure/SpecificHazardTaxonomyRepositoryToken";
+import { HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY } from "~/domains/hazardous-events/infrastructure/HazardousEventAttachmentRepositoryToken";
+import { HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE } from "~/domains/hazardous-events/infrastructure/HazardousEventAttachmentStorageServiceToken";
 import { DIVISION_REPOSITORY } from "~/domains/hazardous-events/infrastructure/DivisionRepositoryToken";
 import { HazardousEventsModule } from "~/domains/hazardous-events/infrastructure/HazardousEventsModule.server";
 import { DrizzleHazardousEventRepository } from "~/domains/hazardous-events/infrastructure/DrizzleHazardousEventRepository.server";
@@ -25,6 +28,7 @@ import { DrizzleCausalChainRepository } from "~/domains/hazardous-events/infrast
 import { DrizzleHazardTaxonomyRepository } from "~/domains/hazardous-events/infrastructure/DrizzleHazardTaxonomyRepository.server";
 import { DrizzleSpecificHazardTaxonomyRepository } from "~/domains/hazardous-events/infrastructure/DrizzleSpecificHazardTaxonomyRepository.server";
 import { DrizzleDivisionRepository } from "~/domains/hazardous-events/infrastructure/DrizzleDivisionRepository.server";
+import { AUDIT_LOG_PORT } from "~/domains/shared/audit-log/infrastructure/AuditLogPortToken";
 import { TRANSACTION_RUNNER } from "~/infrastructure/TransactionRunnerToken";
 import { DrizzleTransactionRunner } from "~/infrastructure/DrizzleTransactionRunner.server";
 import { WORKFLOW_REPOSITORY } from "~/domains/validation-workflow/infrastructure/WorkflowRepositoryToken";
@@ -45,6 +49,8 @@ import { RecordSpatialObservationUseCase } from "~/domains/hazardous-events/appl
 import { CreateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/CreateHazardousEvent";
 import { DeleteHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEvent";
 import { UpdateHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/UpdateHazardousEvent";
+import { AddHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/AddHazardousEventAttachment";
+import { DeleteHazardousEventAttachmentUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEventAttachment";
 
 describe("hazardous-events repository tokens", () => {
 	it("HAZARDOUS_EVENT_REPOSITORY is a symbol-based token", () => {
@@ -221,6 +227,84 @@ describe("HazardousEventsModule", () => {
 		});
 	});
 
+	describe("attachment write use cases", () => {
+		it("AddHazardousEventAttachmentUseCase resolves with every dependency correctly positioned (6n D20)", async () => {
+			module = await Test.createTestingModule({
+				imports: [HazardousEventsModule],
+			}).compile();
+			modulesToClose.push(module);
+
+			const useCase = module.get(AddHazardousEventAttachmentUseCase);
+			expect(useCase).toBeInstanceOf(AddHazardousEventAttachmentUseCase);
+
+			// Cast to read private fields for identity assertion only.
+			const fields = useCase as unknown as {
+				logger: unknown;
+				hazardousEventRepository: unknown;
+				attachmentRepository: unknown;
+				getWorkflowInstanceByEntityUseCase: unknown;
+				transactionRunner: unknown;
+				storageService: unknown;
+				taxonomyRepository: unknown;
+				auditLogPort: unknown;
+			};
+			expect(fields.logger).toBe(getPinoLogger());
+			expect(fields.hazardousEventRepository).toBe(
+				module.get(HAZARDOUS_EVENT_REPOSITORY),
+			);
+			expect(fields.attachmentRepository).toBe(
+				module.get(HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY),
+			);
+			expect(fields.getWorkflowInstanceByEntityUseCase).toBe(
+				module.get(GetWorkflowInstanceByEntityUseCase),
+			);
+			expect(fields.transactionRunner).toBe(module.get(TRANSACTION_RUNNER));
+			expect(fields.storageService).toBe(
+				module.get(HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE),
+			);
+			expect(fields.taxonomyRepository).toBe(
+				module.get(SPECIFIC_HAZARD_TAXONOMY_REPOSITORY),
+			);
+			expect(fields.auditLogPort).toBe(module.get(AUDIT_LOG_PORT));
+		});
+
+		it("DeleteHazardousEventAttachmentUseCase resolves with every dependency correctly positioned (6n D20)", async () => {
+			module = await Test.createTestingModule({
+				imports: [HazardousEventsModule],
+			}).compile();
+			modulesToClose.push(module);
+
+			const useCase = module.get(DeleteHazardousEventAttachmentUseCase);
+			expect(useCase).toBeInstanceOf(DeleteHazardousEventAttachmentUseCase);
+
+			// Cast to read private fields for identity assertion only.
+			const fields = useCase as unknown as {
+				logger: unknown;
+				hazardousEventRepository: unknown;
+				attachmentRepository: unknown;
+				getWorkflowInstanceByEntityUseCase: unknown;
+				transactionRunner: unknown;
+				storageService: unknown;
+				auditLogPort: unknown;
+			};
+			expect(fields.logger).toBe(getPinoLogger());
+			expect(fields.hazardousEventRepository).toBe(
+				module.get(HAZARDOUS_EVENT_REPOSITORY),
+			);
+			expect(fields.attachmentRepository).toBe(
+				module.get(HAZARDOUS_EVENT_ATTACHMENT_REPOSITORY),
+			);
+			expect(fields.getWorkflowInstanceByEntityUseCase).toBe(
+				module.get(GetWorkflowInstanceByEntityUseCase),
+			);
+			expect(fields.transactionRunner).toBe(module.get(TRANSACTION_RUNNER));
+			expect(fields.storageService).toBe(
+				module.get(HAZARDOUS_EVENT_ATTACHMENT_STORAGE_SERVICE),
+			);
+			expect(fields.auditLogPort).toBe(module.get(AUDIT_LOG_PORT));
+		});
+	});
+
 	describe("six Phase 4 use cases", () => {
 		it("GetHazardousEventByIdUseCase resolves with its three dependencies correctly positioned", async () => {
 			module = await Test.createTestingModule({
@@ -291,11 +375,19 @@ describe("HazardousEventsModule", () => {
 			const fields = useCase as unknown as {
 				hazardousEventRepository: unknown;
 				divisionRepository: unknown;
+				getWorkflowInstanceByEntityUseCase: unknown;
+				transactionRunner: unknown;
+				auditLogPort: unknown;
 			};
 			expect(fields.hazardousEventRepository).toBe(
 				module.get(HAZARDOUS_EVENT_REPOSITORY),
 			);
 			expect(fields.divisionRepository).toBe(module.get(DIVISION_REPOSITORY));
+			expect(fields.getWorkflowInstanceByEntityUseCase).toBe(
+				module.get(GetWorkflowInstanceByEntityUseCase),
+			);
+			expect(fields.transactionRunner).toBe(module.get(TRANSACTION_RUNNER));
+			expect(fields.auditLogPort).toBe(module.get(AUDIT_LOG_PORT));
 		});
 
 		it("CreateHazardousEventUseCase resolves with its six dependencies correctly positioned", async () => {
@@ -455,7 +547,7 @@ describe("HazardousEventsModule", () => {
 		it("Create, read, list, update-with-spatial-observation, and delete all succeed in sequence against the correctly-wired module", async () => {
 			const tenantId = (await seedCountryAccount()) as string;
 			const specificHazardId = await seedSpecificHazard();
-			const actingUserId = randomUUID();
+			const actingUserId = await seedUser();
 
 			module = await Test.createTestingModule({
 				imports: [HazardousEventsModule],
@@ -534,7 +626,12 @@ describe("HazardousEventsModule", () => {
 				fetchedAfterUpdate.currentSpatialObservation?.observationTime,
 			).toBe(observationTime.toISOString());
 
-			await deleteUseCase.execute({ id: created.id, tenantId, actingUserId });
+			await deleteUseCase.execute({
+				id: created.id,
+				tenantId,
+				actingUserId,
+				actingUserRole: "admin",
+			});
 
 			await expect(
 				getByIdUseCase.execute({ id: created.id, tenantId }),

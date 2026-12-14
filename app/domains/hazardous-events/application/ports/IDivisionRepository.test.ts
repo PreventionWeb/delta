@@ -25,6 +25,15 @@ class FakeDivisionRepository implements IDivisionRepository {
 		);
 		return new Set(ids.filter((id) => sameTenantIds.has(id)));
 	}
+
+	async findNamesByIds(
+		ids: readonly string[],
+		tenantId: string,
+		_tx?: Tx,
+	): Promise<ReadonlyMap<string, Record<string, string>>> {
+		const validIds = await this.findValidDivisionIds(ids, tenantId);
+		return new Map([...validIds].map((id) => [id, {}]));
+	}
 }
 
 describe("IDivisionRepository conformance", () => {
