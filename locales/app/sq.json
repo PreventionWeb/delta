@@ -7,12 +7,12 @@
     {
         "id": "admin.add_country_account",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/_layout.tsx:261",
-        "translation": "Shto llogarinë e vendit"
+        "translation": "Shtoni llogarinë e vendit"
     },
     {
         "id": "admin.add_fictitious_country",
         "description": "File: app/routes/$lang+/admin+/fictitious-country-mgmt+/_layout.tsx:41",
-        "translation": "Shto vend fiktiv"
+        "translation": "Shtoni një vend fiktiv"
     },
     {
         "id": "admin.admins_email",
@@ -22,7 +22,7 @@
     {
         "id": "admin.clone_country_account",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/clone.$id.tsx:73",
-        "translation": "Klono llogarinë e vendit"
+        "translation": "Klononi llogarinë e vendit"
     },
     {
         "id": "admin.country_account_cloned",
@@ -57,7 +57,7 @@
     {
         "id": "admin.create_country_account",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/new.tsx:177",
-        "translation": "Krijo llogarinë e vendit"
+        "translation": "Krijoni llogarinë e vendit"
     },
     {
         "id": "admin.db_connection_string_missing",
@@ -72,17 +72,17 @@
     {
         "id": "admin.delete_instance_confirm_message",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/delete.$id.tsx:111",
-        "translation": "A jeni të sigurt që dëshironi të fshini këtë instance? Ky veprim nuk mund të kthehet mbrapsht."
+        "translation": "A jeni të sigurt që dëshironi të fshini këtë instancë? Ky veprim nuk mund të kthehet mbrapsht."
     },
     {
         "id": "admin.edit_country_account",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/edit.$id.tsx:175",
-        "translation": "Redakto llogarinë e vendit"
+        "translation": "Redaktoni llogarinë e vendit"
     },
     {
         "id": "admin.edit_fictitious_country",
         "description": "File: app/routes/$lang+/admin+/fictitious-country-mgmt+/edit.$id.tsx:77",
-        "translation": "Redakto vendin fiktiv"
+        "translation": "Redaktoni vendin fiktiv"
     },
     {
         "id": "admin.email_password_dont_match",
@@ -192,7 +192,7 @@
     {
         "id": "admin.update_env_file",
         "description": "File: app/routes/$lang+/admin+/login.tsx:410",
-        "translation": "Ju lutemi përditësoni skedarin tuaj .env me vlerat e sakta para se të vazhdoni."
+        "translation": "Ju lutemi përditësoni skedarin tuaj .env me vlerat e sakta përpara se të vazhdoni."
     },
     {
         "id": "admin.use_sso_for_access",
@@ -232,7 +232,7 @@
     {
         "id": "analysis.apply_filters",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:627",
-        "translation": "Apliko filtrat"
+        "translation": "Aplikoni filtrat"
     },
     {
         "id": "analysis.applying_filters",
@@ -247,7 +247,7 @@
     {
         "id": "analysis.asset",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.sector.tsx:407",
-        "translation": "Aset"
+        "translation": "Asetet"
     },
     {
         "id": "analysis.children_adults_and_seniors_affected",
@@ -257,7 +257,7 @@
     {
         "id": "analysis.clear",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:638",
-        "translation": "E qartë"
+        "translation": "Pastroni"
     },
     {
         "id": "analysis.damage",
@@ -417,7 +417,7 @@
     {
         "id": "analysis.displaced_people",
         "description": "File: app/components/CustomMap.tsx:188",
-        "translation": "Personat e zhvendosur"
+        "translation": "Persona të zhvendosur"
     },
     {
         "id": "analysis.disruption_id",
@@ -1452,7 +1452,7 @@
     {
         "id": "attachments",
         "description": "File: app/frontend/attachmentsView.tsx:22",
-        "translation": "Bashkëngjitjet"
+        "translation": "Dokumentet bashkëlidhur"
     },
     {
         "id": "attachments.enter_url",
@@ -1462,7 +1462,7 @@
     {
         "id": "attachments.file_or_url",
         "description": "File: app/frontend/attachmentsFormView.tsx:78",
-        "translation": "Ngarko skedar"
+        "translation": "Skedari/URL-ja"
     },
     {
         "id": "attachments.file_upload",
@@ -1472,7 +1472,7 @@
     {
         "id": "attachments.link",
         "description": "File: app/frontend/attachmentsFormView.tsx:200",
-        "translation": "Lidhje"
+        "translation": "Link"
     },
     {
         "id": "attachments.type",
@@ -1627,7 +1627,7 @@
     {
         "id": "common.attachments",
         "description": "File: app/frontend/attachmentsFormView.tsx:34",
-        "translation": "Bashkëngjitjet"
+        "translation": "Dokumente të bashkëlidhura"
     },
     {
         "id": "common.back",
@@ -1902,7 +1902,7 @@
     {
         "id": "common.exit_confirmation",
         "description": "File: app/frontend/events/hazardeventform.tsx:503",
-        "translation": "A jeni i sigurt që dëshironi të dilni?"
+        "translation": "Jeni të sigurt që dëshironi të largoheni?"
     },
     {
         "id": "common.expand_all",
@@ -2052,7 +2052,7 @@
     {
         "id": "common.linking_parameter",
         "description": "File: app/frontend/disaster-record/form.tsx:320",
-        "translation": "Parametër lidhjeje"
+        "translation": "Parametër ndërlidhjeje"
     },
     {
         "id": "common.loading",
@@ -2227,7 +2227,7 @@
     {
         "id": "common.no_link",
         "description": "File: app/frontend/disaster-record/form.tsx:332",
-        "translation": "Nuk ka lidhje"
+        "translation": "Nuk ka asnjë link (referencë)"
     },
     {
         "id": "common.no_match_found",
@@ -2272,7 +2272,7 @@
     {
         "id": "common.option",
         "description": "File: app/frontend/spatialFootprintFormView.tsx:94",
-        "translation": "Opsion"
+        "translation": "Alternativa"
     },
     {
         "id": "common.or",
@@ -2697,7 +2697,7 @@
     {
         "id": "common.unset",
         "description": "Label for unset or clear value action File: app/frontend/events/hazardeventform.tsx:702",
-        "translation": "I pacaktuar"
+        "translation": "I papërcaktuar"
     },
     {
         "id": "common.unverified",
@@ -2742,7 +2742,7 @@
     {
         "id": "common.user_no_country_accounts",
         "description": "File: app/backend.server/models/event/hazardous_event_create_update.ts:269",
-        "translation": "Përdoruesi nuk ka llogari shteti."
+        "translation": "Përdoruesi nuk ka asnjë llogari të vendit."
     },
     {
         "id": "common.user_no_instance_assigned",
@@ -2932,7 +2932,7 @@
     {
         "id": "disaster_event.effects",
         "description": "File: app/frontend/events/disastereventform.tsx:470",
-        "translation": "Efektet"
+        "translation": "Efektet/Pasojat"
     },
     {
         "id": "disaster_event.effects_total_usd",
@@ -2992,7 +2992,7 @@
     {
         "id": "disaster_event.linking_parameter",
         "description": "File: app/frontend/events/disastereventform.tsx:870",
-        "translation": "Parametri i lidhjes"
+        "translation": "Parametri i ndërlidhjes"
     },
     {
         "id": "disaster_event.losses_subtotal_usd",
@@ -3012,17 +3012,17 @@
     {
         "id": "disaster_event.national_disaster_id",
         "description": "File: app/frontend/events/disastereventform.tsx:262",
-        "translation": "ID kombëtare e fatkeqësisë"
+        "translation": "Numri kombëtar i identifikimit të fatkeqësisë"
     },
     {
         "id": "disaster_event.national_name",
         "description": "National name for disaster event File: app/frontend/events/disastereventform.tsx:272",
-        "translation": "Emri kombëtar"
+        "translation": "Emërtimi kombëtar"
     },
     {
         "id": "disaster_event.national_name_description",
         "description": "National name for disaster event File: app/frontend/events/disastereventform.tsx:277",
-        "translation": "Emri kombëtar i fatkeqësisë (nëse ekziston dhe është i zbatueshëm"
+        "translation": "Emërtimi kombëtar i fatkeqësisë (nëse ekziston dhe është i zbatueshëm)"
     },
     {
         "id": "disaster_event.no_permission_delete",
@@ -3157,7 +3157,7 @@
     {
         "id": "disaster_event.uuid",
         "description": "File: app/frontend/events/disastereventlist.tsx:51",
-        "translation": "UUID-i i ngjarjes së fatkeqësisë"
+        "translation": "Identifikuesi unik (UUID) i ngjarjes së fatkeqësisë"
     },
     {
         "id": "disaster_events",
@@ -3547,7 +3547,7 @@
     {
         "id": "disaster_records.disruption.duration_days_must_be_gte_zero",
         "description": "File: app/backend.server/models/disruption.ts:153",
-        "translation": "Kohëzgjatja (ditë) duhet të jetë \u003e= 0"
+        "translation": "Kohëzgjatja (ditë) duhet të jetë >= 0"
     },
     {
         "id": "disaster_records.disruption.duration_hours",
@@ -3557,7 +3557,7 @@
     {
         "id": "disaster_records.disruption.duration_hours_must_be_gte_zero",
         "description": "File: app/backend.server/models/disruption.ts:160",
-        "translation": "Kohëzgjatja (orë) duhet të jetë \u003e= 0"
+        "translation": "Kohëzgjatja (orë) duhet të jetë >= 0"
     },
     {
         "id": "disaster_records.disruption.number_of_people_affected",
@@ -3577,7 +3577,7 @@
     {
         "id": "disaster_records.disruption.response_cost_must_be_gte_zero",
         "description": "File: app/backend.server/models/disruption.ts:174",
-        "translation": "Kostoja e përgjigjes/reagimit duhet të jetë \u003e= 0"
+        "translation": "Kostoja e përgjigjes/reagimit duhet të jetë >= 0"
     },
     {
         "id": "disaster_records.disruption.response_currency",
@@ -3597,7 +3597,7 @@
     {
         "id": "disaster_records.disruption.users_affected_must_be_gte_zero",
         "description": "File: app/backend.server/models/disruption.ts:167",
-        "translation": "Numri i përdoruesve të prekur duhet të jetë \u003e= 0"
+        "translation": "Numri i përdoruesve të prekur duhet të jetë >= 0"
     },
     {
         "id": "disaster_records.disruptions",
@@ -3862,7 +3862,7 @@
     {
         "id": "email.validation_workflow.body_needs_revision_html",
         "description": "File: app/backend.server/services/emailValidationWorkflowService.ts:276",
-        "translation": "\u003cp\u003eI/E nderuar {submitterName},\u003c/p\u003e\n\u003cp\u003e{recordTypeData} juaj është kthyer për rishikim.\u003c/p\u003e\n\u003cp\u003eKomente: {rejectionComments}\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"{recordUrl}\"\u003eShikoni dhe përditësoni regjistrimin\u003c/a\u003e\u003c/p\u003e"
+        "translation": "<p>I/E nderuar {submitterName},</p>\n<p>{recordTypeData} juaj është kthyer për rishikim.</p>\n<p>Komente: {rejectionComments}</p>\n<p><a href=\"{recordUrl}\">Shikoni dhe përditësoni regjistrimin</a></p>"
     },
     {
         "id": "email.validation_workflow.body_needs_revision_text",
@@ -3872,7 +3872,7 @@
     {
         "id": "email.validation_workflow.body_published_html",
         "description": "File: app/backend.server/services/emailValidationWorkflowService.ts:230",
-        "translation": "\u003cp\u003eI/E nderuar {submitterName},\u003c/p\u003e\n\u003cp\u003e{recordTypeData} juaj është publikuar dhe tani është i disponueshëm për publikun.\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"{recordUrl}\"\u003eView record\u003c/a\u003e\u003c/p\u003e"
+        "translation": "<p>I/E nderuar {submitterName},</p>\n<p>{recordTypeData} juaj është publikuar dhe tani është i disponueshëm për publikun.</p>\n<p><a href=\"{recordUrl}\">View record</a></p>"
     },
     {
         "id": "email.validation_workflow.body_published_text",
@@ -3882,7 +3882,7 @@
     {
         "id": "email.validation_workflow.body_validated_html",
         "description": "File: app/backend.server/services/emailValidationWorkflowService.ts:330",
-        "translation": "\u003cp\u003eI/E nderuar {submitterName},\u003c/p\u003e\n\u003cp\u003e{recordTypeData} juaj është verifikuar.\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"{recordUrl}\"\u003eShikoni regjistrimin\u003c/a\u003e\u003c/p\u003e"
+        "translation": "<p>I/E nderuar {submitterName},</p>\n<p>{recordTypeData} juaj është verifikuar.</p>\n<p><a href=\"{recordUrl}\">Shikoni regjistrimin</a></p>"
     },
     {
         "id": "email.validation_workflow.body_validated_text",
@@ -3922,7 +3922,7 @@
     {
         "id": "event.parent",
         "description": "Label for parent event field File: app/frontend/events/hazardeventform.tsx:675",
-        "translation": "Ngjarja fillestare"
+        "translation": "Ngjarja mëmë"
     },
     {
         "id": "events.cannot_reference_other_country",
@@ -3947,7 +3947,7 @@
     {
         "id": "events.parent_event_not_found",
         "description": "File: app/backend.server/models/event/hazardous_event_create_update.ts:140",
-        "translation": "Ngjarja fillestare nuk u gjet"
+        "translation": "Ngjarja mëmë nuk u gjet"
     },
     {
         "id": "footer.privacy_policy",
@@ -4157,7 +4157,7 @@
     {
         "id": "hazardous_event.chains_explanation",
         "description": "Label for chains explanation field File: app/frontend/events/hazardeventform.tsx:85",
-        "translation": "Ngjarje të ndërlidhura - Shpjegimi i zinxhirit"
+        "translation": "Ngjarje të ndërlidhura - Shpjegimi i zinxhirit të ngjarjeve"
     },
     {
         "id": "hazardous_event.data_source",
@@ -4202,7 +4202,7 @@
     {
         "id": "hazardous_event.record_originator",
         "description": "File: app/frontend/events/hazardeventform.tsx:123",
-        "translation": "Krijuesi i regjistrimit"
+        "translation": "Regjistruesi i të dhënave"
     },
     {
         "id": "hazardous_event.record_status",
@@ -4212,27 +4212,27 @@
     {
         "id": "hazardous_event.record_status.draft",
         "description": "Label for draft record status File: app/frontend/events/hazardevent-filters.tsx:68",
-        "translation": "Versioni paraprak"
+        "translation": "Regjistrim në proces (draft)"
     },
     {
         "id": "hazardous_event.record_status.needs_revision",
         "description": "Label for needs revision record status File: app/frontend/events/hazardevent-filters.tsx:84",
-        "translation": "Ka nevojë për rishikim"
+        "translation": "Regjistrim që ka nevojë për rishikim"
     },
     {
         "id": "hazardous_event.record_status.published",
         "description": "Label for published record status File: app/frontend/events/hazardevent-filters.tsx:100",
-        "translation": "Publikuar"
+        "translation": "Regjistrim i publikuar"
     },
     {
         "id": "hazardous_event.record_status.validated",
         "description": "Label for validated record status File: app/frontend/events/hazardevent-filters.tsx:92",
-        "translation": "Verifikuar"
+        "translation": "Regjistrim i verifikuar"
     },
     {
         "id": "hazardous_event.record_status.waiting_for_validation",
         "description": "Label for waiting for validation record status File: app/frontend/events/hazardevent-filters.tsx:76",
-        "translation": "Në pritje të verifikimit"
+        "translation": "Regjistrim në pritje të verifikimit"
     },
     {
         "id": "hazardous_event.recording_organization",
@@ -4247,7 +4247,7 @@
     {
         "id": "hazardous_event.select_parent_for_event",
         "description": "File: app/routes/$lang+/hazardous-event+/picker.tsx:32",
-        "translation": "Zgjidhni ngjarjen fillestare për ngjarjen"
+        "translation": "Përzgjidhni ngjarjen mëmë"
     },
     {
         "id": "hazardous_event.status",
@@ -4257,17 +4257,17 @@
     {
         "id": "hazardous_event.status.forecasted",
         "description": "Label for forecasted hazardous event status File: app/frontend/events/hazardevent-filters.tsx:39",
-        "translation": "E parashikuar"
+        "translation": "Ngjarje e parashikuar"
     },
     {
         "id": "hazardous_event.status.ongoing",
         "description": "Label for ongoing hazardous event status File: app/frontend/events/hazardevent-filters.tsx:47",
-        "translation": "Në vazhdim"
+        "translation": "Ngjarje në zhvillim"
     },
     {
         "id": "hazardous_event.status.passed",
         "description": "Label for passed hazardous event status File: app/frontend/events/hazardevent-filters.tsx:55",
-        "translation": "E miratuar"
+        "translation": "Ngjarje e përfunduar"
     },
     {
         "id": "hazardous_event.uuid",
@@ -4727,7 +4727,7 @@
     {
         "id": "human_effects.error.subtotal_larger_than_total",
         "description": "The subtotal for a group exceeds the overall total. {group} is the group name(s), {column} is the metric name, {value} is the group total, {totalValue} is the overall total. File: app/frontend/editabletable/validate.ts:273",
-        "translation": "Totali për grupin ({group}), kolona \"{column}\" tejkalon totalin e përgjithshëm {value} \u003e {totalValue}"
+        "translation": "Totali për grupin ({group}), kolona \"{column}\" tejkalon totalin e përgjithshëm {value} > {totalValue}"
     },
     {
         "id": "human_effects.error.subtotal_larger_than_total_row",
@@ -4977,7 +4977,7 @@
     {
         "id": "list.filter.pending_my_action",
         "description": "File: app/frontend/events/hazardevent-filters.tsx:562",
-        "translation": "Në pritje të veprimit tim"
+        "translation": "Regjistrime në pritje të veprimit tim"
     },
     {
         "id": "list.filter.view_my_records",
@@ -5272,7 +5272,7 @@
     {
         "id": "nav.support",
         "description": "File: app/components/RegularMenuBar.tsx:336",
-        "translation": "Mbështetje"
+        "translation": "Shërbimi i asistencës"
     },
     {
         "id": "nav.switch_instance",
@@ -5960,7 +5960,7 @@
     {
         "id": "user_forgot_password.email_sent_inline_message",
         "description": "A message when correct email format entered in forgot password page. File: app/routes/$lang+/user+/forgot-password.tsx:143",
-        "translation": "Kontrolloni kutinë tuaj hyrëse në adresën e e-mailit për lidhjen e rivendosjes së fjalëkalimit nëse kjo adresë email-i është e lidhur me një llogari."
+        "translation": "Kontrolloni kutinë tuaj hyrëse në adresën e e-mailit për link-un e rivendosjes së fjalëkalimit nëse kjo adresë email-i është e lidhur me një llogari."
     },
     {
         "id": "user_forgot_password.forgot_password",
@@ -5975,12 +5975,12 @@
     {
         "id": "user_forgot_password.reset_password_email_html",
         "description": "HTML version of the reset password email. File: app/utils/emailUtil.ts:30",
-        "translation": "\u003cp\u003eËshtë bërë një kërkesë për rivendosjen e fjalëkalimit tuaj. Nëse nuk e keni bërë këtë kërkesë, thjesht injorojeni këtë email.\u003c/p\u003e\n\u003cp\u003eKlikoni lidhjen më poshtë për të rivendosur fjalëkalimin:\n\u003ca href=\"{resetURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\"\u003e\nRivendos fjalëkalimin\n\u003c/a\u003e\n\u003c/p\u003e\n\u003cp\u003eKjo lidhje do të skadojë pas 1 ore.\u003c/p\u003e"
+        "translation": "<p>Është bërë një kërkesë për rivendosjen e fjalëkalimit tuaj. Nëse nuk e keni bërë këtë kërkesë, thjesht injorojeni këtë email.</p>\n<p>Klikoni link-un më poshtë për të rivendosur fjalëkalimin:\n<a href=\"{resetURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\">\nRivendos fjalëkalimin\n</a>\n</p>\n<p>Ky link do të skadojë pas 1 ore.</p>"
     },
     {
         "id": "user_forgot_password.reset_password_email_text",
         "description": "Text version of the reset password email. File: app/utils/emailUtil.ts:18",
-        "translation": "Është bërë një kërkesë për rivendosjen e fjalëkalimit tuaj. Nëse nuk e keni bërë ju këtë kërkesë, thjesht injoroni këtë email.\nKopjoni dhe ngjisni lidhjen e mëposhtme në shfletuesin tuaj URL për të rivendosur fjalëkalimin tuaj:{resetURL}\nKjo lidhje do të skadojë pas 1 ore."
+        "translation": "Është bërë një kërkesë për rivendosjen e fjalëkalimit tuaj. Nëse nuk e keni bërë ju këtë kërkesë, thjesht injoroni këtë email.\nKopjoni dhe ngjisni link-un e mëposhtëm në shfletuesin tuaj URL për të rivendosur fjalëkalimin tuaj:{resetURL}\nKy link do të skadojë pas 1 ore."
     },
     {
         "id": "user_forgot_password.reset_password_request",
@@ -5990,7 +5990,7 @@
     {
         "id": "user_invite.admin_email_html",
         "description": "File: app/backend.server/models/user/invite.ts:198",
-        "translation": "Jeni ftuar të bashkoheni me sistemin DELTA Resilience {siteName} si \n përdorues {role} për instancën e vendit {countryName} {countryAccountType}.\n\nKlikoni në lidhjen më poshtë për të krijuar llogarinë tuaj.\n\u003ca href=\"{inviteURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\"\u003e\nHidhni llogarinë\n\n\n \u003ca href=\"{inviteURL}\"\u003e {inviteURL} "
+        "translation": "Jeni ftuar të bashkoheni me sistemin DELTA Resilience {siteName} si \n përdorues {role} për instancën e vendit {countryName} {countryAccountType}.\n\nKlikoni në lidhjen më poshtë për të krijuar llogarinë tuaj.\n<a href=\"{inviteURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\">\nHidhni llogarinë\n\n\n <a href=\"{inviteURL}\"> {inviteURL} "
     },
     {
         "id": "user_invite.admin_email_text",
@@ -6000,7 +6000,7 @@
     {
         "id": "user_invite.existing_email_html",
         "description": "File: app/utils/emailUtil.ts:193",
-        "translation": "Jeni ftuar të bashkoheni në sistemin DELTA Resilience {siteName} si \n përdorues {role} për instancën e vendit {countryName} {countryAccountType}.\n\nKlikoni në lidhjen më poshtë për t'u kyçur në llogarinë tuaj.\n\u003ca href=\"{rootUrl}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\"\u003e\nHyni\n\n\n \u003ca href=\"{rootUrl}\"\u003e {rootUrl} "
+        "translation": "Jeni ftuar të bashkoheni në sistemin DELTA Resilience {siteName} si \n përdorues {role} për instancën e vendit {countryName} {countryAccountType}.\n\nKlikoni në lidhjen më poshtë për t'u kyçur në llogarinë tuaj.\n<a href=\"{rootUrl}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\">\nHyni\n\n\n <a href=\"{rootUrl}\"> {rootUrl} "
     },
     {
         "id": "user_invite.existing_email_text",
@@ -6010,7 +6010,7 @@
     {
         "id": "user_invite.new_email_html",
         "description": "File: app/utils/emailUtil.ts:130",
-        "translation": "Jeni ftuar të bashkoheni në sistemin DELTA Resilience {siteName} si \n përdorues {role} për instancën e vendit {countryName} {countryAccountType}.\n\nKlikoni në lidhjen më poshtë për të krijuar llogarinë tuaj.\n\u003ca href=\"{inviteURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\"\u003e\nHidhni llogarinë\n\n\n \u003ca href=\"{inviteURL}\"\u003e {inviteURL} "
+        "translation": "Jeni ftuar të bashkoheni në sistemin DELTA Resilience {siteName} si \n përdorues {role} për instancën e vendit {countryName} {countryAccountType}.\n\nKlikoni në lidhjen më poshtë për të krijuar llogarinë tuaj.\n<a href=\"{inviteURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\">\nHidhni llogarinë\n\n\n <a href=\"{inviteURL}\"> {inviteURL} "
     },
     {
         "id": "user_invite.new_email_subject",
@@ -6025,7 +6025,7 @@
     {
         "id": "user_invite.welcome_email_html",
         "description": "File: app/utils/emailUtil.ts:66",
-        "translation": "\u003cp\u003eI/E nderuar {firstName} {lastName},\u003c/p\u003e\n\u003cp\u003e Mirë se vini në sistemin DELTA Resilience {siteName}. Llogaria juaj e përdoruesit është krijuar me sukses.\u003c/p\u003e\n\u003cp\u003e Klikoni lidhjen më poshtë për të aksesuar llogarinë tuaj.\u003c/p\u003e\n\u003cp\u003e\n\u003ca href=\"{accessAccountURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\"\u003e\nAksesoni llogarinë\n\u003c/a\u003e\n\u003c/p\u003e"
+        "translation": "<p>I/E nderuar {firstName} {lastName},</p>\n<p> Mirë se vini në sistemin DELTA Resilience {siteName}. Llogaria juaj e përdoruesit është krijuar me sukses.</p>\n<p> Klikoni link-un më poshtë për të aksesuar llogarinë tuaj.</p>\n<p>\n<a href=\"{accessAccountURL}\" style=\"display: inline-block; padding: 10px 20px; font-size: 16px; color: #ffffff; background-color: #007BFF; text-decoration: none; border-radius: 5px;\">\nAksesoni llogarinë\n</a>\n</p>"
     },
     {
         "id": "user_invite.welcome_email_subject",
@@ -6035,7 +6035,7 @@
     {
         "id": "user_invite.welcome_email_text",
         "description": "File: app/utils/emailUtil.ts:88",
-        "translation": "I/E nderuar {firstName} {lastName},\n\nMirësevini në sistemin DELTA Resilience {siteName}. Llogaria juaj e përdoruesit është krijuar me sukses.\n\nKlikoni lidhjen më poshtë për të aksesuar llogarinë tuaj.\n\n{accessAccountURL}"
+        "translation": "I/E nderuar {firstName} {lastName},\n\nMirësevini në sistemin DELTA Resilience {siteName}. Llogaria juaj e përdoruesit është krijuar me sukses.\n\nKlikoni link-un më poshtë për të aksesuar llogarinë tuaj.\n\n{accessAccountURL}"
     },
     {
         "id": "user_login.email_address",
@@ -6692,7 +6692,7 @@
     },
     {
         "id": "enter_hazard_name_or_hips_code",
-        "translation": "Futni emrin e rrezikut ose kodin HIPS"
+        "translation": "Zgjidhni emrin e rrezikut ose kodin HIPS"
     },
     {
         "id": "all_statuses",
@@ -6704,7 +6704,7 @@
     },
     {
         "id": "linked_records",
-        "translation": "Regjistrimet e lidhura"
+        "translation": "Regjistrime të ndërlidhura"
     },
     {
         "id": "search_by_event_name",
@@ -6782,7 +6782,7 @@
     {
         "id": "admin.clone_country_account_timeout",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/clone.$id.tsx:60",
-        "translation": "Klonimi zgjati shumë për këtë rast. Ju lutemi provoni përsëri, ose klononi një grup të dhënash më të vogël."
+        "translation": "Klonimi zgjati shumë për këtë rast. Ju lutemi provoni përsëri, ose klononi një grup  më të vogël të dhënash."
     },
     {
         "id": "admin.currency_lock_notice",
@@ -6792,7 +6792,7 @@
     {
         "id": "admin.select_currency",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/new.tsx:329",
-        "translation": "Zgjidhni një monedhë"
+        "translation": "Zgjidh një monedhë"
     },
     {
         "id": "common.cannot_save_record",
@@ -6892,7 +6892,7 @@
     {
         "id": "disaster_event.form.add_declaration",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4830",
-        "translation": "Shto deklaratën"
+        "translation": "Shto shpallje zyrtare"
     },
     {
         "id": "disaster_event.form.add_response",
@@ -6907,17 +6907,17 @@
     {
         "id": "disaster_event.form.additional_details_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4700",
-        "translation": "Dokumentoni përgjigjet, vlerësimet dhe deklaratat zyrtare që lidhen me këtë ngjarje katastrofike."
+        "translation": "Dokumentoni përgjigjet/reagimet, vlerësimet dhe deklaratat zyrtare që lidhen me këtë ngjarje fatkeqësie"
     },
     {
         "id": "disaster_event.form.assessments_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4770",
-        "translation": "Dokumento vlerësimet dhe nevojat"
+        "translation": "Dokumentoni vlerësimet e nevojave dhe vlerësimet e tjera të kryera"
     },
     {
         "id": "disaster_event.form.copy_uuid",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3926",
-        "translation": "Kopjo UUID-in e ngjarjes së katastrofës"
+        "translation": "Kopjo UUID-in e ngjarjes së fatkeqësisë"
     },
     {
         "id": "disaster_event.form.date_format_label",
@@ -6927,7 +6927,7 @@
     {
         "id": "disaster_event.form.declarations_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4821",
-        "translation": "Regjistro deklaratat zyrtare të emergjencës"
+        "translation": "Regjistroni shpalljet zyrtare të gjendjes së emergjencës"
     },
     {
         "id": "disaster_event.form.define_spatial_footprint",
@@ -6957,22 +6957,22 @@
     {
         "id": "disaster_event.form.enter_type",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4887",
-        "translation": "Hyrni llojin"
+        "translation": "Shkruani llojin"
     },
     {
         "id": "disaster_event.form.event_basics",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3781",
-        "translation": "Bazat e ngjarjes"
+        "translation": "Të dhënat bazë të ngjarjes"
     },
     {
         "id": "disaster_event.form.event_basics_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3787",
-        "translation": "Informacione të përgjithshme rreth ngjarjes së katastrofës."
+        "translation": "Informacione të përgjithshme rreth ngjarjes së fatkeqësisë."
     },
     {
         "id": "disaster_event.form.geographic_level_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4169",
-        "translation": "Zgjidhni zonat administrative ku u përjetua ngjarja e katastrofës."
+        "translation": "Përzgjidhni njësitë administrative ku është përjetuar ngjarja e fatkeqësisë."
     },
     {
         "id": "disaster_event.form.hazard_and_timing",
@@ -6982,12 +6982,12 @@
     {
         "id": "disaster_event.form.hazard_and_timing_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3971",
-        "translation": "Informacione të detajuara në lidhje me rreziqet e vëzhguara dhe kohën."
+        "translation": "Informacione të detajuara në lidhje me rreziqet e vërejtura dhe kohën e ndodhjes së tyre."
     },
     {
         "id": "disaster_event.form.hazard_cluster_observed",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4023",
-        "translation": "Grumbull rreziku (i vërejtur)"
+        "translation": "Grupi i rrezikut (i vërejtur)"
     },
     {
         "id": "disaster_event.form.hazard_type_observed",
@@ -6997,92 +6997,92 @@
     {
         "id": "disaster_event.form.linked_disaster_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4482",
-        "translation": "Ngjarje katastrofash të lidhura"
+        "translation": "Ngjarjet e fatkeqësive të ndërlidhura"
     },
     {
         "id": "disaster_event.form.linked_disaster_events_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4488",
-        "translation": "Lidheni këtë ngjarje katastrofike me shkakun e saj ose me pasojat e saj."
+        "translation": "Lidheni këtë ngjarje fatkeqësie me ngjarjet që e kanë shkaktuar ose me pasojat e saj."
     },
     {
         "id": "disaster_event.form.linked_disaster_records_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4599",
-        "translation": "Lidheni këtë ngjarje katastrofike me regjistrimet përkatëse të katastrofave."
+        "translation": "Lidheni këtë ngjarje fatkeqësie me regjistrime të tjera përkatëse të fatkeqësive"
     },
     {
         "id": "disaster_event.form.linked_events_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4363",
-        "translation": "Përcaktoni marrëdhëniet midis këtij ngjarjeje dhe regjistrimeve të tjera të sistemit."
+        "translation": "Përcaktoni marrëdhëniet ndërmjet kësaj ngjarjeje dhe regjistrimeve të tjera në sistem."
     },
     {
         "id": "disaster_event.form.linked_hazardous_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4371",
-        "translation": "Ngjarje të rrezikshme të lidhura"
+        "translation": "Ngjarje të rrezikshme të ndërlidhura"
     },
     {
         "id": "disaster_event.form.linked_hazardous_events_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4377",
-        "translation": "Lidheni këtë ngjarje katastrofike me ngjarje të tjera të rrezikshme të lidhura."
+        "translation": "Lidheni këtë ngjarje fatkeqësie me ngjarje të tjera të rrezikshme të lidhura."
     },
     {
         "id": "disaster_event.form.loading_affected_areas_selector",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4196",
-        "translation": "Po ngarkohet përzgjedhësi i zonave të prekura"
+        "translation": "Duke u ngarkuar përzgjedhja e zonave të prekura"
     },
     {
         "id": "disaster_event.form.loading_linked_disaster_records_selector",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4623",
-        "translation": "Po ngarkohet përzgjedhësi i regjistrave të lidhur të fatkeqësive"
+        "translation": "Duke u ngarkuar përzgjedhja e fatkeqësive të ndërlidhura"
     },
     {
         "id": "disaster_event.form.loading_linked_triggered_events_selector",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4568",
-        "translation": "Po ngarkon selektorin e ngjarjeve të lidhura të shkaktuara"
+        "translation": "Duke u ngarkuar përzgjedhja e ngjarjeve shkakësore të ndërlidhura"
     },
     {
         "id": "disaster_event.form.loading_linked_triggered_hazardous_events_selector",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4457",
-        "translation": "Po ngarkon selektorin e ngjarjeve të rrezikshme të shkaktuara nga lidhja"
+        "translation": "Duke u ngarkuar përzgjedhja e ngjarjeve të rrezikshme shkakësore të ndërlidhura"
     },
     {
         "id": "disaster_event.form.loading_linked_triggering_events_selector",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4521",
-        "translation": "Po ngarkohet selektori i ngjarjeve të lidhura që shkaktojnë aktivizim"
+        "translation": "Duke u ngarkuar përzgjedhja e ngjarjeve shkakësore të ndërlidhura"
     },
     {
         "id": "disaster_event.form.loading_linked_triggering_hazardous_events_selector",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4410",
-        "translation": "Po ngarkon përzgjedhësin e ngjarjeve të rrezikshme të shkaktuara nga lidhja"
+        "translation": "Duke u ngarkuar përzgjedhja e ngjarjeve të rrezikshme shkakësore të ndërlidhura"
     },
     {
         "id": "disaster_event.form.loading_spatial_footprint_editor",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4274",
-        "translation": "Po ngarkohet redaktori i gjurmës hapësinore"
+        "translation": "Duke u ngarkuar redaktuesi i shtrirjes hapësinore"
     },
     {
         "id": "disaster_event.form.manage_linked_disaster_records",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4610",
-        "translation": "Menaxho regjistrimet e lidhura të fatkeqësive"
+        "translation": "Menaxhoni regjistrimet e ndërlidhura të fatkeqësive"
     },
     {
         "id": "disaster_event.form.manage_linked_triggered_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4444",
-        "translation": "Menaxho ngjarjet e lidhura të shkaktuara"
+        "translation": "Menaxhoni ngjarjet e shkaktuara të ndërlidhura"
     },
     {
         "id": "disaster_event.form.manage_linked_triggering_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4397",
-        "translation": "Menaxho ngjarjet e lidhura të aktivizimit"
+        "translation": "Menaxhoni ngjarjet shkaktare të ndërlidhura"
     },
     {
         "id": "disaster_event.form.name_global_other",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3829",
-        "translation": "Emri i katastrofës - Tjetër (Globale ose Rajonale)"
+        "translation": "Emërtimi i fatkeqësisë - Tjetër (Global ose Rajonal)"
     },
     {
         "id": "disaster_event.form.no_spatial_footprint_items",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4292",
-        "translation": "Ende nuk janë shtuar asnjë element i gjurmës hapësinore"
+        "translation": "Nuk është shtuar ende asnjë element i shtrirjes hapësinore"
     },
     {
         "id": "disaster_event.form.other_sectors_help",
@@ -7132,7 +7132,7 @@
     {
         "id": "disaster_event.form.responses_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4719",
-        "translation": "Ndjekni veprimet e hershme dhe operacionet e reagimit"
+        "translation": "Evidentoni masat e ndërmarra në fazën e hershme dhe operacionet e reagimit"
     },
     {
         "id": "disaster_event.form.select_format",
@@ -7142,7 +7142,7 @@
     {
         "id": "disaster_event.form.select_hazard_cluster",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4041",
-        "translation": "Zgjidh klasterin e rrezikut"
+        "translation": "Zgjidhni grupin e rrezikut"
     },
     {
         "id": "disaster_event.form.select_hazard_type",
@@ -7152,12 +7152,12 @@
     {
         "id": "disaster_event.form.select_sectors",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:5068",
-        "translation": "Zgjidh sektorë"
+        "translation": "Zgjidhni sektorët"
     },
     {
         "id": "disaster_event.form.select_status",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4961",
-        "translation": "Zgjidh statusin"
+        "translation": "Zgjidhni statusin"
     },
     {
         "id": "disaster_event.form.select_type",
@@ -7182,17 +7182,17 @@
     {
         "id": "disaster_event.form.spatial_information",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4142",
-        "translation": "Informacion hapësinor për ngjarje katastrofash"
+        "translation": "Informacioni hapësinor i ngjarjes së fatkeqësisë"
     },
     {
         "id": "disaster_event.form.spatial_information_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4148",
-        "translation": "Tregoni zonat gjeografike ku u përjetua ngjarja e katastrofës."
+        "translation": "Përcaktoni zonat gjeografike ku është përjetuar ngjarja e fatkeqësisë."
     },
     {
         "id": "disaster_event.form.specific_hazard_observed",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4062",
-        "translation": "Rrezik i veçantë (i vërejtur)"
+        "translation": "Rreziku specifik (i vërejtur)"
     },
     {
         "id": "disaster_event.form.tooltip.glide_number",
@@ -7247,7 +7247,7 @@
     {
         "id": "disaster_event.form.validation.national_name_required",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:1952",
-        "translation": "Emri i katastrofës (kombëtar) është i kërkuar"
+        "translation": "Emri i fatkeqësisë (kombëtar) është i kërkuar"
     },
     {
         "id": "disaster_event.form.validation.requires_complete_date",
@@ -7292,12 +7292,12 @@
     {
         "id": "disaster_event.review.basic_information",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3767",
-        "translation": "Informacion bazë"
+        "translation": "Informacioni bazë"
     },
     {
         "id": "disaster_event.review.coverage",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3152",
-        "translation": "Mbulim"
+        "translation": "Mbulimi/shtrirja gjeografike"
     },
     {
         "id": "disaster_event.review.date_at_time",
@@ -7327,17 +7327,17 @@
     {
         "id": "disaster_event.review.linked_disaster_records",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4593",
-        "translation": "Regjistrat e lidhur të fatkeqësive"
+        "translation": "Regjistrimet e fatkeqësive të ndërlidhura"
     },
     {
         "id": "disaster_event.review.linked_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4344",
-        "translation": "Ngjarje të lidhura"
+        "translation": "Ngjarje të ndërlidhura"
     },
     {
         "id": "disaster_event.review.links",
         "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:901",
-        "translation": "Lidhjet"
+        "translation": "Link-e (referenca)"
     },
     {
         "id": "disaster_event.review.location",
@@ -7352,7 +7352,7 @@
     {
         "id": "disaster_event.review.no_assessments",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4799",
-        "translation": "Ende nuk janë regjistruar vlerësime"
+        "translation": "Nuk është regjistruar ende asnjë vlerësim"
     },
     {
         "id": "disaster_event.review.no_attachments_selected",
@@ -7362,7 +7362,7 @@
     {
         "id": "disaster_event.review.no_declarations",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4850",
-        "translation": "Ende nuk janë regjistruar deklarata"
+        "translation": "Nuk është regjistruar ende asnjë shpallje zyrtare"
     },
     {
         "id": "disaster_event.review.no_geographic_levels",
@@ -7372,22 +7372,22 @@
     {
         "id": "disaster_event.review.no_linked_disaster_records",
         "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:1109",
-        "translation": "Ende nuk janë lidhur asnjë regjistër katastrofe"
+        "translation": "Ende nuk është lidhur asnjë regjistër fatkeqësie"
     },
     {
         "id": "disaster_event.review.no_linked_events",
         "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:1007",
-        "translation": "Ende nuk janë zgjedhur ngjarje të lidhura me rreziqe ose katastrofa"
+        "translation": "Ende nuk janë zgjedhur ngjarje të lidhura me rreziqe ose fatkeqësi"
     },
     {
         "id": "disaster_event.review.no_linked_records",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4638",
-        "translation": "Asnjë rekord i lidhur"
+        "translation": "Nuk ka regjistrime të ndërlidhura."
     },
     {
         "id": "disaster_event.review.no_links_selected",
         "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:903",
-        "translation": "Asnjë lidhje e përzgjedhur"
+        "translation": "Nuk ka asnjë link (referencë) të përzgjedhur"
     },
     {
         "id": "disaster_event.review.no_location_details",
@@ -7397,7 +7397,7 @@
     {
         "id": "disaster_event.review.no_responses",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4748",
-        "translation": "Ende nuk ka përgjigje të regjistruara"
+        "translation": "Ende nuk ka përgjigje/reagime të regjistruara"
     },
     {
         "id": "disaster_event.review.no_spatial_data",
@@ -7407,27 +7407,27 @@
     {
         "id": "disaster_event.review.no_triggered_disaster_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4581",
-        "translation": "Asnjë ngjarje katastrofike e lidhur e shkaktuar (pasuese)"
+        "translation": "Nuk ka ngjarje fatkeqësie të lidhura (pasuese) që janë shkaktuar nga kjo ngjarje"
     },
     {
         "id": "disaster_event.review.no_triggered_hazardous_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4470",
-        "translation": "Nuk ka ngjarje të lidhura të shkaktuara (të mëvonshme) të rrezikshme"
+        "translation": "Nuk ka ngjarje të rrezikut të lidhura (pasuese) që janë shkaktuar nga kjo ngjarje"
     },
     {
         "id": "disaster_event.review.no_triggering_disaster_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4534",
-        "translation": "Asnjë ngjarje katastrofike të lidhur shkakësisht (triggering)"
+        "translation": "Nuk ka ngjarje fatkeqësie të lidhura (shkaktare) që e kanë shkaktuar këtë ngjarje"
     },
     {
         "id": "disaster_event.review.no_triggering_hazardous_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4423",
-        "translation": "Nuk ka ngjarje të rrezikshme të lidhura shkakësisht (të shkaktuara)"
+        "translation": "Nuk ka ngjarje të rrezikut të lidhura (shkaktare) që e kanë shkaktuar këtë ngjarje"
     },
     {
         "id": "disaster_event.review.official_declarations",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:1775",
-        "translation": "Deklarata zyrtare"
+        "translation": "Shpalljet zyrtare"
     },
     {
         "id": "disaster_event.review.other_sectors",
@@ -7437,12 +7437,12 @@
     {
         "id": "disaster_event.review.response_operation",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:1788",
-        "translation": "Operacioni i përgjigjes"
+        "translation": "Operacion reagimi"
     },
     {
         "id": "disaster_event.review.responses",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:1765",
-        "translation": "Përgjigjet"
+        "translation": "Përgjigjet/Reagimet"
     },
     {
         "id": "disaster_event.review.review_and_save",
@@ -7457,27 +7457,27 @@
     {
         "id": "disaster_event.review.triggered_disaster_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4544",
-        "translation": "Ngjarjet e fatkeqësive të shkaktuara (të mëvonshme)"
+        "translation": "Ngjarjet e fatkeqësive të shkaktuara (pasuese)"
     },
     {
         "id": "disaster_event.review.triggered_hazardous_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4433",
-        "translation": "Ngjarjet e rrezikshme të shkaktuara (të mëvonshme)"
+        "translation": "Ngjarjet e rrezikut të shkaktuara (pasuese)"
     },
     {
         "id": "disaster_event.review.triggering_disaster_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4497",
-        "translation": "Shkaktimi i ngjarjeve katastrofike (shkakësore)"
+        "translation": "Ngjarjet e fatkeqësive që e shkaktuan (shkaktare)"
     },
     {
         "id": "disaster_event.review.triggering_hazardous_events",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4386",
-        "translation": "Shkaktimi i ngjarjeve të rrezikshme (shkakore)"
+        "translation": "Ngjarjet e rrezikut që e shkaktuan (shkaktare)"
     },
     {
         "id": "disaster_event.review.verify_before_saving",
         "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:725",
-        "translation": "Verifikoni informacionin para se ta ruani."
+        "translation": "Verifikoni informacionin përpara se ta ruani."
     },
     {
         "id": "disaster_events.back_to_list",
@@ -7527,12 +7527,12 @@
     {
         "id": "email.assigned_validators.body_html",
         "description": "File: app/backend.server/services/emailValidationWorkflowService.ts:117",
-        "translation": "I dashur {validatorName},\nNjë {recordType} i ri po pret veprim nga ju. Klikoni lidhjen më poshtë për të parë ngjarjen.\nEmri i ngjarjes: {recordEventName} \u003cbr /\u003eData e ngjarjes: {recordDate} \u003cbr /\u003eDërguar nga: {recordSubmitterName}\n\u003ca href=\"{recordUrl}\"\u003eShiko ngjarjen"
+        "translation": "I dashur {validatorName},\nNjë {recordType} i ri po pret veprim nga ju. Klikoni link-un më poshtë për të parë ngjarjen.\nEmri i ngjarjes: {recordEventName} <br />Data e ngjarjes: {recordDate} <br />Dërguar nga: {recordSubmitterName}\n<a href=\"{recordUrl}\">Shiko ngjarjen"
     },
     {
         "id": "email.assigned_validators.body_text",
         "description": "File: app/backend.server/services/emailValidationWorkflowService.ts:137",
-        "translation": "I dashur {validatorName},\n\nNjë {recordType} i ri po pret veprim nga ju. Klikoni lidhjen më poshtë për të parë ngjarjen.\n\nEmri i ngjarjes: {recordEventName}\nData e ngjarjes: {recordDate}\nDërguar nga: {recordSubmitterName}\n\nShiko ngjarjen: {recordUrl}"
+        "translation": "I dashur {validatorName},\n\nNjë {recordType} i ri po pret veprim nga ju. Klikoni link-un më poshtë për të parë ngjarjen.\n\nEmri i ngjarjes: {recordEventName}\nData e ngjarjes: {recordDate}\nDërguar nga: {recordSubmitterName}\n\nShiko ngjarjen: {recordUrl}"
     },
     {
         "id": "email.assigned_validators.subject",
@@ -7542,7 +7542,7 @@
     {
         "id": "email.assignees_notification.body_returned_html",
         "description": "File: app/backend.server/services/emailValidationWorkflowService.ts:504",
-        "translation": "I dashur {assigneeName},\nNjë {recordType} është kthyer për rishikim.\nKthyer nga: {recordSubmitterName}\nKomente: {rejectionMessage}\n\u003ca href=\"{recordUrl}\"\u003eShiko"
+        "translation": "I dashur {assigneeName},\nNjë {recordType} është kthyer për rishikim.\nKthyer nga: {recordSubmitterName}\nKomente: {rejectionMessage}\n<a href=\"{recordUrl}\">Shiko"
     },
     {
         "id": "email.assignees_notification.body_returned_text",
@@ -7557,7 +7557,7 @@
     {
         "id": "end_time",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:962",
-        "translation": "Fund i kohës"
+        "translation": "Ora e përfundimit"
     },
     {
         "id": "failed",
@@ -7612,7 +7612,7 @@
     {
         "id": "geographies.failed_delete_division",
         "description": "File: app/routes/$lang+/settings+/geography+/delete.$id.tsx:180",
-        "translation": "Nuk mund të fshihet ky divizion për shkak të të dhënave të lidhura. Hiqni së pari lidhjet ose divizionet fëmijë."
+        "translation": "Nuk mund  ta fshini këtë divizion për shkak se është i ndërlidhur me të dhëna ekzistuese. Ju lutemi, hiqni fillimisht të gjitha lidhjet përkatëse dhe nënndarjet përpara se të provoni ta fshini përsëri."
     },
     {
         "id": "geographies.upload_geometry",
@@ -7637,7 +7637,7 @@
     {
         "id": "no_disaster_events_found",
         "description": "File: app/frontend/disaster-event/DisasterEventsPage.tsx:856",
-        "translation": "Nuk u gjetën ngjarje katastrofash"
+        "translation": "Nuk u gjetën ngjarje të fatkeqësive"
     },
     {
         "id": "of",
@@ -7672,7 +7672,7 @@
     {
         "id": "spatial_footprint.define_specific_geographic_area",
         "description": "Help text for spatial footprint section File: app/frontend/spatialFootprintFormView2.tsx:61",
-        "translation": "Përcaktoni zonën gjeografike specifike të prekur duke përdorur koordinatat e hartës interaktive ose futje manuale."
+        "translation": "Përcaktoni zonën specifike gjeografike të prekur, duke përdorur koordinatat në hartën interaktive ose duke i vendosur ato manualisht."
     },
     {
         "id": "start_time",
@@ -7732,7 +7732,7 @@
     {
         "id": "user.permission.delete_disaster_event.label",
         "description": "File: app/frontend/user/roles.ts:165",
-        "translation": "Fshi ngjarjen e katastrofës"
+        "translation": "Fshi ngjarjen e fatkeqësisë"
     },
     {
         "id": "user.permission.disaster_event_list.label",
@@ -7742,7 +7742,7 @@
     {
         "id": "user.permission.edit_disaster_event.label",
         "description": "File: app/frontend/user/roles.ts:173",
-        "translation": "Redakto ngjarjen e katastrofës"
+        "translation": "Redakto ngjarjen e fatkeqësisë"
     },
     {
         "id": "uuid_copied_to_clipboard",
@@ -7752,12 +7752,12 @@
     {
         "id": "common_err_msg.event_requires_linked_record",
         "description": "File: app/services/disasterEventService.ts:78",
-        "translation": "Një ngjarje katastrofe e verifikuar ose e publikuar duhet të ketë të paktën një regjistër katastrofe të lidhur, të verifikuar ose të publikuar."
+        "translation": "Një ngjarje fatkeqësie e verifikuar ose e publikuar duhet të ketë të paktën një regjistër fatkeqësie të lidhur, të verifikuar ose të publikuar."
     },
     {
         "id": "common_err_msg.record_requires_linked_event",
         "description": "File: app/services/disasterRecordService.ts:110",
-        "translation": "Ky është i vetmi regjistër i katastrofës i botuar ose i verifikuar që lidhet me një ngjarje katastrofe të verifikuar ose të botuar. Ai nuk mund të kthehet për redaktim."
+        "translation": "Ky është i vetmi regjistër fatkeqësie i publikuar ose i verifikuar që lidhet me një ngjarje fatkeqësie të verifikuar ose të publikuar. Ai nuk mund të kthehet për redaktim."
     },
     {
         "id": "common.provide_comments_for_return",
@@ -7782,52 +7782,52 @@
     {
         "id": "disaster_event.form.add_link",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:145",
-        "translation": "Shto lidhjen"
+        "translation": "Shto link-un (referencën)"
     },
     {
         "id": "disaster_event.form.cancel",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:278",
-        "translation": "Shfuqizo"
+        "translation": "Anullo"
     },
     {
         "id": "disaster_event.form.edit_link",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:211",
-        "translation": "Redakto lidhjen"
+        "translation": "Redakto link-un (referencën)"
     },
     {
         "id": "disaster_event.form.label",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:260",
-        "translation": "Etiketë"
+        "translation": "Etiketa"
     },
     {
         "id": "disaster_event.form.links_description",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:137",
-        "translation": "Shto URL-të e lidhura për këtë ngjarje katastrofike."
+        "translation": "Shtoni adresat URL që lidhen me këtë ngjarje të fatkeqësisë."
     },
     {
         "id": "disaster_event.form.no_links_added_yet",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:160",
-        "translation": "Ende nuk janë shtuar lidhje"
+        "translation": "Nuk është shtuar ende asnjë link (referencë)"
     },
     {
         "id": "disaster_event.form.save_link",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:288",
-        "translation": "Lidhje me veten tënde"
+        "translation": "Ruaj link-un (referencën)"
     },
     {
         "id": "disaster_event.form.stepper_status.optional",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:1768",
-        "translation": "Opsional"
+        "translation": "Opsionale"
     },
     {
         "id": "disaster_event.form.stepper_status.required",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:1764",
-        "translation": "E kërkuar"
+        "translation": "I detyrueshëm"
     },
     {
         "id": "disaster_event.form.url",
         "description": "File: app/frontend/disaster-event/DisasterEventLink.tsx:234",
-        "translation": "Adresa e uebit"
+        "translation": "Adresa URL-së"
     },
     {
         "id": "common.clear_all",
@@ -7867,7 +7867,7 @@
     {
         "id": "disaster_event.form.linked_records_search_description",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:249",
-        "translation": "Kërko dhe zgjidh regjistrimet e fatkeqësive për të lidhur këtë ngjarje fatkeqësie."
+        "translation": "Kërkoni dhe përzgjidhni regjistrimet e fatkeqësive që dëshironi të lidhni me këtë ngjarje fatkeqësie."
     },
     {
         "id": "disaster_event.form.linked_records_search_placeholder",
@@ -7877,17 +7877,17 @@
     {
         "id": "disaster_event.form.locations_selected_multiple",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.affected-areas-modal.tsx:294",
-        "translation": "{count} vende të përzgjedhura"
+        "translation": "{count} vendndodhje të përzgjedhura"
     },
     {
         "id": "disaster_event.form.locations_selected_single",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.affected-areas-modal.tsx:287",
-        "translation": "{count} vendndodhja e zgjedhur"
+        "translation": "{count} vendndodhje e përzgjedhur"
     },
     {
         "id": "disaster_event.form.no_linked_records",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:328",
-        "translation": "Asnjë rekord i lidhur"
+        "translation": "Nuk ka regjistrime të ndërlidhura"
     },
     {
         "id": "disaster_event.form.no_records_available",
@@ -7897,7 +7897,7 @@
     {
         "id": "disaster_event.form.remove_selected",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:314",
-        "translation": "Hiq të zgjedhurit"
+        "translation": "Hiq të përzgjedhurat"
     },
     {
         "id": "disaster_event.form.search_locations",
@@ -7917,12 +7917,12 @@
     {
         "id": "disaster_event.form.select_geographic_levels_description",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.affected-areas-modal.tsx:267",
-        "translation": "Zgjidhni një ose më shumë nivele gjeografike nga pema hierarkike më poshtë."
+        "translation": "Zgjidhni një ose më shumë nivele gjeografike nga struktura hierarkike më poshtë."
     },
     {
         "id": "disaster_event.form.selected_linked_records",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:307",
-        "translation": "Regjistrat e lidhur të përzgjedhur"
+        "translation": "Regjistrimet e ndërlidhura të përzgjedhura"
     },
     {
         "id": "disaster_event.form.latest_200_events",
@@ -7947,7 +7947,7 @@
     {
         "id": "disaster_event.form.linked_triggered_disaster_events_search_description",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggered-disaster-events-modal.tsx:347",
-        "translation": "Kërko dhe zgjidh ngjarjet e fatkeqësive që u shkaktuan nga ky ngjarje."
+        "translation": "Kërkoni dhe përzgjidhni ngjarjet e fatkeqësisë që kanë shkaktuar këtë ngjarje."
     },
     {
         "id": "disaster_event.form.linked_triggered_disaster_events_search_placeholder",
@@ -7957,7 +7957,7 @@
     {
         "id": "disaster_event.form.manage_linked_triggering_hazardous_events",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggering-hazardous-events-modal.tsx:279",
-        "translation": "Menaxhoni ngjarjet e rrezikshme të shkaktuara (shkakore) të lidhura"
+        "translation": "Menaxhoni ngjarjet shkaktare të rrezikut të ndërlidhura"
     },
     {
         "id": "disaster_event.form.no_disaster_events_available",
@@ -7972,42 +7972,42 @@
     {
         "id": "disaster_event.form.no_triggered_events_linked",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggered-disaster-events-modal.tsx:426",
-        "translation": "Asnjë ngjarje e lidhur nuk është aktivizuar"
+        "translation": "Nuk ka ngjarje pasuese të ndërlidhura."
     },
     {
         "id": "disaster_event.form.no_triggering_hazardous_events_linked",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggering-hazardous-events-modal.tsx:375",
-        "translation": "Asnjë ngjarje shkakëtuese e lidhur"
+        "translation": "Nuk ka ngjarje shkaktare të ndërlidhura"
     },
     {
         "id": "disaster_event.form.selected_triggered_events",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggered-disaster-events-modal.tsx:405",
-        "translation": "Ngjarjet e përzgjedhura të aktivizuara"
+        "translation": "Ngjarjet pasuese të përzgjedhura"
     },
     {
         "id": "disaster_event.form.selected_triggering_hazardous_events",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggering-hazardous-events-modal.tsx:354",
-        "translation": "Ngjarjet e përzgjedhura që shkaktojnë aktivizim"
+        "translation": "Ngjarjet shkaktare të përzgjedhura"
     },
     {
         "id": "disaster_event.form.manage_linked_triggered_hazardous_events",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggered-hazardous-events-modal.tsx:279",
-        "translation": "Menaxhoni ngjarjet e rrezikshme të lidhura të shkaktuara (të mëvonshme)"
+        "translation": "Menaxhoni ngjarjet e shkaktuara (pasuese) të rrezikut të ndërlidhura"
     },
     {
         "id": "disaster_event.form.no_triggering_events_linked",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggering-disaster-events-modal.tsx:430",
-        "translation": "Asnjë ngjarje shkakëtuese e lidhur"
+        "translation": "Nuk ka ngjarje shkaktare të ndërlidhura"
     },
     {
         "id": "disaster_event.form.selected_triggering_events",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggering-disaster-events-modal.tsx:409",
-        "translation": "Ngjarjet e përzgjedhura që shkaktojnë aktivizim"
+        "translation": "Ngjarjet shkaktare të përzgjedhura"
     },
     {
         "id": "admin.clone_instance",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/_layout.tsx:216",
-        "translation": "Klono instancën"
+        "translation": "Klononi instancën"
     },
     {
         "id": "admin.delete_instance",
@@ -8087,7 +8087,7 @@
     {
         "id": "nav.disaster_records_description",
         "description": "File: app/components/RegularMenuBar.tsx:261",
-        "translation": "Dokumentime të plota të katastrofave"
+        "translation": "Dokumentime të plota të fatkeqësive"
     },
     {
         "id": "nav.hazardous_events_description",
