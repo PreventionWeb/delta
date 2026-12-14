@@ -1,7 +1,7 @@
 import "reflect-metadata";
 
 import supertest from "supertest";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 
 import { createUnifiedServer } from "../../../server";
 
@@ -14,14 +14,20 @@ describe("Unified single-port server", () => {
 	let httpServer: Server | undefined;
 	let request: ReturnType<typeof supertest>;
 
-	// Starts Vite, initServer() and NestJS; the default 10 s hook limit is too short.
+	// 300 s: boot plus warm-up took 25 s alone but up to 180 s inside a full run (cause not yet known).
 	beforeAll(async () => {
 		server = await createUnifiedServer();
 		httpServer = await new Promise<Server>((resolve) => {
 			const listener = server.app.listen(0, () => resolve(listener));
 		});
 		request = supertest(server.app);
-	}, 60_000);
+		// Warm-up: the cold Vite SSR compile and a fresh DB's translation import happen here, not in a test.
+		await request.get("/");
+	}, 300_000);
+
+	it("keeps the provisioned DATABASE_URL after the app's Vite plugin loads env files", () => {
+		expect(process.env.DATABASE_URL).toBe(inject("realDbDatabaseUrl"));
+	});
 
 	afterAll(async () => {
 		await httpServer?.close();
@@ -48,6 +54,7 @@ describe("Unified single-port server", () => {
 		expect(aliasDocs.headers.location).toBe("/api/v2/docs");
 	});
 
+	// Runs against the server beforeAll already warmed.
 	it("allows non-API requests to fall through to the React Router catch-all", async () => {
 		const home = await request.get("/");
 		expect(home.status).toBe(200);
@@ -56,5 +63,5 @@ describe("Unified single-port server", () => {
 
 		const deepLink = await request.get("/en/disaster-record");
 		expect(deepLink.status).toBeLessThan(500);
-	}, 20_000);
+	});
 });

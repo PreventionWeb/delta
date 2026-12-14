@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, vi } from "vitest";
+import { afterAll, beforeAll, inject, vi } from "vitest";
 import dotenv from "dotenv";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -11,6 +11,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, "..", "..", ".env.test") });
+
+// Unconditional: neither the shell nor .env.test may route this tier to another database.
+const realDbDatabaseUrl = inject("realDbDatabaseUrl");
+if (!realDbDatabaseUrl) {
+	throw new Error(
+		"realDbDatabaseUrl was not provided — is globalSetup registered in vitest.integration-realdb.config.ts?",
+	);
+}
+process.env.DATABASE_URL = realDbDatabaseUrl;
 
 let pool: Pool | null = null;
 
@@ -29,12 +38,7 @@ vi.mock("~/db.server", async (importOriginal) => {
 export { _dr as dr };
 
 beforeAll(async () => {
-	const databaseUrl = process.env.DATABASE_URL;
-	if (!databaseUrl) {
-		throw new Error("DATABASE_URL not found in .env.test");
-	}
-
-	pool = new Pool({ connectionString: databaseUrl });
+	pool = new Pool({ connectionString: realDbDatabaseUrl });
 	_dr = drizzle(pool, { schema });
 
 	globalThis.createTranslationGetter = (_lang: string) => {
