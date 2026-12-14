@@ -19,8 +19,9 @@ export function assertSafeTestDatabaseName(
 	}
 
 	if (!TEST_DB_SUFFIX_RE.test(dbName)) {
+		const where = labels.source ? ` in ${labels.source}` : "";
 		throw new Error(
-			`Refusing destructive ${labels.operation} operation on non-test database "${dbName}". Database name must end with _test, _e2e, or _playwright.`,
+			`Refusing destructive ${labels.operation} operation on non-test database "${dbName}"${where}. Database name must end with _test, _e2e, or _playwright.`,
 		);
 	}
 }

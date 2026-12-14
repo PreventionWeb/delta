@@ -1,6 +1,9 @@
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import { parse as parseYaml } from "yaml";
+import { REALDB_URL_VARIABLE } from "./realDbEnv";
 import type { ContainerRuntime, ServiceState } from "./provisionRealDb";
 
 export const REPO_ROOT = path.resolve(
@@ -19,7 +22,9 @@ export const REALDB_COMPOSE_FILE = path.join(
 export const REALDB_CLUSTER_NAME = REALDB_COMPOSE_PROJECT;
 /** Safe: the project is dedicated to this tier, so `down` cannot reach the dev stack. */
 export const REALDB_RESET_COMMAND = `docker compose -p ${REALDB_COMPOSE_PROJECT} -f ${path.basename(REALDB_COMPOSE_FILE)} down`;
-const SERVICE = "db";
+/** The compose service the tier provisions, also the source of the pinned image in external mode. */
+export const REALDB_COMPOSE_SERVICE = "db";
+const SERVICE = REALDB_COMPOSE_SERVICE;
 // Bounds every docker call except `up`; its health wait has --wait-timeout, but pull/create do not.
 const DEFAULT_COMMAND_TIMEOUT_MS = 60_000;
 
@@ -131,22 +136,24 @@ export class DockerComposeRuntime implements ContainerRuntime {
 			);
 		} catch (e) {
 			if (e instanceof CommandError && e.spawnErrorCode === "ENOENT") {
-				throw new Error(
-					"Docker CLI not found on PATH. The real-DB test tier (yarn test:run3) needs Docker: " +
-						"install Docker Desktop (Windows/macOS) or Docker Engine (Linux) and retry.",
+				throw noDatabaseRoute(
+					"Docker CLI not found on PATH",
+					"install Docker Desktop (Windows/macOS) or Docker Engine (Linux)",
 				);
 			}
-			throw new Error(
-				"Docker engine not running or not reachable: `docker version` failed. The real-DB test tier needs a running " +
-					`Docker engine: start Docker Desktop or the Docker service and retry.\n${detail(e)}`,
+			throw noDatabaseRoute(
+				"Docker engine not running or not reachable (`docker version` failed)",
+				"start Docker Desktop or the Docker service",
+				detail(e),
 			);
 		}
 		try {
 			await this.run("docker", ["compose", "version"], this.bounded);
 		} catch (e) {
-			throw new Error(
-				"Docker Compose v2 required: `docker compose version` failed. Install the Docker Compose v2 " +
-					`plugin (bundled with Docker Desktop) and retry.\n${detail(e)}`,
+			throw noDatabaseRoute(
+				"Docker Compose v2 required, but `docker compose version` failed",
+				"install the Docker Compose v2 plugin (bundled with Docker Desktop)",
+				detail(e),
 			);
 		}
 	}
@@ -225,6 +232,40 @@ export class DockerComposeRuntime implements ContainerRuntime {
 			options,
 		);
 	}
+}
+
+/** Docker-free, so external mode checks versions against the same pin. */
+export function readComposeServiceImage(
+	composeFile: string,
+	service: string,
+): string {
+	const doc: unknown = parseYaml(fs.readFileSync(composeFile, "utf8"));
+	const image = field(field(field(doc, "services"), service), "image");
+	if (typeof image !== "string" || !image) {
+		throw new Error(`No image for service "${service}" in ${composeFile}.`);
+	}
+	return image;
+}
+
+function field(value: unknown, key: string): unknown {
+	return typeof value === "object" && value !== null
+		? (value as Record<string, unknown>)[key]
+		: undefined;
+}
+
+/** Only reached in Docker mode, i.e. with the variable unset, so both routes have failed. */
+function noDatabaseRoute(
+	reason: string,
+	dockerFix: string,
+	stderr?: string,
+): Error {
+	return new Error(
+		`test:run3 has no database: ${REALDB_URL_VARIABLE} is not set or empty (external mode not used), ` +
+			`and Docker is unavailable: ${reason}. Fix one: ${dockerFix}, or export ` +
+			`${REALDB_URL_VARIABLE}=postgresql://<user>:<password>@<host>:<port>/<name>_test in your shell or CI ` +
+			"(never in a .env file). See _docs/code-structure/testing.md." +
+			(stderr ? `\n${stderr}` : ""),
+	);
 }
 
 const STOPPED_STATES = new Set(["exited", "created", "dead"]);
