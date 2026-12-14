@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+	handOverOrTearDown,
 	provisionRealDb,
 	RealDbJournalMismatchError,
 	type ContainerRuntime,
@@ -9,6 +10,10 @@ import {
 	type ServerInfo,
 	type ServiceState,
 } from "../../integration-realdb/provisioning/provisionRealDb";
+import {
+	DockerServerSource,
+	type DockerServerSourceConfig,
+} from "../../integration-realdb/provisioning/dockerServerSource";
 import {
 	FileRunLock,
 	RealDbRunInProgressError,
@@ -24,11 +29,14 @@ afterEach(removeTempLockFiles);
 const config: ProvisionConfig = {
 	databaseName: DB,
 	migrationsFolder: "/repo/app/drizzle/migrations",
+	readyTimeoutMs: 60_000,
+};
+
+const dockerConfig: DockerServerSourceConfig = {
 	user: "postgres",
 	password: "postgres",
 	containerPort: 5432,
 	startWaitTimeoutSeconds: 120,
-	readyTimeoutMs: 60_000,
 	clusterName: "delta-realdb-test",
 	resetCommand:
 		"docker compose -p delta-realdb-test -f docker-compose.realdb-test.yml down",
@@ -128,7 +136,8 @@ function setup() {
 	const admin = new FakeAdmin();
 	const lockPath = tempLockPath();
 	const lock = new FileRunLock({ lockPath });
-	return { runtime, admin, lockPath, lock, deps: { runtime, admin, lock } };
+	const source = new DockerServerSource(runtime, dockerConfig);
+	return { runtime, admin, lockPath, lock, deps: { source, admin, lock } };
 }
 
 describe("provisionRealDb", () => {
@@ -313,7 +322,7 @@ describe("provisionRealDb", () => {
 		expect((err as Error).message).toContain(
 			"migration X is missing from the database",
 		);
-		expect((err as Error).message).toContain(config.resetCommand);
+		expect((err as Error).message).toContain(dockerConfig.resetCommand);
 		expect(admin.count("migrate")).toBe(0);
 		expect(admin.count("dropDatabase")).toBe(0);
 		expect(runtime.count("removeService")).toBe(0);
@@ -445,8 +454,16 @@ describe("provisionRealDb", () => {
 		const runtime = new FakeRuntime();
 		const admin = new FakeAdmin();
 		const lockPath = tempLockPath();
-		const depsA = { runtime, admin, lock: new FileRunLock({ lockPath }) };
-		const depsB = { runtime, admin, lock: new FileRunLock({ lockPath }) };
+		const depsA = {
+			source: new DockerServerSource(runtime, dockerConfig),
+			admin,
+			lock: new FileRunLock({ lockPath }),
+		};
+		const depsB = {
+			source: new DockerServerSource(runtime, dockerConfig),
+			admin,
+			lock: new FileRunLock({ lockPath }),
+		};
 
 		const [a, b] = await Promise.allSettled([
 			provisionRealDb(config, depsA),
@@ -473,5 +490,70 @@ describe("provisionRealDb", () => {
 		expect(admin.count("dropDatabase")).toBe(1);
 		expect(runtime.count("removeService")).toBe(1);
 		expect(fs.existsSync(lockPath)).toBe(false);
+	});
+});
+
+function fakeTeardownDb(teardownError: Error | null = null) {
+	const db = {
+		teardowns: 0,
+		async teardown() {
+			db.teardowns++;
+			if (teardownError) throw teardownError;
+		},
+	};
+	return db;
+}
+
+describe("handOverOrTearDown", () => {
+	it("returns the step's result and leaves teardown to the caller when the step succeeds", async () => {
+		const db = fakeTeardownDb();
+
+		await expect(handOverOrTearDown(db, () => "handed over")).resolves.toBe(
+			"handed over",
+		);
+		expect(db.teardowns).toBe(0);
+	});
+
+	it("Setup fails after provisioning: tears down, then rethrows the original error", async () => {
+		const db = fakeTeardownDb();
+		const stepError = new Error("provide failed");
+
+		await expect(
+			handOverOrTearDown(db, () => {
+				throw stepError;
+			}),
+		).rejects.toBe(stepError);
+		expect(db.teardowns).toBe(1);
+	});
+
+	it("Setup fails after provisioning: also tears down when an async step rejects", async () => {
+		const db = fakeTeardownDb();
+		const stepError = new Error("async step failed");
+
+		await expect(
+			handOverOrTearDown(db, async () => {
+				throw stepError;
+			}),
+		).rejects.toBe(stepError);
+		expect(db.teardowns).toBe(1);
+	});
+
+	it("Setup fails after provisioning: reports both errors when the teardown also fails", async () => {
+		const db = fakeTeardownDb(new Error("drop failed"));
+		const stepError = new Error("provide failed");
+
+		const err = await handOverOrTearDown(db, () => {
+			throw stepError;
+		}).catch((e: unknown) => e);
+
+		expect(err).toBeInstanceOf(AggregateError);
+		expect((err as AggregateError).message).toMatch(
+			/provide failed \| drop failed/,
+		);
+		expect((err as AggregateError).cause).toBe(stepError);
+		expect((err as AggregateError).errors.map((e: Error) => e.message)).toEqual(
+			["provide failed", "drop failed"],
+		);
+		expect(db.teardowns).toBe(1);
 	});
 });

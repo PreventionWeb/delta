@@ -42,28 +42,44 @@ export interface RunLock {
 	release(): void;
 }
 
+/** Where the PostgreSQL server comes from; the orchestrator keeps every database safeguard. */
+export interface ServerSource {
+	readonly kind: "docker" | "external";
+	/** Appended to refusals of things this run did not create. */
+	readonly recoveryHint: string;
+	/** Fails fast, before the lock, when this source cannot be used. */
+	assertAvailable(): Promise<void>;
+	/** Reaches a server for the already-guarded name; records anything it starts so release() can undo exactly that. */
+	obtain(databaseName: string): Promise<ObtainedServer>;
+	/** Runs before the version check, so a wrong server is reported as such, not as a version mismatch. */
+	verifyIdentity(server: ServerInfo): void;
+	/** Undoes only what obtain() started. */
+	release(): Promise<void>;
+}
+
+export interface ObtainedServer {
+	maintenanceUrl: string;
+	databaseUrl: string;
+	/** Image reference whose tag gives the expected PostgreSQL major and PostGIS major.minor. */
+	expectedImage: string;
+	startedContainer: boolean;
+}
+
 export interface ProvisionConfig {
 	databaseName: string;
 	migrationsFolder: string;
-	user: string;
-	password: string;
-	containerPort: number;
-	startWaitTimeoutSeconds: number;
 	readyTimeoutMs: number;
-	/** `cluster_name` the dedicated server is configured with. */
-	clusterName: string;
-	/** Printed whenever the run refuses to touch something it did not create. */
-	resetCommand: string;
 }
 
 export interface ProvisionDeps {
-	runtime: ContainerRuntime;
+	source: ServerSource;
 	admin: PostgresAdmin;
 	lock: RunLock;
 }
 
 export interface ProvisionedRealDb {
 	databaseUrl: string;
+	serverKind: ServerSource["kind"];
 	startedContainer: boolean;
 	createdDatabase: boolean;
 	teardown(): Promise<void>;
@@ -73,10 +89,10 @@ export interface ProvisionedRealDb {
 export const REALDB_GUARD_LABELS = { operation: "real-DB test" };
 
 export class RealDbJournalMismatchError extends Error {
-	constructor(dbName: string, reason: string, resetCommand: string) {
+	constructor(dbName: string, reason: string, recoveryHint: string) {
 		super(
 			`Test database "${dbName}" was migrated from a different checkout: ${reason}. ` +
-				`It was not created by this run, so it is not dropped. ${resetHint(resetCommand)}`,
+				`It was not created by this run, so it is not dropped. ${recoveryHint}`,
 		);
 		this.name = "RealDbJournalMismatchError";
 	}
@@ -87,34 +103,25 @@ export async function provisionRealDb(
 	config: ProvisionConfig,
 	deps: ProvisionDeps,
 ): Promise<ProvisionedRealDb> {
-	const { runtime, admin, lock } = deps;
+	const { source, admin, lock } = deps;
 	assertSafeTestDatabaseName(config.databaseName, REALDB_GUARD_LABELS);
-	await runtime.assertAvailable();
+	await source.assertAvailable();
 	lock.acquire();
 
-	const owned = { startedContainer: false, createdDatabase: false };
+	const owned = { createdDatabase: false };
 	let maintenanceUrl = "";
 	const cleanup = () =>
 		releaseOwned(deps, config.databaseName, maintenanceUrl, owned);
 
 	try {
-		const pinned = await runtime.pinnedImage();
-		if (
-			!reuseOrRefuse(await runtime.serviceState(), pinned, config.resetCommand)
-		) {
-			// Set first: a failed `up` can still leave a container behind.
-			owned.startedContainer = true;
-			await runtime.startService(config.startWaitTimeoutSeconds);
-		}
-
-		const port = await runtime.publishedPort(config.containerPort);
-		maintenanceUrl = connectionUrl(config, port, "postgres");
-		const databaseUrl = connectionUrl(config, port, config.databaseName);
+		const server = await source.obtain(config.databaseName);
+		maintenanceUrl = server.maintenanceUrl;
+		const { databaseUrl } = server;
 
 		await admin.waitUntilReady(maintenanceUrl, config.readyTimeoutMs);
-		const server = await admin.serverInfo(maintenanceUrl);
-		assertDedicatedServer(server, port, config);
-		assertVersions(pinned, server);
+		const info = await admin.serverInfo(maintenanceUrl);
+		source.verifyIdentity(info);
+		assertVersions(server.expectedImage, info);
 
 		if (await admin.databaseExists(maintenanceUrl, config.databaseName)) {
 			const reason = await admin.journalMismatch(
@@ -125,7 +132,7 @@ export async function provisionRealDb(
 				throw new RealDbJournalMismatchError(
 					config.databaseName,
 					reason,
-					config.resetCommand,
+					source.recoveryHint,
 				);
 			}
 		} else {
@@ -137,7 +144,9 @@ export async function provisionRealDb(
 		let tearingDown: Promise<void> | undefined;
 		return {
 			databaseUrl,
-			...owned,
+			serverKind: source.kind,
+			startedContainer: server.startedContainer,
+			createdDatabase: owned.createdDatabase,
 			teardown: () =>
 				(tearingDown ??= cleanup().then((errors) => {
 					if (errors.length) throw combineErrors(errors);
@@ -148,49 +157,12 @@ export async function provisionRealDb(
 	}
 }
 
-/** True to reuse a running pinned container; throws if it runs anything else, which is not ours to replace. */
-function reuseOrRefuse(
-	state: ServiceState,
-	pinned: string,
-	resetCommand: string,
-): boolean {
-	if (state.status === "transitional") {
-		throw new Error(
-			`The real-DB test container is "${state.state}", so it is neither reused nor started. ` +
-				`It was not started by this run, so it is left alone. ${resetHint(resetCommand)}`,
-		);
-	}
-	if (state.status !== "running") return false;
-	if (state.image === pinned) return true;
-	throw new Error(
-		`The real-DB test container is running image "${state.image}", expected "${pinned}" (a sha256 ID usually means the tag was re-pulled). ` +
-			`It was not started by this run, so it is left alone. ${resetHint(resetCommand)}`,
-	);
-}
-
-/** The port could belong to another server (another Docker context, another local Postgres). */
-function assertDedicatedServer(
-	server: ServerInfo,
-	port: number,
-	config: ProvisionConfig,
-): void {
-	if (server.clusterName === config.clusterName) return;
-	throw new Error(
-		`The server on 127.0.0.1:${port} has cluster_name "${server.clusterName}", expected "${config.clusterName}": ` +
-			`it is not the real-DB test server, so nothing is created or migrated on it. ${resetHint(config.resetCommand)}`,
-	);
-}
-
-function resetHint(resetCommand: string): string {
-	return `Reset the test service (from the repository root) with:\n  ${resetCommand}`;
-}
-
 /** Each step runs even if an earlier one fails; the lock is always released last. */
 async function releaseOwned(
-	{ runtime, admin, lock }: ProvisionDeps,
+	{ source, admin, lock }: ProvisionDeps,
 	databaseName: string,
 	maintenanceUrl: string,
-	owned: { startedContainer: boolean; createdDatabase: boolean },
+	owned: { createdDatabase: boolean },
 ): Promise<unknown[]> {
 	const errors: unknown[] = [];
 	const attempt = async (step: () => Promise<void> | void) => {
@@ -206,7 +178,7 @@ async function releaseOwned(
 			return admin.dropDatabase(maintenanceUrl, databaseName);
 		});
 	}
-	if (owned.startedContainer) await attempt(() => runtime.removeService());
+	await attempt(() => source.release());
 	await attempt(() => lock.release());
 	return errors;
 }
@@ -243,13 +215,26 @@ function assertVersions(pinnedImage: string, actual: ServerInfo): void {
 	}
 }
 
-function connectionUrl(
-	config: ProvisionConfig,
-	port: number,
-	database: string,
-): string {
-	const user = encodeURIComponent(config.user);
-	const password = encodeURIComponent(config.password);
-	// Literal 127.0.0.1: on Windows `localhost` may resolve to ::1 first, but the port is IPv4-only.
-	return `postgresql://${user}:${password}@127.0.0.1:${port}/${database}`;
+/** Vitest only gets the teardown if setup returns, so a later failure must release what was provisioned. */
+export async function handOverOrTearDown<T>(
+	db: { teardown(): Promise<void> },
+	step: () => T | Promise<T>,
+): Promise<T> {
+	try {
+		return await step();
+	} catch (error) {
+		try {
+			await db.teardown();
+		} catch (teardownError) {
+			throw new AggregateError(
+				[error, teardownError],
+				"Real-DB setup failed after provisioning, and so did its cleanup: " +
+					[error, teardownError]
+						.map((e) => (e instanceof Error ? e.message : String(e)))
+						.join(" | "),
+				{ cause: error },
+			);
+		}
+		throw error;
+	}
 }

@@ -5,6 +5,8 @@ import {
 	CommandError,
 	DockerComposeRuntime,
 	execFileRunner,
+	readComposeServiceImage,
+	REALDB_COMPOSE_FILE,
 	type CommandOptions,
 	type CommandRunner,
 } from "../../integration-realdb/provisioning/dockerComposeRuntime";
@@ -31,6 +33,28 @@ function fakeRunner(respond: Responder = () => "") {
 		return { stdout: out, stderr: "" };
 	};
 	return { run, calls };
+}
+
+async function availabilityError(run: CommandRunner): Promise<string> {
+	const err = await new DockerComposeRuntime({ run })
+		.assertAvailable()
+		.catch((e: unknown) => e);
+	if (!(err instanceof Error))
+		throw new Error("expected assertAvailable to reject");
+	return err.message;
+}
+
+/** One message naming both routes, the Docker reason and both fixes. */
+function expectBothRoutes(message: string, reason: RegExp, dockerFix: RegExp) {
+	expect(message).toMatch(
+		/^test:run3 has no database: REALDB_TEST_DATABASE_URL is not set or empty \(external mode not used\), and Docker is unavailable: /,
+	);
+	expect(message).toMatch(reason);
+	expect(message).toMatch(/Fix one: /);
+	expect(message).toMatch(dockerFix);
+	expect(message).toMatch(
+		/or export REALDB_TEST_DATABASE_URL=postgresql:\/\/\S+_test in your shell or CI/,
+	);
 }
 
 /** Responds by matching the compose subcommand, i.e. the arg after `-f <file>`. */
@@ -256,7 +280,7 @@ describe("DockerComposeRuntime", () => {
 			expect(calls[1].args).toEqual(["compose", "version"]);
 		});
 
-		it("reports a missing CLI with how to install Docker", async () => {
+		it("Docker CLI is not installed: reports a missing CLI with how to install Docker", async () => {
 			const { run } = fakeRunner(
 				() =>
 					new CommandError("spawn docker ENOENT", { spawnErrorCode: "ENOENT" }),
@@ -265,9 +289,14 @@ describe("DockerComposeRuntime", () => {
 			await expect(
 				new DockerComposeRuntime({ run }).assertAvailable(),
 			).rejects.toThrow(/Docker CLI not found on PATH.*install Docker/is);
+			expectBothRoutes(
+				await availabilityError(run),
+				/Docker CLI not found on PATH/,
+				/install Docker Desktop \(Windows\/macOS\) or Docker Engine \(Linux\)/,
+			);
 		});
 
-		it("reports a stopped engine with how to start it", async () => {
+		it("Docker engine is not running: reports a stopped engine with how to start it", async () => {
 			const { run } = fakeRunner(
 				() =>
 					new CommandError("failed", {
@@ -279,9 +308,16 @@ describe("DockerComposeRuntime", () => {
 			await expect(
 				new DockerComposeRuntime({ run }).assertAvailable(),
 			).rejects.toThrow(/Docker engine not running.*start Docker/is);
+			const message = await availabilityError(run);
+			expectBothRoutes(
+				message,
+				/Docker engine not running or not reachable/,
+				/start Docker Desktop or the Docker service/,
+			);
+			expect(message).toMatch(/\nCannot connect to the Docker daemon$/);
 		});
 
-		it("reports a missing Compose v2 plugin with how to install it", async () => {
+		it("Docker Compose v2 is not available: reports a missing Compose v2 plugin with how to install it", async () => {
 			const { run } = fakeRunner((args) =>
 				args[0] === "compose"
 					? new CommandError("failed", {
@@ -294,7 +330,29 @@ describe("DockerComposeRuntime", () => {
 			await expect(
 				new DockerComposeRuntime({ run }).assertAvailable(),
 			).rejects.toThrow(/Compose v2 required.*install/is);
+			const message = await availabilityError(run);
+			expectBothRoutes(
+				message,
+				/Docker Compose v2 required/,
+				/install the Docker Compose v2 plugin/,
+			);
+			expect(message).toMatch(/\ndocker: 'compose' is not a docker command\.$/);
 		});
+	});
+});
+
+describe("readComposeServiceImage", () => {
+	it("reads the db service's pinned image from the compose file without any docker command", () => {
+		expect(readComposeServiceImage(REALDB_COMPOSE_FILE, "db")).toBe(
+			"postgis/postgis:17-3.5",
+		);
+		expect(REALDB_COMPOSE_FILE).toBe(composeFile);
+	});
+
+	it("names the service and the file when the service has no image", () => {
+		expect(() => readComposeServiceImage(REALDB_COMPOSE_FILE, "nope")).toThrow(
+			/"nope"[\s\S]*docker-compose\.realdb-test\.yml/,
+		);
 	});
 });
 

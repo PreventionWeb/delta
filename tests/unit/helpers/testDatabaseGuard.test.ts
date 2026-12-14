@@ -34,7 +34,7 @@ describe("assertSafeTestDatabaseName", () => {
 			'Invalid database identifier "bad-name" in PLAYWRIGHT_DATABASE_URL.',
 		);
 		expect(() => assertSafeTestDatabaseName("delta", labels)).toThrow(
-			'Refusing destructive E2E operation on non-test database "delta". Database name must end with _test, _e2e, or _playwright.',
+			'Refusing destructive E2E operation on non-test database "delta" in PLAYWRIGHT_DATABASE_URL. Database name must end with _test, _e2e, or _playwright.',
 		);
 	});
 
