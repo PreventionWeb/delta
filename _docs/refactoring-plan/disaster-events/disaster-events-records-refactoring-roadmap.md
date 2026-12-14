@@ -203,8 +203,10 @@ planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern 
 Implemented in OpenSpec change `test-realdb-self-provisioning` (archived as
 `openspec/changes/archive/2026-12-14-test-realdb-self-provisioning/`, branch
 `test/realdb-self-provisioning`, pending merge).
-`test:run3` now needs only Docker: it reuses or starts the dedicated `docker-compose.realdb-test.yml`
-service (pinned to `docker-compose.yml`'s PostGIS image), creates the test database if missing,
+`test:run3` now needs Docker, or an existing server named by `REALDB_TEST_DATABASE_URL` in the
+shell or CI job (OpenSpec change `test-realdb-external-database`). With Docker it reuses or starts
+the dedicated `docker-compose.realdb-test.yml` service (pinned to `docker-compose.yml`'s PostGIS
+image). In both modes it creates the test database if missing,
 runs the real migrations and cleans up only what the run created. See
 `_docs/code-structure/testing.md`. Before this, it needed a pre-existing database reached through a
 Linux socket (`.env.test`), so it could not run on Windows, and 0-early's pins live in that tier.

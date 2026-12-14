@@ -166,8 +166,10 @@ The project has three test layers:
 yarn test:run2
 ```
 
-- **Real-DB integration tests** (Vitest against real PostgreSQL). Needs only a running Docker
-  engine: the tier starts its own PostGIS container and test database, and cleans up what it created
+- **Real-DB integration tests** (Vitest against real PostgreSQL). Needs a running Docker engine:
+  the tier starts its own PostGIS container and test database, and cleans up what it created. Or
+  set `REALDB_TEST_DATABASE_URL` in the shell or CI job (never in a `.env` file) to use an existing
+  PostgreSQL 17 + PostGIS 3.5 server instead
   (see [`_docs/code-structure/testing.md`](_docs/code-structure/testing.md)):
 
 ```bash
