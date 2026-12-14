@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { assertSafeTestDatabaseName } from "../../helpers/testDatabaseGuard";
 
 export interface PlaywrightDbConfig {
 	databaseUrl: string;
@@ -11,8 +12,6 @@ export interface PlaywrightDbConfig {
 	password: string;
 }
 
-const SAFE_IDENTIFIER_RE = /^[a-zA-Z0-9_]+$/;
-const TEST_DB_SUFFIX_RE = /_(test|e2e|playwright)$/;
 const DEFAULT_MARKER_PATH = path.join(
 	os.tmpdir(),
 	"delta-playwright-db-created.json",
@@ -40,17 +39,10 @@ export function resolvePlaywrightDatabaseConfig(
 	}
 
 	const dbName = decodeURIComponent(url.pathname.slice(1));
-	if (!dbName || !SAFE_IDENTIFIER_RE.test(dbName)) {
-		throw new Error(
-			`Invalid database identifier "${dbName}" in PLAYWRIGHT_DATABASE_URL.`,
-		);
-	}
-
-	if (!TEST_DB_SUFFIX_RE.test(dbName)) {
-		throw new Error(
-			`Refusing destructive E2E operation on non-test database "${dbName}". Database name must end with _test, _e2e, or _playwright.`,
-		);
-	}
+	assertSafeTestDatabaseName(dbName, {
+		operation: "E2E",
+		source: "PLAYWRIGHT_DATABASE_URL",
+	});
 
 	const parsedPort = url.port ? Number.parseInt(url.port, 10) : 5432;
 	const port = Number.isFinite(parsedPort) ? parsedPort : 5432;
