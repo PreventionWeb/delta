@@ -166,11 +166,11 @@ The project has three test layers:
 yarn test:run2
 ```
 
-- **Real-DB integration tests** (Vitest against a live PostgreSQL instance):
+- **Real-DB integration tests** (Vitest against real PostgreSQL). Needs only a running Docker
+  engine: the tier starts its own PostGIS container and test database, and cleans up what it created
+  (see [`_docs/code-structure/testing.md`](_docs/code-structure/testing.md)):
 
 ```bash
-cp example.env.test .env.test
-# configure .env.test with a test database URL
 yarn test:run3
 ```
 

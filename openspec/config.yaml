@@ -33,7 +33,7 @@ context: |
 
   Testing infrastructure:
   - yarn test:run2  — Vitest + PGlite integration tests (no external DB needed). PRIMARY test suite.
-  - yarn test:run3  — Vitest integration tests against real PostgreSQL (needs .env.test).
+  - yarn test:run3  — Vitest integration tests against real PostgreSQL (needs Docker; provisions its own database).
   - yarn test:dom   — Vitest + jsdom component interaction tests (vitest.dom.config.ts).
   - yarn test:e2e   — Playwright end-to-end tests (expects PORT=4000).
   - yarn vitest run path/to/test.ts  — Run a single test file.

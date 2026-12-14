@@ -11,7 +11,10 @@
   `@testing-library/react` + `user-event`). A test opts into the `"dom"` project purely by naming
   itself `*.dom.test.{ts,tsx}`. No PostgreSQL setup required. See `.github/copilot-instructions.md`'s
   test infrastructure table for why the two projects can't share Vite plugins.
-- `yarn test:run3` — Vitest against real PostgreSQL (configured in `.env.test`). Used for integration tests of route loaders/actions.
+- `yarn test:run3` — Vitest against real PostgreSQL. Needs only a running Docker engine: the tier
+  provisions its own PostGIS container and test database (see
+  [test:run3](#testrun3-vitest--real-postgresql)). Used for integration tests of route
+  loaders/actions.
 - `yarn test:e2e` — Playwright end-to-end tests against a running app.
 
 ### What each command tests
@@ -82,6 +85,9 @@ yarn vitest run -t "test name pattern"
 yarn vitest run --config vitest.integration-realdb.config.ts path/to/test.ts
 ```
 
+The `--config` flag is what registers the tier's `globalSetup`, so a single file is provisioned and
+cleaned up exactly like a full run.
+
 ## Test locations
 
 **test:run1** (`*_test.ts` files):
@@ -151,14 +157,76 @@ describe("isValidUUID", () => {
 
 ## test:run3 (Vitest + real PostgreSQL)
 
-Uses Vitest against a real PostgreSQL instance:
+Uses Vitest against a real PostgreSQL instance that the tier provisions itself:
 
-- Setup: `tests/integration-realdb/setup.ts`
+- Global setup: `tests/integration-realdb/globalSetup.ts` (provisioning, once per run)
+- Per-file setup: `tests/integration-realdb/setup.ts`
 - Includes: `tests/integration-realdb/**/*.test.{ts,tsx}`
-- Requires `.env.test` with `DATABASE_URL`
 - Tests route loaders/actions directly (not via HTTP requests)
 - Mocks session/auth but uses real database operations
 - Supports PostGIS and database extensions
+
+### Prerequisite: Docker only
+
+A running Docker engine with Docker Compose v2 (Docker Desktop on Windows/macOS, Docker Engine on
+Linux). No PostgreSQL install, database URL or `.env.test` edit is needed. If Docker is missing or
+stopped, the run fails before any test file executes, with a message saying how to fix it.
+
+### What a run does
+
+1. Checks that Docker and Compose v2 are available, then takes a run lock
+   (`<os temp dir>/delta-realdb-test.lock`).
+2. Reuses the `delta-realdb-test-db` container if it is already running the pinned image. If it is
+   running a different image the run stops (see Troubleshooting); otherwise it starts the container
+   from `docker-compose.realdb-test.yml` (compose project `delta-realdb-test`, image pinned to
+   `docker-compose.yml`'s `db` image, data on tmpfs). It never touches the dev stack (container
+   `delta-local-db`).
+3. Connects over TCP to `127.0.0.1`, checks that the server is the test service (its
+   `cluster_name` is `delta-realdb-test`), and checks the PostgreSQL major and PostGIS major.minor
+   versions against the image tag.
+4. Creates the `delta_realdb_test` database if it does not exist, then runs the real migrations
+   from `app/drizzle/migrations` into `public."__drizzle_migrations__"` (the `yarn dbsync`
+   journal).
+5. Sets `DATABASE_URL` in every worker to the provisioned URL, overriding the shell and
+   `.env.test`.
+6. Runs the test files one at a time (`fileParallelism: false`); they share the one database.
+7. At the end, drops the database only if this run created it, and stops and removes the container
+   only if this run started it, then releases the lock.
+
+The test database name passes the same `_test`/`_e2e`/`_playwright` guard as the E2E tier
+(`tests/helpers/testDatabaseGuard.ts`).
+
+### Host port
+
+The container publishes `127.0.0.1:45432`. If that port is taken, set `DELTA_REALDB_TEST_PORT` in
+the shell before running (see `example.env.test`).
+
+### Leftovers and reset
+
+A run that is killed (Ctrl+C, crash) can leave the container running and the database present.
+The next run reuses both and, because it did not create them, leaves them in place. A leftover
+database whose migration journal does not match the checkout (for example after a branch switch)
+is refused, not migrated. To reset, run from the repository root:
+
+```bash
+docker compose -p delta-realdb-test -f docker-compose.realdb-test.yml down
+```
+
+This is safe: the project is dedicated to this tier, and the data lives on tmpfs.
+
+### Troubleshooting
+
+- **"Another real-DB test run (pid N) is in progress"** — another `test:run3` holds the lock. Wait
+  for it, or, if no run is active, delete the lock file named in the message. A lock whose process
+  has exited is reclaimed automatically. If the message names `delta-realdb-test.lock.reclaim`, a
+  run was killed while reclaiming; delete that file.
+- **"has cluster_name X, expected "delta-realdb-test""** — something other than the test service
+  answered on the port (another Docker context, or a test container created before this check
+  existed). Use the reset command above.
+- **"running image X, expected Y"** — the test container is from an older image pin. Use the reset
+  command above.
+- **First run is slow or times out** — the image is being pulled. Pull it first with
+  `docker compose -p delta-realdb-test -f docker-compose.realdb-test.yml pull`.
 
 Test structure:
 
@@ -274,15 +342,20 @@ describe("route loader", () => {
 
 ## Test database requirements
 
-### test:run1 and test:run3
+### test:run1
 
-Both require a PostgreSQL database. Configure in `.env.test`:
+Requires a PostgreSQL database. Configure in `.env.test`:
 
 ```bash
 DATABASE_URL=postgresql://user:pass@localhost:5432/testdb1
 ```
 
 The database should be created before running tests. Tests will create/cleanup data within transactions where possible.
+
+### test:run3
+
+Needs only Docker; it provisions and migrates its own database and ignores `DATABASE_URL` from
+`.env.test` and the shell. See [test:run3](#testrun3-vitest--real-postgresql).
 
 ### test:run2
 
