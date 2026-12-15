@@ -2,10 +2,22 @@
 // Loads JSON translation files by lang code
 // Fallbacks to English (en) and provided msg
 
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "fs";
 // import { fileURLToPath } from "url";
 import { join } from "path";
-import { TParams, Translation, TranslationGetter } from "~/utils/translator";
+import {
+	parseLanguageAndDebugFlag,
+	TParams,
+	Translation,
+	TranslationGetter,
+} from "~/utils/translator";
+import {
+	getScopesForKey,
+	isServerOnlyTranslationKey,
+	TranslationScope,
+} from "~/utils/i18n-scopes";
+import { createScopedTranslationScript } from "~/frontend/translations";
 import path from "path";
 
 const __dirname = path.resolve(process.cwd());
@@ -88,6 +100,63 @@ export function loadTranslations(lang: string): Record<string, Translation> {
 	}
 
 	return result;
+}
+
+export type ScopedTranslationBundle = {
+	translations: Record<string, Translation>;
+	json: string;
+	js: string;
+	version: string;
+};
+
+const scopedBundleCache = new Map<string, ScopedTranslationBundle>();
+
+export function loadScopedTranslations(
+	lang: string,
+	scope: TranslationScope,
+): ScopedTranslationBundle {
+	const { baseLang } = parseLanguageAndDebugFlag(lang);
+	const cacheKey = `${baseLang}:${scope}`;
+	const cached = scopedBundleCache.get(cacheKey);
+	if (cached) {
+		return cached;
+	}
+
+	const full = loadTranslations(baseLang);
+	const scoped: Record<string, Translation> = {};
+
+	for (const [key, value] of Object.entries(full)) {
+		if (isServerOnlyTranslationKey(key)) {
+			continue;
+		}
+		if (getScopesForKey(key).includes(scope)) {
+			scoped[key] = value;
+		}
+	}
+
+	const json = JSON.stringify(scoped);
+	const version = createHash("sha256").update(json).digest("hex").slice(0, 12);
+	const js = createScopedTranslationScript(baseLang, scope, version, scoped);
+	const bundle: ScopedTranslationBundle = {
+		translations: scoped,
+		json,
+		js,
+		version,
+	};
+
+	scopedBundleCache.set(cacheKey, bundle);
+	return bundle;
+}
+
+export function getScopeVersions(
+	lang: string,
+	scopes: readonly TranslationScope[],
+): Record<string, string> {
+	const versions: Record<string, string> = {};
+	for (const scope of scopes) {
+		versions[scope] = loadScopedTranslations(lang, scope).version;
+	}
+	return versions;
 }
 
 type RawEntry = {

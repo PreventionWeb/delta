@@ -26,7 +26,7 @@ DB_HOST=${DB_HOST:-localhost}
 echo
 
 # Run SQL upgrade script and stop on first SQL error
-if ! psql -U "$PGUSERNAME" -d "$DB_NAME" -h "$DB_HOST" --set ON_ERROR_STOP=on -f "dts_database/upgrade_database.sql"; then
+if ! psql -U "$PGUSERNAME" -d "$DB_NAME" -h "$DB_HOST" --single-transaction --set ON_ERROR_STOP=on -f "dts_database/upgrade_database.sql"; then
   echo
   echo "Database upgrade failed."
   exit 1

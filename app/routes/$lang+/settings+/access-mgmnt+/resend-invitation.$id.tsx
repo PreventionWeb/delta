@@ -38,7 +38,7 @@ export const meta: MetaFunction = ({ params }) => {
             title: htmlTitle(
                 ctx,
                 ctx.t({
-                    code: "admin.resend_email",
+                    code: "access_management.resend_email",
                     msg: "Resend invitation email",
                 }),
             ),
@@ -139,7 +139,7 @@ export default function ResendInvitationRoute() {
             visible
             modal
             header={ctx.t({
-                code: "admin.resend_email",
+                code: "access_management.resend_email",
                 msg: "Resend invitation email",
             })}
             onHide={() => navigate(ctx.url("/settings/access-mgmnt/"))}
@@ -148,7 +148,7 @@ export default function ResendInvitationRoute() {
             <Form method="post" className="flex flex-col gap-4">
                 <p>
                     {ctx.t({
-                        code: "admin.resend_email",
+                        code: "access_management.resend_email",
                         msg: "Resend invitation email",
                     })}
                 </p>
@@ -164,7 +164,7 @@ export default function ResendInvitationRoute() {
                     <Button
                         type="submit"
                         label={ctx.t({
-                            code: "admin.resend_email",
+                            code: "access_management.resend_email",
                             msg: "Resend invitation email",
                         })}
                         icon="pi pi-envelope"

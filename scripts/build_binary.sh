@@ -35,9 +35,10 @@ yarn build
 next_step "Copying build folder into dts_shared_binary"
 cp -r build dts_shared_binary/
 
-# Step 5: Copy package.json into dts_shared_binary
-next_step "Copying package.json into dts_shared_binary"
+# Step 5: Copy package.json and yarn.lock into dts_shared_binary
+next_step "Copying package.json and yarn.lock into dts_shared_binary"
 cp -f package.json dts_shared_binary/package.json
+cp -f yarn.lock dts_shared_binary/yarn.lock
 
 # Step 6: Copy example.env into dts_shared_binary as .env
 next_step "Copying example.env into dts_shared_binary as .env"
@@ -47,6 +48,7 @@ cp -f example.env dts_shared_binary/.env
 next_step "Copying dts_db_schema.sql schema into dts_database"
 cp -f scripts/dts_database/dts_db_schema.sql dts_shared_binary/dts_database/dts_db_schema.sql
 cp -f scripts/dts_database/upgrade_database.sql dts_shared_binary/dts_database/upgrade_database.sql
+cp -f app/drizzle/migrations/20261209120000_disable_legacy_super_admin_password.sql dts_shared_binary/dts_database/
 cp -f scripts/dts_database/upgrade_from_1.0.0_to_0.1.2.sql dts_shared_binary/dts_database/upgrade_from_1.0.0_to_0.1.2.sql
 cp -f scripts/dts_database/upgrade_from_0.1.2_to_0.1.3.sql dts_shared_binary/dts_database/upgrade_from_0.1.2_to_0.1.3.sql
 cp -f scripts/dts_database/upgrade_from_0.1.3_to_0.2.0.sql dts_shared_binary/dts_database/upgrade_from_0.1.3_to_0.2.0.sql
@@ -56,6 +58,7 @@ cp -f scripts/dts_database/upgrade_from_0.2.2_to_0.2.3.sql dts_shared_binary/dts
 cp -f scripts/dts_database/upgrade_from_0.2.3_to_0.3.0.sql dts_shared_binary/dts_database/upgrade_from_0.2.3_to_0.3.0.sql
 cp -f scripts/dts_database/upgrade_from_0.3.0_to_0.3.1.sql dts_shared_binary/dts_database/upgrade_from_0.3.0_to_0.3.1.sql
 cp -f scripts/dts_database/upgrade_from_0.3.1_to_0.3.3.sql dts_shared_binary/dts_database/upgrade_from_0.3.1_to_0.3.3.sql
+cp -f scripts/dts_database/upgrade_from_0.3.3_to_0.3.4.sql dts_shared_binary/dts_database/upgrade_from_0.3.3_to_0.3.4.sql
 
 # Step 8: Copy shell and batch scripts into dts_shared_binary
 next_step "Copying shell scripts into dts_shared_binary"

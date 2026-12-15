@@ -649,7 +649,7 @@
     },
     {
         "id": "asset.name.601b203a-e7ea-4ec8-ad40-a4d9dbfa4ba9.e39f6c",
-        "translation": "Shkolla e mesme"
+        "translation": "Shkollë e mesme"
     },
     {
         "id": "asset.name.609feae0-20c1-473c-9548-2df54a505049.d198ef",
@@ -2041,11 +2041,11 @@
     },
     {
         "id": "hip_cluster.name.1057.8abb82",
-        "translation": "Metalet e rënda \u0026 elementët gjurmë"
+        "translation": "Metalet e rënda & elementët gjurmë"
     },
     {
         "id": "hip_cluster.name.1058.8de84f",
-        "translation": "Rreziqe kimike në ushqim dhe ushqim për kafshë"
+        "translation": "Rreziqe kimike në kimike në ushqimet për njerëzit dhe ushqimet për kafshët"
     },
     {
         "id": "hip_cluster.name.1060.346cde",
@@ -2053,7 +2053,7 @@
     },
     {
         "id": "hip_cluster.name.1061.bdd672",
-        "translation": "Kancerogjenë"
+        "translation": "Substanca kancerogjene"
     },
     {
         "id": "hip_cluster.name.1063.697a96",
@@ -2065,7 +2065,7 @@
     },
     {
         "id": "hip_cluster.name.1067.e670a7",
-        "translation": "Jashtë tokësore (mbi tokësor)"
+        "translation": "Jashtë tokësor (mbi tokësor)"
     },
     {
         "id": "hip_cluster.name.1068.60d7d6",
@@ -2105,7 +2105,7 @@
     },
     {
         "id": "hip_cluster.name.1078.995e8f",
-        "translation": "Tokësor"
+        "translation": "Të lidhura me tokën"
     },
     {
         "id": "hip_cluster.name.1079.d3d0d3",
@@ -2113,19 +2113,19 @@
     },
     {
         "id": "hip_cluster.name.1080.014659",
-        "translation": "Konflikt"
+        "translation": "Konflikt / Përplasje"
     },
     {
         "id": "hip_cluster.name.1081.93011a",
-        "translation": "Pas konfliktit"
+        "translation": "Pas konfliktit / Pas përfundimit të konfliktit"
     },
     {
         "id": "hip_cluster.name.1082.37c95e",
-        "translation": "Të lidhura me sjelljen"
+        "translation": "Sjellor / I lidhur me sjelljen"
     },
     {
         "id": "hip_cluster.name.1083.b39b73",
-        "translation": "Ekonomik"
+        "translation": "Ekonomik / I lidhur me ekonominë"
     },
     {
         "id": "hip_cluster.name.1084.669c42",
@@ -2141,7 +2141,7 @@
     },
     {
         "id": "hip_cluster.name.1089.9f4c68",
-        "translation": "Dështimi industrial"
+        "translation": "Dështim industrial"
     },
     {
         "id": "hip_cluster.name.1090.f734f9",
@@ -2153,7 +2153,7 @@
     },
     {
         "id": "hip_cluster.name.1742.07f10d",
-        "translation": "Dështimi i tokës"
+        "translation": "Rrëshqitjet e tokës"
     },
     {
         "id": "hip_cluster.name.1743.4f8aad",
@@ -2161,7 +2161,7 @@
     },
     {
         "id": "hip_cluster.name.1833.42b1d2",
-        "translation": "Moti hapësinor"
+        "translation": "Kushtet atmosferike hapësinore"
     },
     {
         "id": "hip_cluster.name.1843.9d9225",
@@ -3385,11 +3385,11 @@
     },
     {
         "id": "sector.name.0eaf22dd-5f77-4b86-a0b6-faa5106d4821.40da9e",
-        "translation": "Ndërsektorial"
+        "translation": "Ndërsektoriale"
     },
     {
         "id": "sector.name.0f260f9c-c8b8-4a71-94c3-883158f540ad.7ca7de",
-        "translation": "Ujë"
+        "translation": "Uji"
     },
     {
         "id": "sector.name.0fc457a4-2c64-4784-a656-c011589b685c.42d3b8",
@@ -3649,7 +3649,7 @@
     },
     {
         "id": "sector.name.3910f40d-b1a1-4ac0-bfa6-52064d7d4e9f.86f8a6",
-        "translation": "Qeverisje"
+        "translation": "Qeverisja"
     },
     {
         "id": "sector.name.392f114b-6bc3-4df1-86bf-025aac84a08f.7edcae",
@@ -3857,7 +3857,7 @@
     },
     {
         "id": "sector.name.5f00c4d2-12e0-4a89-9f35-5bbda1c3d904.93db77",
-        "translation": "Tregti dhe aktivitetet tregtare"
+        "translation": "Tregtia dhe aktivitetet tregtare"
     },
     {
         "id": "sector.name.5fb2ef9c-bd59-449f-acfe-bcc67beed140.8019f1",
@@ -3925,7 +3925,7 @@
     },
     {
         "id": "sector.name.6ac0b833-6218-49d0-9882-827c1b748d7a.76f5ad",
-        "translation": "Strehim"
+        "translation": "Strehimi"
     },
     {
         "id": "sector.name.6bfb2641-330f-4c09-a242-6bb391c9e930.520d1b",
@@ -3945,7 +3945,7 @@
     },
     {
         "id": "sector.name.6f03a917-ec56-4a4b-bf48-16485f6a8ad4.2b8675",
-        "translation": "Punësimi, mjete jetese dhe mbrojtja sociale"
+        "translation": "Punësimi, mjetet e jetesës dhe mbrojtja sociale"
     },
     {
         "id": "sector.name.729638b3-0f11-45b1-9a0d-4b807952f98b.6c5b14",
@@ -4029,7 +4029,7 @@
     },
     {
         "id": "sector.name.7d5c9d4f-2e3d-45a1-b8f7-9d31a5f4c82a.8b5b05",
-        "translation": "Produktive"
+        "translation": "Sektori prodhues"
     },
     {
         "id": "sector.name.7d5ec14a-e56c-4c3f-b42c-ff7fab53479a.ef80d8",
@@ -4217,7 +4217,7 @@
     },
     {
         "id": "sector.name.a48d6f2e-16e4-4976-8c25-5c8b1788232f.51d7a2",
-        "translation": "Kulturë"
+        "translation": "Kultura"
     },
     {
         "id": "sector.name.a4c97a9f-2fb1-4210-a989-b8a9289d0610.03e120",
@@ -4281,7 +4281,7 @@
     },
     {
         "id": "sector.name.adcd0b72-1c9f-40ec-9267-d91a2ff2b08a.5ddaf7",
-        "translation": "Kanalizimi dhe shërbimet sanitare"
+        "translation": "Kanalizimet dhe shërbimet sanitare"
     },
     {
         "id": "sector.name.aeb21813-7ffd-4a89-b046-2570b3ddb8ab.6f34ac",
@@ -4397,7 +4397,7 @@
     },
     {
         "id": "sector.name.c53f7189-4fcb-4f32-bb15-2ae88269a0b2.1b23c0",
-        "translation": "Infrastrukturat"
+        "translation": "Infrastruktura"
     },
     {
         "id": "sector.name.c5d64ff0-3e4b-466a-af5b-251aa35b573f.0eb3c6",
@@ -4545,7 +4545,7 @@
     },
     {
         "id": "sector.name.d7a01519-19c4-4fbb-9c66-64d4a002ebf8.8ec691",
-        "translation": "Menaxhimi i rrezikut nga fatkeqësitë"
+        "translation": "Menaxhimi i riskut nga fatkeqësitë"
     },
     {
         "id": "sector.name.d95559cc-7b6b-49f2-badb-18e976e888de.36c502",
@@ -4697,7 +4697,7 @@
     },
     {
         "id": "sector.name.e9f80a3c-84b4-4fa6-92a0-324ae34f81fd.8d1e9e",
-        "translation": "Informacion dhe Komunikimi"
+        "translation": "Informacioni dhe Komunikimi"
     },
     {
         "id": "sector.name.ed2b7a44-fd4b-46b4-9c86-98d1a4a1d15f.982cdd",
@@ -4765,7 +4765,7 @@
     },
     {
         "id": "sector.name.fa1b8e2c-8c43-4a18-9d24-5dbd1e4a6e9c.f1b750",
-        "translation": "Shoqërore"
+        "translation": "Sektori shoqëror"
     },
     {
         "id": "sector.name.fa57c7e9-865d-44a0-af80-bc7740775077.b9eb32",
