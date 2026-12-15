@@ -78,4 +78,13 @@ SELECT (version_no='0.3.1') AS is_version_0_3_1 FROM dts_system_info LIMIT 1 \gs
     \ir upgrade_from_0.3.1_to_0.3.3.sql
 \endif
 
+-- ================================
+-- Upgrade 0.3.3 -> 0.3.4
+-- ================================
+SELECT (version_no='0.3.3') AS is_version_0_3_3 FROM dts_system_info LIMIT 1 \gset
+\if :is_version_0_3_3
+    \echo Upgrading from 0.3.3 to 0.3.4...
+    \ir upgrade_from_0.3.3_to_0.3.4.sql
+\endif
+
 \ir 20261209120000_disable_legacy_super_admin_password.sql
