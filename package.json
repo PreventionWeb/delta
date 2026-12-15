@@ -1,6 +1,6 @@
 {
 	"name": "undrr-delta",
-	"version": "0.3.3",
+	"version": "0.3.4",
 	"description": "desc",
 	"type": "module",
 	"main": "vite.config.js",
