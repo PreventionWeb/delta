@@ -35,9 +35,10 @@ yarn build
 next_step "Copying build folder into dts_shared_binary"
 cp -r build dts_shared_binary/
 
-# Step 5: Copy package.json into dts_shared_binary
-next_step "Copying package.json into dts_shared_binary"
+# Step 5: Copy package.json and yarn.lock into dts_shared_binary
+next_step "Copying package.json and yarn.lock into dts_shared_binary"
 cp -f package.json dts_shared_binary/package.json
+cp -f yarn.lock dts_shared_binary/yarn.lock
 
 # Step 6: Copy example.env into dts_shared_binary as .env
 next_step "Copying example.env into dts_shared_binary as .env"

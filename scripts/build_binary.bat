@@ -35,8 +35,9 @@ xcopy /E /I /Y build dts_shared_binary\build
 
 
 set /A STEP+=1
-echo === Step !STEP!/%TOTAL_STEPS%!. Copying package.json into dts_shared_binary ===
+echo === Step !STEP!/%TOTAL_STEPS%!. Copying package.json and yarn.lock into dts_shared_binary ===
 copy package.json dts_shared_binary\package.json /Y
+copy yarn.lock dts_shared_binary\yarn.lock /Y
 
 
 set /A STEP+=1
