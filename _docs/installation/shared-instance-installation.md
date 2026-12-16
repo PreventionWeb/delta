@@ -226,11 +226,25 @@ unique password or an approved SSO sign-in. The upgrade disables form login
 for any super-admin password that still matches the old published default.
 It preserves other passwords and does not remove accounts or change SSO.
 
-On the first upgrade of a database with super-admin password accounts, run
-the migration separately from the application using the exact former default
-from your authorized release records. Enter it at a hidden prompt; do not
-paste it into a command, a Compose file, or a permanent environment file.
-For a Drizzle-managed installation, run this from a trusted Bash session:
+The upgrade needs no operator input and runs unattended in Docker, binary and
+Drizzle installations:
+
+- A password that is still exactly as a release seeded it is disabled during
+  the upgrade.
+- The former default is refused at super-admin sign-in on every account, even
+  if it was hashed again with a different salt. Such an account keeps its
+  stored hash until you set a new password.
+
+After the upgrade, confirm that every super admin who uses a password can sign
+in. If one cannot, set a new password as shown below. Do not return to an
+application version older than this one while such an account exists: older
+versions accept the former default.
+
+**Optional sweep.** To also clear independently salted copies of the former
+default from the database, supply the exact former default once. Enter it at a
+hidden prompt; do not paste it into a command, a Compose file, or a permanent
+environment file. From the directory that contains the SQL file (`dts_database`
+in a binary release), use a trusted Bash session and the database owner:
 
 ```bash
 (
@@ -239,28 +253,13 @@ For a Drizzle-managed installation, run this from a trusted Bash session:
 	[ -n "$legacy_password" ] || exit 1
 	export PGOPTIONS="${PGOPTIONS:+$PGOPTIONS }-c delta.legacy_super_admin_password=$legacy_password"
 	unset legacy_password
-	yarn dbsync
+	psql "$DATABASE_URL" --single-transaction --set ON_ERROR_STOP=on \
+		-f 20261209120000_disable_legacy_super_admin_password.sql
 )
 ```
 
-For a binary installation, use the same subshell and replace `yarn dbsync`
-with `psql "$DATABASE_URL" --set ON_ERROR_STOP=on -f ./dts_database/upgrade_database.sql`
-from the release directory. In Docker, pass `PGOPTIONS` by name (`-e PGOPTIONS`)
-to a one-off migration container; do not pass the value to the long-running
-application. Use the database owner over a trusted connection.
-
-If the former default is missing or incorrect when required, the migration
-fails without changing super-admin passwords or marking the credential
-remediation complete. Check the value in your authorized release records and
-retry. If `yarn dbsync` exits without showing the reason, check the PostgreSQL
-error log. Databases without super-admin password accounts and databases
-where remediation is already recorded do not require the input.
-
-After a successful upgrade, verify that any known unchanged account has
-password login disabled before reopening access. If an earlier upgrade
-reported success but left the former default active, rerunning the migration
-will not fix it. Rotate the affected account to a unique password before
-reopening access; do not delete migration records to force a retry.
+An incorrect value is rejected without changing any password or recording the
+sweep as complete, so you can correct it and retry.
 
 To rotate an affected password or recover a disabled account, generate a
 new bcrypt hash as above and update the exact account:

@@ -102,13 +102,13 @@ Verify a standalone release bundle in `./dts_shared_binary` **as-is** in isolate
    - Run `bash /delta/init_website.sh` and verify exit code `0`.
 4. **Test `upgrade_database.sh` (Fail-Closed, Rollback, Positive, Idempotency)**:
    - *If `super_admin_users` contains non-empty password hashes and `delta_migrations.applied` does not yet record `disable_legacy_super_admin_password`*:
-     - **Check A (no `PGOPTIONS`)**: Run `upgrade_database.sh`; verify exit `1` (`Legacy super-admin password check requires operator input`) and verify transactional rollback (`dts_system_info.version_no` and `delta_migrations.applied` remain at pre-upgrade state).
+     - **Check A (no `PGOPTIONS`)**: On a separate restore, run `upgrade_database.sh`; verify exit `0`, that `delta_migrations.applied` contains `disable_published_super_admin_seeds` but not `disable_legacy_super_admin_password`, that untouched published seeds have `password = ''`, and that all other passwords are unchanged. Restore the backup again before Check B.
      - **Check B (wrong `PGOPTIONS`)**: Run `upgrade_database.sh` with a bogus password; verify exit `1` (`Incorrect former default super-admin password`) and full rollback.
      - **Check C (valid `<FORMER_DEFAULT_PASSWORD>` via ephemeral `PGOPTIONS`)**: Verify exit `0`.
    - *Otherwise*: Run `upgrade_database.sh` once and verify exit `0`.
    - **Post-Upgrade DB Checks**:
      - Record **Final DB Version** (`dts_system_info.version_no` — must match `package.json` `"version"`).
-     - Verify `delta_migrations.applied` contains `disable_legacy_super_admin_password`.
+     - Verify `delta_migrations.applied` contains `disable_published_super_admin_seeds`, and also `disable_legacy_super_admin_password` after Check C.
      - Verify `super_admin_users` remediation (any account using the former default has `password = ''`, custom passwords remain `has_password = t`).
      - Confirm all baseline row counts match identically.
    - **Check D (Idempotency)**: Re-run `upgrade_database.sh` without `PGOPTIONS`; verify exit `0` and unchanged `version_no`.

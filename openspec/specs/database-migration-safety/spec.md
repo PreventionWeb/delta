@@ -3,7 +3,8 @@
 ## Purpose
 
 Ensure fresh databases can be initialized without a default super-admin
-credential and upgrades can safely retire the former default password.
+credential and upgrades retire published default passwords without operator
+input.
 
 ## Requirements
 
@@ -20,18 +21,38 @@ creating a super-admin account.
 - **THEN** the command exits successfully, the application schema includes `public.organization`, and the migration ledger records all pending migrations
 - **AND** no super-admin account is created
 
-### Requirement: Reject missing or incorrect upgrade input without completion
+### Requirement: Upgrade without operator input
 
-On the first remediation attempt with password-bearing super-admin accounts,
-the upgrade MUST reject missing or incorrect former default password input.
-Rejection MUST leave credentials unchanged, record no remediation completion,
-and report failure without exposing the supplied value.
+Every supported upgrade path MUST complete without the former default password.
+The upgrade MUST disable super-admin passwords that are byte-identical to a
+published seed, and MUST NOT change any other password. It MUST NOT record the
+optional former-default sweep as complete when that sweep did not run.
 
-#### Scenario: Missing input is rejected
+#### Scenario: Untouched seed is disabled without input
 
-- **GIVEN** an existing database with a password-bearing super-admin account and no recorded remediation
+- **GIVEN** an existing database with an untouched published seed, a rotated password, and an SSO-only super-admin account
 - **WHEN** the upgrade runs without a former default password
-- **THEN** it fails without changing credentials or recording remediation completion
+- **THEN** it succeeds, disables only the untouched seed, and records the seed remediation
+- **AND** the optional sweep is not recorded as complete
+
+### Requirement: Refuse published defaults at super-admin sign-in
+
+Super-admin password sign-in MUST refuse the former default password on any
+account, whatever salt its stored hash uses, and MUST refuse any account whose
+stored hash is a published seed. The response MUST be the same as for a wrong
+password.
+
+#### Scenario: Independently salted former default
+
+- **GIVEN** a super-admin account whose stored hash is an independently salted copy of the former default
+- **WHEN** someone signs in with the former default password
+- **THEN** sign-in is refused and a warning without credentials is logged
+
+### Requirement: Reject incorrect optional input without completion
+
+If former default password input is supplied, the upgrade MUST reject an
+incorrect value. Rejection MUST leave credentials unchanged, record no
+completion, and report failure without exposing the supplied value.
 
 #### Scenario: Incorrect input is rejected and a corrected retry works
 
@@ -48,10 +69,8 @@ and report failure without exposing the supplied value.
 
 ### Requirement: Preserve unrelated credentials during remediation
 
-With valid input, remediation MUST disable passwords matching the former
+With valid optional input, the sweep MUST disable passwords matching the former
 default while preserving account records, rotated passwords, and SSO behavior.
-If there are no password-bearing accounts or remediation is already recorded,
-the upgrade MUST NOT require input.
 
 #### Scenario: Valid input disables only matching passwords
 

@@ -50,6 +50,7 @@ echo === Step !STEP!/%TOTAL_STEPS%!. Copying all dts_db_schema.sql and upgradeDa
 copy scripts\dts_database\dts_db_schema.sql dts_shared_binary\dts_database\dts_db_schema.sql /Y
 copy scripts\dts_database\upgrade_database.sql dts_shared_binary\dts_database\upgrade_database.sql /Y
 copy app\drizzle\migrations\20261209120000_disable_legacy_super_admin_password.sql dts_shared_binary\dts_database\ /Y
+copy app\drizzle\migrations\20261216030000_disable_published_super_admin_seeds.sql dts_shared_binary\dts_database\ /Y
 copy scripts\dts_database\upgrade_from_1.0.0_to_0.1.2.sql dts_shared_binary\dts_database\upgrade_from_1.0.0_to_0.1.2.sql /Y
 copy scripts\dts_database\upgrade_from_0.1.2_to_0.1.3.sql dts_shared_binary\dts_database\upgrade_from_0.1.2_to_0.1.3.sql /Y
 copy scripts\dts_database\upgrade_from_0.1.3_to_0.2.0.sql dts_shared_binary\dts_database\upgrade_from_0.1.3_to_0.2.0.sql /Y

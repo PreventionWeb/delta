@@ -19,8 +19,13 @@ BEGIN
     END IF;
 
     IF EXISTS (SELECT 1 FROM public.super_admin_users WHERE password <> '') THEN
+        -- Without the former default, independently salted copies of it cannot be
+        -- recognised. Do not block the upgrade and do not record completion: untouched
+        -- seeds are disabled by 20261216030000_disable_published_super_admin_seeds.sql,
+        -- and the application refuses the former default at sign-in.
         IF COALESCE(legacy_password, '') = '' THEN
-            RAISE EXCEPTION 'Legacy super-admin password check requires operator input; see the installation guide.';
+            RAISE NOTICE 'Optional super-admin password sweep skipped: no former default supplied.';
+            RETURN;
         END IF;
 
         IF public.crypt(legacy_password, legacy_password_verifier) IS DISTINCT FROM legacy_password_verifier THEN

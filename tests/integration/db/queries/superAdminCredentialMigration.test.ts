@@ -5,6 +5,10 @@ import { pgcrypto } from "@electric-sql/pglite/contrib/pgcrypto";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { drizzle } from "drizzle-orm/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+	FORMER_DEFAULT_PASSWORD_VERIFIER,
+	PUBLISHED_SEED_HASH_FINGERPRINTS,
+} from "~/backend.server/models/user/publishedDefaultCredentials";
 
 function readSql(path: string) {
 	return readFileSync(new URL(`../../../../${path}`, import.meta.url), "utf8");
@@ -13,6 +17,9 @@ function readSql(path: string) {
 const migration = readSql(
 	"app/drizzle/migrations/20261209120000_disable_legacy_super_admin_password.sql",
 );
+const seedMigrationFile =
+	"20261216030000_disable_published_super_admin_seeds.sql";
+const seedMigration = readSql(`app/drizzle/migrations/${seedMigrationFile}`);
 const legacyUpgrade = readSql("scripts/dts_database/upgrade_database.sql");
 const legacyPassword = "synthetic-legacy-password";
 const rotatedPassword = "synthetic-rotated-password";
@@ -185,13 +192,67 @@ describe("super-admin credential migration", () => {
 		]);
 	});
 
-	it("blocks the first upgrade without operator input when password accounts exist", async () => {
-		await db.query(
+	it("does not block or record the optional sweep when no input is supplied", async () => {
+		const before = await db.query(
 			`INSERT INTO public.super_admin_users (email, password)
-			VALUES ('legacy@example.test', crypt($1, gen_salt('bf', 4)))`,
+			VALUES ('legacy@example.test', crypt($1, gen_salt('bf', 4)))
+			RETURNING email, password`,
 			[legacyPassword],
 		);
-		await expect(db.exec(migration)).rejects.toThrow("requires operator input");
+		await applyMigrations(db, migration);
+		expect(
+			(await db.query("SELECT * FROM public.super_admin_users")).rows,
+		).toEqual(before.rows);
+		expect(
+			(await db.query("SELECT name FROM delta_migrations.applied")).rows,
+		).toEqual([]);
+
+		// The sweep can still be completed later by running the same SQL with input.
+		await supplyPassword(db, legacyPassword);
+		await db.exec(await migrationWithSyntheticVerifier(db));
+		expect(
+			(await db.query("SELECT password FROM public.super_admin_users")).rows,
+		).toEqual([{ password: "" }]);
+	});
+
+	it("disables only untouched published seeds, without input, and is idempotent", async () => {
+		const { rows } = await db.query<{ email: string; password: string }>(
+			`INSERT INTO public.super_admin_users (email, password) VALUES
+				('seeded@example.test', crypt($1, gen_salt('bf', 4))),
+				('salted@example.test', crypt($1, gen_salt('bf', 4))),
+				('rotated@example.test', crypt($2, gen_salt('bf', 4))),
+				('sso@example.test', '')
+			RETURNING email, password`,
+			[legacyPassword, rotatedPassword],
+		);
+		const stored = Object.fromEntries(rows.map((r) => [r.email, r.password]));
+		const syntheticSeeds = seedMigration.replace(
+			/[0-9a-f]{64}/,
+			createHash("sha256").update(stored["seeded@example.test"]).digest("hex"),
+		);
+
+		await applyMigrations(db, migration, syntheticSeeds);
+		const read = async () =>
+			(
+				await db.query(
+					"SELECT email, password FROM public.super_admin_users ORDER BY email",
+				)
+			).rows;
+		const expected = [
+			{
+				email: "rotated@example.test",
+				password: stored["rotated@example.test"],
+			},
+			{ email: "salted@example.test", password: stored["salted@example.test"] },
+			{ email: "seeded@example.test", password: "" },
+			{ email: "sso@example.test", password: "" },
+		];
+		expect(await read()).toEqual(expected);
+		await db.exec(syntheticSeeds);
+		expect(await read()).toEqual(expected);
+		expect(
+			(await db.query("SELECT name FROM delta_migrations.applied")).rows,
+		).toEqual([{ name: "disable_published_super_admin_seeds" }]);
 	});
 
 	it("records completion without input for an SSO-only account", async () => {
@@ -210,6 +271,24 @@ describe("super-admin credential migration", () => {
 	it("applies the same remediation in the binary upgrade", () => {
 		expect(legacyUpgrade).toContain(
 			"\\ir 20261209120000_disable_legacy_super_admin_password.sql",
+		);
+		expect(legacyUpgrade).toContain(`\\ir ${seedMigrationFile}`);
+		expect(readSql("scripts/dts_database/dts_db_schema.sql")).toContain(
+			`\\ir ${seedMigrationFile}`,
+		);
+		for (const script of ["build_binary.sh", "build_binary.bat"]) {
+			expect(readSql(`scripts/${script}`)).toContain(seedMigrationFile);
+		}
+	});
+
+	it("keeps the binary step and the sign-in check in step with the migrations", () => {
+		const body = (sql: string) => sql.replace(/\s+/g, " ").trim();
+		expect(
+			body(readSql("scripts/dts_database/upgrade_from_0.3.3_to_0.3.4.sql")),
+		).toContain(body(migration));
+		expect(migration).toContain(`'${FORMER_DEFAULT_PASSWORD_VERIFIER}'`);
+		expect(new Set(seedMigration.match(/[0-9a-f]{64}/g))).toEqual(
+			PUBLISHED_SEED_HASH_FINGERPRINTS,
 		);
 	});
 });
