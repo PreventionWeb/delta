@@ -49,16 +49,18 @@ or jointly set — never split — and, except when `status` is `REJECTED` (unva
 transition targets it yet), the pairs required set or required null for the given
 `status` MUST be satisfied, per the following table (relaxed for `APPROVED`/`PUBLISHED` as
 a necessary consequence of `directValidate`/`directPublish`, below — not an independent
-relaxation):
+relaxation; relaxed for `REVISION_REQUESTED` because `requestRevision()` may now return an
+`APPROVED`/`PUBLISHED` instance that `directValidate`/`directPublish` produced with no submitted
+attribution, matching legacy, whose needs-revision write never sets a submitter):
 
-| Status | `REQUIRED_SET` | `REQUIRED_NULL` |
-| --- | --- | --- |
-| `DRAFT` | `[]` | `submitted, validated, approved, published` |
-| `SUBMITTED` | `submitted` | `approved, published` |
-| `REVISION_REQUESTED` | `submitted` | `approved, published` |
-| `APPROVED` | `[]` | `published` |
-| `REJECTED` | (exempt) | (exempt) |
-| `PUBLISHED` | `validated, published` | `[]` |
+| Status               | `REQUIRED_SET`         | `REQUIRED_NULL`                             |
+| -------------------- | ---------------------- | ------------------------------------------- |
+| `DRAFT`              | `[]`                   | `submitted, validated, approved, published` |
+| `SUBMITTED`          | `submitted`            | `approved, published`                       |
+| `REVISION_REQUESTED` | `[]`                   | `approved, published`                       |
+| `APPROVED`           | `[]`                   | `published`                                 |
+| `REJECTED`           | (exempt)               | (exempt)                                    |
+| `PUBLISHED`          | `validated, published` | `[]`                                        |
 
 `ValidationError` on any violation of the table above.
 
@@ -227,6 +229,29 @@ relaxation):
 - **THEN** it MUST throw a `ValidationError` — `validated` is still required for `PUBLISHED`
   even after the relaxation; only `submitted`/`approved` were dropped from the requirement
 
+#### Scenario: REVISION_REQUESTED with no submitted attribution no longer throws (returned direct-validate shape)
+
+- **GIVEN** a props object with `status: 'REVISION_REQUESTED'` and every attribution pair
+  (`submitted`, `validated`, `approved`, `published`) `null`
+- **WHEN** `WorkflowInstance.create(props)` is called
+- **THEN** it MUST NOT throw — this is the exact shape `requestRevision()` produces from an
+  `APPROVED` instance that `directValidate()` created from a true `DRAFT` origin
+
+#### Scenario: REVISION_REQUESTED with submitted attribution still does not throw (unchanged)
+
+- **GIVEN** a props object with `status: 'REVISION_REQUESTED'`, `submittedByUserId`/`submittedAt`
+  set, and every other attribution pair `null`
+- **WHEN** `WorkflowInstance.create(props)` is called
+- **THEN** it MUST NOT throw — the relaxation is additive
+
+#### Scenario: REVISION_REQUESTED with approved or published attribution still throws
+
+- **GIVEN** a props object with `status: 'REVISION_REQUESTED'` and `approvedByUserId`/`approvedAt`
+  (or `publishedByUserId`/`publishedAt`) set
+- **WHEN** `WorkflowInstance.create(props)` is called
+- **THEN** it MUST throw a `ValidationError` — `REQUIRED_NULL` for `REVISION_REQUESTED` is
+  unchanged
+
 ### Requirement: WorkflowInstance exposes all domain properties read-only
 
 The `WorkflowInstance` instance returned by `create()` MUST expose every column modeled
@@ -363,31 +388,6 @@ a likely duplicate or miscategorized entry), confirmed out of scope with the use
 
 - **GIVEN** a `WorkflowInstance` with `status` equal to any value other than `'SUBMITTED'`
 - **WHEN** `.approve({ userId: "approver-1", now: someDate })` is called
-- **THEN** it MUST throw a `ConflictError` in every case
-
-### Requirement: requestRevision() transitions SUBMITTED to REVISION_REQUESTED without writing any attribution field
-
-`requestRevision({ userId, now })` SHALL be callable only when `status` is `SUBMITTED`.
-It MUST return a new instance with `status: 'REVISION_REQUESTED'`. It MUST NOT set,
-clear, or otherwise change `submittedByUserId`, `submittedAt`, `validatedByUserId`,
-`validatedAt`, `approvedByUserId`, `approvedAt`, `publishedByUserId`, or `publishedAt` —
-no column exists to record who requested revision or when. Calling it from any other
-status MUST throw `ConflictError`.
-
-#### Scenario: Happy path — request revision from SUBMITTED writes no attribution
-
-- **GIVEN** a `WorkflowInstance` with `status: 'SUBMITTED'` and `submittedByUserId`/
-  `submittedAt` already set from the submission
-- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
-- **THEN** it MUST return a new instance with `status: 'REVISION_REQUESTED'`
-- **AND** `submittedByUserId`/`submittedAt` on the returned instance MUST equal the
-  original instance's values, unchanged
-- **AND** every other attribution field on the returned instance MUST remain `null`
-
-#### Scenario: Failure — requestRevision from DRAFT, REVISION_REQUESTED, APPROVED, REJECTED, or PUBLISHED throws ConflictError
-
-- **GIVEN** a `WorkflowInstance` with `status` equal to any value other than `'SUBMITTED'`
-- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
 - **THEN** it MUST throw a `ConflictError` in every case
 
 ### Requirement: publish() transitions APPROVED to PUBLISHED and backfills validator attribution only when empty
@@ -632,3 +632,71 @@ instance; and, when disallowed from the current status, MUST throw `ConflictErro
 - **GIVEN** a `WorkflowInstance` in a status from which a given new method is legal
 - **WHEN** that method is called with `now` set to `new Date("garbage")`
 - **THEN** it MUST throw a `ValidationError`, not proceed to transition
+
+### Requirement: requestRevision() transitions SUBMITTED, APPROVED or PUBLISHED to REVISION_REQUESTED, clearing reviewer attribution
+
+`requestRevision({ userId, now })` SHALL be callable only when `status` is `SUBMITTED`,
+`APPROVED` or `PUBLISHED` (legacy lets a reviewer return a record waiting for validation, a
+validated record and a published record; human decision 2026-12-14). It MUST return a new
+instance with `status: 'REVISION_REQUESTED'`. It MUST set `validatedByUserId`, `validatedAt`,
+`approvedByUserId`, `approvedAt`, `publishedByUserId` and `publishedAt` to `null`, matching
+legacy's needs-revision write (`hazardousEventUpdateApprovalStatusNeedRevision`), which clears the
+validated and published attribution whatever the prior status. It MUST NOT change
+`submittedByUserId` or `submittedAt`, whether they are set or `null`. No attribution column
+records who requested revision or when, so `userId` is not written. Calling it from `DRAFT`,
+`REVISION_REQUESTED` or `REJECTED` MUST throw `ConflictError`.
+
+#### Scenario: Happy path — request revision from SUBMITTED keeps the submission and writes no new attribution
+
+- **GIVEN** a `WorkflowInstance` with `status: 'SUBMITTED'` and `submittedByUserId`/
+  `submittedAt` already set from the submission
+- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
+- **THEN** it MUST return a new instance with `status: 'REVISION_REQUESTED'`
+- **AND** `submittedByUserId`/`submittedAt` on the returned instance MUST equal the
+  original instance's values, unchanged
+- **AND** every other attribution field on the returned instance MUST be `null`
+- **AND** no attribution field on the returned instance MUST equal `"reviewer-1"`
+
+#### Scenario: Request revision from SUBMITTED clears a validator set by validate() without approve()
+
+- **GIVEN** a `WorkflowInstance` with `status: 'SUBMITTED'`, `submittedByUserId`/`submittedAt` set
+  and `validatedByUserId`/`validatedAt` set (from `validate()` with no `approve()`)
+- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
+- **THEN** the returned instance's `validatedByUserId`/`validatedAt` MUST be `null`
+- **AND** its `submittedByUserId`/`submittedAt` MUST be unchanged
+
+#### Scenario: Request revision from APPROVED (normal flow) clears validated and approved attribution
+
+- **GIVEN** a `WorkflowInstance` with `status: 'APPROVED'` and the `submitted`, `validated` and
+  `approved` pairs all set
+- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
+- **THEN** it MUST return a new instance with `status: 'REVISION_REQUESTED'`
+- **AND** the `validated`, `approved` and `published` pairs MUST all be `null`
+- **AND** the `submitted` pair MUST equal the original instance's values
+
+#### Scenario: Request revision from PUBLISHED clears validated, approved and published attribution
+
+- **GIVEN** a `WorkflowInstance` with `status: 'PUBLISHED'` and the `submitted`, `validated`,
+  `approved` and `published` pairs all set
+- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
+- **THEN** it MUST return a new instance with `status: 'REVISION_REQUESTED'`
+- **AND** the `validated`, `approved` and `published` pairs MUST all be `null`
+- **AND** the `submitted` pair MUST equal the original instance's values
+
+#### Scenario: Request revision of a direct-published record leaves submitted attribution null
+
+- **GIVEN** a `WorkflowInstance` produced by `directPublish()` from `DRAFT` (`status: 'PUBLISHED'`,
+  `validated` and `published` pairs set, `submitted` and `approved` pairs `null`)
+- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
+- **THEN** it MUST return a new instance with `status: 'REVISION_REQUESTED'` and every attribution
+  pair `null`
+- **AND** passing that instance's props to `WorkflowInstance.create()` MUST NOT throw
+
+#### Scenario: Failure — requestRevision from DRAFT, REVISION_REQUESTED or REJECTED throws ConflictError
+
+- **GIVEN** a `WorkflowInstance` with `status` equal to `'DRAFT'`, `'REVISION_REQUESTED'` or
+  `'REJECTED'`
+- **WHEN** `.requestRevision({ userId: "reviewer-1", now: someDate })` is called
+- **THEN** it MUST throw a `ConflictError` in every case
+- **AND** the `ConflictError` context MUST name `attemptedTransition: "requestRevision"` and the
+  current status as `from`
