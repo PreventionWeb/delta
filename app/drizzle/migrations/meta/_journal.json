@@ -421,6 +421,13 @@
       "when": 1797320724000,
       "tag": "20261215074524_update_version_no_to_0_3_4",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797390000000,
+      "tag": "20261216030000_disable_published_super_admin_seeds",
+      "breakpoints": true
     }
   ]
 }

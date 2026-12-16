@@ -6041,3 +6041,4 @@ ALTER TABLE ONLY public.workflow_notification
 --
 
 \ir 20261209120000_disable_legacy_super_admin_password.sql
+\ir 20261216030000_disable_published_super_admin_seeds.sql

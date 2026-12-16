@@ -88,3 +88,4 @@ SELECT (version_no='0.3.3') AS is_version_0_3_3 FROM dts_system_info LIMIT 1 \gs
 \endif
 
 \ir 20261209120000_disable_legacy_super_admin_password.sql
+\ir 20261216030000_disable_published_super_admin_seeds.sql

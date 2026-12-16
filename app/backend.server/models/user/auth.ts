@@ -1,10 +1,18 @@
+import { createHash } from "node:crypto";
+import createLogger from "~/utils/logger.server";
 import { passwordHashCompare } from "~/utils/passwordUtil";
+import {
+	FORMER_DEFAULT_PASSWORD_VERIFIER,
+	PUBLISHED_SEED_HASH_FINGERPRINTS,
+} from "./publishedDefaultCredentials";
 import { isValidTotp } from "./totp";
 import { UserRepository } from "~/db/queries/UserRepository";
 import {
 	getSuperAdminUserByEmail,
 	updateSuperAdminUser,
 } from "~/db/queries/superAdminUsers";
+
+const logger = createLogger("backend.server/models/user/auth");
 
 export type LoginResult =
 	| {
@@ -38,6 +46,22 @@ export async function login(
 	return { ok: false };
 }
 
+/**
+ * True when a password that matches the stored hash is a published default.
+ * The migrations disable untouched seeds; this also catches copies of the former
+ * default that were hashed with another salt, which cannot be found at rest.
+ */
+async function isPublishedDefault(
+	password: string,
+	storedHash: string,
+): Promise<boolean> {
+	const fingerprint = createHash("sha256").update(storedHash).digest("hex");
+	return (
+		PUBLISHED_SEED_HASH_FINGERPRINTS.has(fingerprint) ||
+		(await passwordHashCompare(password, FORMER_DEFAULT_PASSWORD_VERIFIER))
+	);
+}
+
 export async function superAdminLogin(
 	email: string,
 	password: string,
@@ -50,6 +74,16 @@ export async function superAdminLogin(
 		password,
 		superAdminUser.password,
 	);
+	if (
+		isPasswordValid &&
+		(await isPublishedDefault(password, superAdminUser.password))
+	) {
+		logger.warn(
+			"Super-admin sign-in refused: the account still uses a published default password. Set a new one; see the installation guide, section 4.2.",
+			{ superAdminId: superAdminUser.id },
+		);
+		return { ok: false };
+	}
 	if (isPasswordValid) {
 		return {
 			ok: true,
