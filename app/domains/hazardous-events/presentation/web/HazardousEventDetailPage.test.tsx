@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import i18n, { type i18n as I18n } from "i18next";
 import { initReactI18next, I18nextProvider } from "react-i18next";
 import { TranslationGetter } from "~/utils/translator";
-import type { HazardousEventDetailDto } from "~/domains/hazardous-events/application/dto/HazardousEventDetailDto";
+import type { HazardousEventDetailPageData } from "~/domains/hazardous-events/presentation/web/HazardousEventDetailPage";
 
 // Satisfies useViewContext()'s .t build. Always returns its given `msg` verbatim, so
 // assertions compare against the literal copy.
@@ -21,6 +21,13 @@ vi.mock("react-router", async (importOriginal) => {
 	return {
 		...actual,
 		useRouteLoaderData: vi.fn(() => ({ common: { lang: "en", user: null } })),
+		// useFetcher/useRevalidator need a data router; stubbed so this SSR harness doesn't build one.
+		useFetcher: vi.fn(() => ({
+			state: "idle",
+			data: undefined,
+			submit: vi.fn(),
+		})),
+		useRevalidator: vi.fn(() => ({ state: "idle", revalidate: vi.fn() })),
 	};
 });
 
@@ -34,6 +41,11 @@ const hazardousEvents = {
 		},
 	},
 	title: "Hazardous events",
+	workflow_actions: {
+		validate_or_return: "Validate or Return",
+		return: "Return",
+		close: "Close",
+	},
 	list: { columns: { record_status: "Record status" } },
 	status: {
 		draft: "Draft",
@@ -148,8 +160,8 @@ function renderWithI18n(ui: React.ReactElement): string {
 }
 
 function makeDetail(
-	overrides: Partial<HazardousEventDetailDto> = {},
-): HazardousEventDetailDto {
+	overrides: Partial<HazardousEventDetailPageData> = {},
+): HazardousEventDetailPageData {
 	return {
 		id: "event-A",
 		tenantId: "tenant-1",
@@ -185,6 +197,8 @@ function makeDetail(
 		cause: null,
 		effects: [],
 		auditLog: [],
+		canReview: false,
+		returnAssignees: [],
 		...overrides,
 	};
 }
@@ -1737,5 +1751,81 @@ describe("HazardousEventDetailPage", () => {
 			const linkMatch = html.match(/<a[^>]*href="\/en\/he-preview"[^>]*>/);
 			expect(linkMatch?.[0]).toContain("border-dts-action");
 		});
+	});
+});
+
+// Legacy View.tsx's reviewer buttons, gated by role and status (6m).
+describe("HazardousEventDetailPage reviewer action row (6m)", () => {
+	function buttonsIn(html: string): string[] {
+		return [...html.matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map(
+			(match) => match[1],
+		);
+	}
+
+	it("shows only 'Validate or Return' to a reviewer on a SUBMITTED record", () => {
+		const html = renderWithI18n(
+			<HazardousEventDetailPage
+				data={makeDetail({ canReview: true, workflowStatus: "SUBMITTED" })}
+			/>,
+		);
+
+		expect(buttonsIn(html)).toEqual(["Validate or Return"]);
+	});
+
+	it.each(["APPROVED", "PUBLISHED"] as const)(
+		"shows only 'Return' to a reviewer on a %s record",
+		(workflowStatus) => {
+			const html = renderWithI18n(
+				<HazardousEventDetailPage
+					data={makeDetail({ canReview: true, workflowStatus })}
+				/>,
+			);
+
+			expect(buttonsIn(html)).toEqual(["Return"]);
+		},
+	);
+
+	it.each([
+		[false, "SUBMITTED"],
+		[false, "APPROVED"],
+		[false, "PUBLISHED"],
+		[true, "DRAFT"],
+		[true, "REVISION_REQUESTED"],
+		[true, "REJECTED"],
+		[true, null],
+	] as const)(
+		"shows no reviewer button for canReview %s and status %s",
+		(canReview, workflowStatus) => {
+			const html = renderWithI18n(
+				<HazardousEventDetailPage
+					data={makeDetail({ canReview, workflowStatus })}
+				/>,
+			);
+
+			expect(buttonsIn(html)).toEqual([]);
+			expect(html).toContain(hazardousEvents.detail.sections.audit_log_history);
+		},
+	);
+
+	it("places a right-aligned action row before the back link, and still no Edit link", () => {
+		const html = renderWithI18n(
+			<HazardousEventDetailPage
+				data={makeDetail({
+					id: "event-A",
+					canReview: true,
+					workflowStatus: "PUBLISHED",
+				})}
+			/>,
+		);
+
+		const buttonIndex = html.indexOf(">Return</button>");
+		const backLinkIndex = html.indexOf(hazardousEvents.detail.back_to_list);
+		expect(buttonIndex).toBeGreaterThan(-1);
+		expect(buttonIndex).toBeLessThan(backLinkIndex);
+		const rowStart = html.lastIndexOf("<div", buttonIndex);
+		expect(html.slice(rowStart, html.indexOf(">", rowStart))).toContain(
+			'class="text-right"',
+		);
+		expect(html).not.toMatch(/he-preview\/edit\/event-A/);
 	});
 });

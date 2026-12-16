@@ -273,6 +273,44 @@
 		"edit": "Modifier",
 		"back_to_list": "Retour aux événements dangereux"
 	},
+	"workflow_actions": {
+		"validate_or_return": "Valider ou renvoyer",
+		"return": "Retour",
+		"close": "Fermer",
+		"instructions": "Sélectionnez une option ci-dessous pour valider ou rejeter l'enregistrement de données. Une fois sélectionné, le statut de l'enregistrement sera mis à jour dans la liste.",
+		"validate": "Valider",
+		"validate_description": "Cela indique que l'exactitude de l'événement a été vérifiée.",
+		"publish": "Publier sur l'instance UNDRR",
+		"publish_description": "Les données relatives à cet événement seront rendues publiques.",
+		"return_with_comments": "Retour avec commentaires",
+		"return_with_comments_description": "Cet événement sera renvoyé à son auteur afin qu'il y apporte des modifications et le soumette à nouveau pour approbation.",
+		"return_description_to_user": "Ce document vous sera renvoyé accompagné d'un commentaire vous invitant à y apporter des modifications et à le soumettre à nouveau pour approbation.",
+		"comment_placeholder": "Fournissez des commentaires sur les modifications à apporter à cet enregistrement",
+		"characters": "caractères",
+		"notify": "Notifier",
+		"remove_user": "Supprimer {{name}}",
+		"no_users_available": "Aucun utilisateur n'est disponible pour être affecté.",
+		"validate_record": "Valider l'enregistrement",
+		"validate_and_publish_record": "Valider et publier l'enregistrement",
+		"return_record": "Renvoyer l'enregistrement",
+		"confirmation": {
+			"validated_title": "Validé avec succès",
+			"validated_text": "L'événement ci-dessous a été validé et est prêt à être publié",
+			"returned_title": "Renvoyé avec commentaires",
+			"returned_text": "L'événement ci-dessous a été renvoyé à son auteur pour modification",
+			"status": "Statut",
+			"view_this_event": "Voir cet événement",
+			"view_all_events": "Voir tous les événements"
+		},
+		"error_toast_summary": "Erreur",
+		"errors": {
+			"forbidden": "Vous n'avez pas l'autorisation d'effectuer cette action.",
+			"not_found": "Enregistrement introuvable ou accès refusé",
+			"status_changed": "Le statut de cet enregistrement a changé. Actualisez la page et réessayez.",
+			"invalid_request": "La requête n'est pas valide. Vérifiez le commentaire et les utilisateurs sélectionnés.",
+			"generic": "Une erreur s'est produite."
+		}
+	},
 	"delete": {
 		"label": "Supprimer",
 		"dialog": {

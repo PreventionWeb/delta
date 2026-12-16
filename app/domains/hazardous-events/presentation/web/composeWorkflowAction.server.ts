@@ -3,7 +3,18 @@ import { getPinoLogger } from "~/infrastructure/logging/PinoLogger.server";
 import { getAppContext } from "~/init.server";
 import { GetHazardousEventByIdUseCase } from "~/domains/hazardous-events/application/use-cases/GetHazardousEventById";
 import { FindValidatorCandidatesUseCase } from "~/domains/validation-workflow/application/use-cases/FindValidatorCandidates";
-import { deriveRecordDate, type MappedWorkflowAction } from "./formDataMappers";
+import {
+	AuthorizationError,
+	ConflictError,
+	NotFoundError,
+	ValidationError,
+} from "~/shared/errors";
+import {
+	deriveRecordDate,
+	type DetailWorkflowAction,
+	type DetailWorkflowActionMessageKey,
+	type MappedWorkflowAction,
+} from "./formDataMappers";
 import type { ParsedHazardousEventFormData } from "./parseHazardousEventFormData.server";
 
 export type ComposeWorkflowActionResult =
@@ -127,4 +138,78 @@ export function buildWorkflowComposerCallbacks({
 			return candidates.map((c) => c.id);
 		},
 	};
+}
+
+/** The detail page's single primary workflow action; errors propagate for the route to map. */
+export async function processDetailWorkflowAction(args: {
+	processWorkflowActionUseCase: Pick<ProcessWorkflowActionUseCase, "execute">;
+	action: DetailWorkflowAction;
+	entityId: string;
+	tenantId: string;
+	actingUserId: string;
+	actingUserRole: string | undefined;
+	rejectionComments: string;
+	/** Already filtered against the tenant's return-assignee list by the caller. */
+	assigneeUserIds: readonly string[];
+}): Promise<void> {
+	const base = {
+		entityId: args.entityId,
+		entityType: "HE" as const,
+		tenantId: args.tenantId,
+		actingUserId: args.actingUserId,
+		actingUserRole: args.actingUserRole,
+	};
+	switch (args.action) {
+		case "submit-validate":
+			await args.processWorkflowActionUseCase.execute({
+				...base,
+				action: "validate",
+				alsoApprove: true,
+			});
+			return;
+		case "submit-publish":
+			await args.processWorkflowActionUseCase.execute({
+				...base,
+				action: "validate",
+				alsoApprove: true,
+				alsoPublish: true,
+			});
+			return;
+		// Legacy submit-reject emails the submitter: no assignees.
+		case "submit-reject":
+			await args.processWorkflowActionUseCase.execute({
+				...base,
+				action: "return",
+				rejectionComments: args.rejectionComments,
+			});
+			return;
+		case "submit-return":
+			await args.processWorkflowActionUseCase.execute({
+				...base,
+				action: "return",
+				rejectionComments: args.rejectionComments,
+				assigneeUserIds: args.assigneeUserIds,
+			});
+			return;
+	}
+}
+
+/** Keyed on error type only, never err.message; null means unexpected, so the caller rethrows. */
+export function mapDetailWorkflowActionError(
+	err: unknown,
+): DetailWorkflowActionMessageKey | null {
+	if (err instanceof AuthorizationError) {
+		return "workflow_actions.errors.forbidden";
+	}
+	if (err instanceof NotFoundError) {
+		return "workflow_actions.errors.not_found";
+	}
+	// Includes ConcurrentModificationError: another reviewer acted first.
+	if (err instanceof ConflictError) {
+		return "workflow_actions.errors.status_changed";
+	}
+	if (err instanceof ValidationError) {
+		return "workflow_actions.errors.invalid_request";
+	}
+	return null;
 }

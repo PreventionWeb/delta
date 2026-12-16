@@ -23,6 +23,7 @@ import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflo
 import { ListWorkflowInstancesByEntityIdsUseCase } from "~/domains/validation-workflow/application/use-cases/ListWorkflowInstancesByEntityIds";
 import { ApplyImportedWorkflowStatusUseCase } from "~/domains/validation-workflow/application/use-cases/ApplyImportedWorkflowStatus";
 import { FindValidatorCandidatesUseCase } from "~/domains/validation-workflow/application/use-cases/FindValidatorCandidates";
+import { FindReturnAssigneesUseCase } from "~/domains/validation-workflow/application/use-cases/FindReturnAssignees";
 import { CoreModule } from "~/infrastructure/CoreModule.server";
 import { DrizzleProvider } from "~/infrastructure/DrizzleProvider.server";
 import { NoticesModule } from "~/domains/notices/infrastructure/NoticesModule.server";
@@ -117,6 +118,17 @@ describe("ValidationWorkflowModule", () => {
 		);
 	});
 
+	it("FindReturnAssigneesUseCase resolves with the module's repository singleton (6m)", () => {
+		// Cast to read a private field for identity assertion only.
+		const useCase = module.get(FindReturnAssigneesUseCase) as unknown as {
+			validatorCandidateRepository: unknown;
+		};
+		expect(useCase).toBeInstanceOf(FindReturnAssigneesUseCase);
+		expect(useCase.validatorCandidateRepository).toBe(
+			module.get(VALIDATOR_CANDIDATE_REPOSITORY),
+		);
+	});
+
 	it("ProcessWorkflowActionUseCase resolves to a defined instance", () => {
 		expect(module.get(ProcessWorkflowActionUseCase)).toBeInstanceOf(
 			ProcessWorkflowActionUseCase,
@@ -193,6 +205,7 @@ describe("ValidationWorkflowModule", () => {
 				ListWorkflowInstancesByEntityIdsUseCase,
 			],
 			["FindValidatorCandidatesUseCase", FindValidatorCandidatesUseCase],
+			["FindReturnAssigneesUseCase", FindReturnAssigneesUseCase],
 		])(
 			"a second module importing ValidationWorkflowModule can resolve %s directly",
 			async (_name, useCaseClass) => {
@@ -280,7 +293,7 @@ describe("ValidationWorkflowModule", () => {
 	});
 
 	describe("exports metadata", () => {
-		it("exports exactly the seven use cases, and no hidden token", () => {
+		it("exports exactly the eight use cases, and no hidden token", () => {
 			const exported = Reflect.getMetadata(
 				MODULE_METADATA.EXPORTS,
 				ValidationWorkflowModule,
@@ -293,6 +306,7 @@ describe("ValidationWorkflowModule", () => {
 				ListWorkflowInstancesByEntityIdsUseCase,
 				FindValidatorCandidatesUseCase,
 				ApplyImportedWorkflowStatusUseCase,
+				FindReturnAssigneesUseCase,
 			]);
 			expect(exported).not.toContain(WORKFLOW_REPOSITORY);
 			expect(exported).not.toContain(NOTIFICATION_PORT);

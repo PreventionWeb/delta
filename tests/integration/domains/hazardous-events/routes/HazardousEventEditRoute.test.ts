@@ -231,6 +231,7 @@ async function seedEventAtStatus(
 			entityType: "HE",
 			tenantId,
 			actingUserId,
+			actingUserRole: "admin",
 			rejectionComments: "Please revise",
 		});
 		return dto.id;

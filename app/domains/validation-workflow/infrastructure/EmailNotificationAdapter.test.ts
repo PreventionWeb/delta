@@ -364,6 +364,56 @@ describe("validate and publish send the submitter notification only when a corre
 		expect(html).toContain("published");
 	});
 
+	// Legacy's "Validate and publish record" sends one published email (6m).
+	it("sends only the published email when validate ends in PUBLISHED", async () => {
+		const userLookup = makeUserLookup({
+			"submitter-1": makeUser({ email: "sub1@example.com" }),
+		});
+		const sendEmail = makeSendEmailFake();
+		const adapter = new EmailNotificationAdapter(
+			userLookup,
+			sendEmail,
+			configPublicUrlFake,
+		);
+
+		await adapter.notify(
+			makeValidateNotification({
+				fromStatus: "SUBMITTED",
+				toStatus: "PUBLISHED",
+				submittedByUserId: "submitter-1",
+			}),
+		);
+		await adapter.notify(
+			makePublishNotification({ submittedByUserId: "submitter-1" }),
+		);
+
+		expect(sendEmail).toHaveBeenCalledTimes(2);
+		const [validatePublished, publish] = vi.mocked(sendEmail).mock.calls;
+		expect(validatePublished[0]).toBe("sub1@example.com");
+		expect(validatePublished[1]).toBe("Your record has been published");
+		expect(validatePublished).toEqual(publish);
+	});
+
+	it("sends nothing when validate ends in PUBLISHED with no submitter", async () => {
+		const sendEmail = makeSendEmailFake();
+		const adapter = new EmailNotificationAdapter(
+			makeUserLookup({}),
+			sendEmail,
+			configPublicUrlFake,
+		);
+
+		await expect(
+			adapter.notify(
+				makeValidateNotification({
+					toStatus: "PUBLISHED",
+					submittedByUserId: null,
+				}),
+			),
+		).resolves.toBeUndefined();
+
+		expect(sendEmail).not.toHaveBeenCalled();
+	});
+
 	it("sends no email and resolves normally when submittedByUserId is null", async () => {
 		const sendEmail = makeSendEmailFake();
 		const adapter = new EmailNotificationAdapter(
@@ -400,7 +450,16 @@ describe("return sends to assigneeUserIds when present and non-empty, otherwise 
 				firstName: "Bob",
 				lastName: "Assignee",
 			}),
-			"submitter-1": makeUser({ email: "sub1@example.com" }),
+			"submitter-1": makeUser({
+				email: "sub1@example.com",
+				firstName: "Sam",
+				lastName: "Submitter",
+			}),
+			"actor-1": makeUser({
+				email: "actor1@example.com",
+				firstName: "Ada",
+				lastName: "Admin",
+			}),
 		});
 		const sendEmail = makeSendEmailFake();
 		const adapter = new EmailNotificationAdapter(
@@ -426,15 +485,89 @@ describe("return sends to assigneeUserIds when present and non-empty, otherwise 
 			// body go empty without failing, since the other copy would mask it.
 			expect(text).toContain("Fix the date");
 			expect(html).toContain("Fix the date");
-			// "Jane Doe" is submitter-1's resolved display name (makeUser's defaults) —
-			// confirms the assignee template includes "Returned by: <submitter>", not just
-			// the rejection comments.
-			expect(text).toContain("Jane Doe");
-			expect(html).toContain("Jane Doe");
+			// The returner, as legacy's returnedByUserId, not the submitter (6m).
+			expect(text).toContain("Returned by: Ada Admin");
+			expect(html).toContain("Returned by: Ada Admin");
+			expect(text).not.toContain("Sam Submitter");
+			expect(html).not.toContain("Sam Submitter");
 		}
 	});
 
-	it("still attempts every assignee when the submitter-name lookup itself throws (gate 10 second-opinion review)", async () => {
+	it("names the returner when the record has no submitter", async () => {
+		const userLookup = makeUserLookup({
+			a1: makeUser({ email: "a1@example.com" }),
+			"validator-1": makeUser({
+				email: "val@example.com",
+				firstName: "Val",
+				lastName: "Validator",
+			}),
+		});
+		const sendEmail = makeSendEmailFake();
+		const adapter = new EmailNotificationAdapter(
+			userLookup,
+			sendEmail,
+			configPublicUrlFake,
+		);
+
+		await adapter.notify(
+			makeReturnNotification({
+				actingUserId: "validator-1",
+				submittedByUserId: null,
+				assigneeUserIds: ["a1"],
+			}),
+		);
+
+		const [, , text, html] = vi.mocked(sendEmail).mock.calls[0];
+		expect(text).toContain("Returned by: Val Validator");
+		expect(html).toContain("Returned by: Val Validator");
+	});
+
+	it("leaves the returner name empty when the returner cannot be found", async () => {
+		const sendEmail = makeSendEmailFake();
+		const adapter = new EmailNotificationAdapter(
+			makeUserLookup({ a1: makeUser({ email: "a1@example.com" }) }),
+			sendEmail,
+			configPublicUrlFake,
+		);
+
+		await adapter.notify(makeReturnNotification({ assigneeUserIds: ["a1"] }));
+
+		const [, , text, html] = vi.mocked(sendEmail).mock.calls[0];
+		expect(text).toContain("Returned by: \n");
+		expect(html).toContain("<p>Returned by: </p>");
+	});
+
+	it("still emails every assignee, with an empty returner name, when the returner lookup throws", async () => {
+		const userLookup: UserLookup = {
+			getById: async (id: string) => {
+				if (id === "actor-1") {
+					throw new Error("DB unavailable");
+				}
+				if (id === "a1" || id === "a2") {
+					return makeUser({ email: `${id}@example.com` });
+				}
+				return null;
+			},
+		};
+		const sendEmail = makeSendEmailFake();
+		const adapter = new EmailNotificationAdapter(
+			userLookup,
+			sendEmail,
+			configPublicUrlFake,
+		);
+
+		await expect(
+			adapter.notify(makeReturnNotification({ assigneeUserIds: ["a1", "a2"] })),
+		).resolves.toBeUndefined();
+
+		expect(sendEmail).toHaveBeenCalledTimes(2);
+		for (const [, , text, html] of vi.mocked(sendEmail).mock.calls) {
+			expect(text).toContain("Returned by: \n");
+			expect(html).toContain("<p>Returned by: </p>");
+		}
+	});
+
+	it("still attempts every assignee when a submitter lookup would throw (gate 10 second-opinion review; the returner is named, not the submitter)", async () => {
 		const userLookup: UserLookup = {
 			getById: async (id: string) => {
 				if (id === "submitter-1") {

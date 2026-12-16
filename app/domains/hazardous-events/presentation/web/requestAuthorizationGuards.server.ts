@@ -173,3 +173,19 @@ export async function requireValidValidatorIds(args: {
 
 	return validatorUserIds;
 }
+
+/** Drops posted ids outside the tenant's assignee list (legacy emailed any id). Throws a domain
+ * error, not a Response, so the action can toast it. */
+export async function requireValidReturnAssigneeIds(args: {
+	postedIds: readonly string[];
+	getValidAssigneeIds: () => Promise<readonly string[]>;
+}): Promise<string[]> {
+	const validIds = new Set(await args.getValidAssigneeIds());
+	const assigneeIds = [...new Set(args.postedIds)].filter((id) =>
+		validIds.has(id),
+	);
+	if (assigneeIds.length === 0) {
+		throw new ValidationError("At least one valid user must be selected");
+	}
+	return assigneeIds;
+}

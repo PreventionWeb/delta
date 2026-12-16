@@ -16,4 +16,11 @@ export interface IValidatorCandidateRepository {
 		role: ValidatorCandidateRole,
 		excludingUserId: string,
 	): Promise<readonly ValidatorCandidate[]>;
+
+	/** Tenant users with a verified email and a role other than data-viewer, excluding
+	 * excludingUserId, ordered by name (legacy getReturnAssigneeUsers). */
+	findReturnAssignees(
+		tenantId: string,
+		excludingUserId: string,
+	): Promise<readonly ValidatorCandidate[]>;
 }

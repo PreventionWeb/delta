@@ -6,15 +6,12 @@ const EDIT_CAPABLE_ROLES = new Set([
 	"admin",
 ]);
 
-/**
- * Role-gating for a `ProcessWorkflowActionCommand` action. direct-validate/direct-publish:
- * admin-only. submit-draft: accepts only data-collector/data-validator/admin (Decision 26
- * minimal backstop, not HE's own richer edit-permission rule). Everything else: unrestricted.
- *
- * Shared by `requireWorkflowActionAuthorized` (HE presentation, in
- * `requestAuthorizationGuards.server.ts`) and
- * `ProcessWorkflowActionUseCase.execute` (authoritative) so the two can't drift apart.
- */
+// The ValidateData holders (app/frontend/user/roles.ts), kept local so this layer never imports ~/frontend.
+const REVIEWER_ROLES = new Set(["data-validator", "admin"]);
+
+/** Single role gate for workflow actions, shared by the HE guards, the HE detail route and
+ * ProcessWorkflowActionUseCase (authoritative) so they can't drift. submit-draft: Decision 26
+ * backstop. */
 export function isWorkflowActionAuthorized(
 	action: ProcessWorkflowActionCommand["action"],
 	actingUserRole: string | undefined,
@@ -26,6 +23,9 @@ export function isWorkflowActionAuthorized(
 		return (
 			actingUserRole !== undefined && EDIT_CAPABLE_ROLES.has(actingUserRole)
 		);
+	}
+	if (action === "validate" || action === "publish" || action === "return") {
+		return actingUserRole !== undefined && REVIEWER_ROLES.has(actingUserRole);
 	}
 	return true;
 }

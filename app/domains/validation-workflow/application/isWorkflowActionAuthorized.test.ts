@@ -42,12 +42,30 @@ describe("isWorkflowActionAuthorized", () => {
 		},
 	);
 
-	it.each(["submit-validation", "validate", "publish", "return"] as const)(
-		"%s is authorized for every role, including undefined",
+	it("submit-validation is authorized for every role, including undefined", () => {
+		for (const role of ROLES) {
+			expect(isWorkflowActionAuthorized("submit-validation", role)).toBe(true);
+		}
+	});
+
+	// Legacy View.tsx shows the reviewer buttons to these roles only (6m).
+	describe.each(["validate", "publish", "return"] as const)(
+		"%s (reviewer action)",
 		(action) => {
-			for (const role of ROLES) {
+			it.each(["data-validator", "admin"])("is authorized for %s", (role) => {
 				expect(isWorkflowActionAuthorized(action, role)).toBe(true);
-			}
+			});
+
+			it.each([
+				"data-collector",
+				"data-viewer",
+				"super_admin",
+				"other",
+				"",
+				undefined,
+			])("is refused for %s", (role) => {
+				expect(isWorkflowActionAuthorized(action, role)).toBe(false);
+			});
 		},
 	);
 

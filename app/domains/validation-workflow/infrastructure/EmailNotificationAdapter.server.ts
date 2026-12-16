@@ -60,6 +60,10 @@ export class EmailNotificationAdapter implements INotificationPort {
 			case "submit-validation":
 				return this.notifyValidators(notification);
 			case "validate":
+				// alsoPublish ends in PUBLISHED: legacy's validate-and-publish sends one published email (6m).
+				if (notification.toStatus === "PUBLISHED") {
+					return this.notifySubmitter(notification, "published");
+				}
 				// alsoApprove: false leaves toStatus === fromStatus === "SUBMITTED" — no legacy
 				// equivalent event exists for that case (design.md Decision 6).
 				if (notification.toStatus !== "APPROVED") {
@@ -98,22 +102,20 @@ export class EmailNotificationAdapter implements INotificationPort {
 		return { email: user.email, displayName };
 	}
 
-	/** A submitter-name lookup used only for display text alongside a *different* batch of
-	 * real recipients (validators/assignees) — unlike sendToMany's per-recipient resolves,
-	 * this one isn't inside Promise.allSettled, so an uncaught throw here would abort that
-	 * whole batch before any real recipient is even attempted, breaking Decision 5's
+	/** A name lookup (submitter or returner) used only for display text alongside a *different*
+	 * batch of real recipients (validators/assignees) — unlike sendToMany's per-recipient
+	 * resolves, this one isn't inside Promise.allSettled, so an uncaught throw here would abort
+	 * that whole batch before any real recipient is even attempted, breaking Decision 5's
 	 * guarantee. Matches legacy's own try/catch around this exact lookup
 	 * (emailValidationWorkflowService.ts) — degrades to "" on any failure, same as an
-	 * unresolvable submitter. */
-	private async resolveSubmitterDisplayName(
-		submittedByUserId: string | null,
-	): Promise<string> {
-		if (submittedByUserId === null) {
+	 * unresolvable user. */
+	private async resolveDisplayName(userId: string | null): Promise<string> {
+		if (userId === null) {
 			return "";
 		}
 		try {
-			const submitter = await this.resolveRecipient(submittedByUserId);
-			return submitter?.displayName ?? "";
+			const user = await this.resolveRecipient(userId);
+			return user?.displayName ?? "";
 		} catch {
 			return "";
 		}
@@ -159,7 +161,7 @@ export class EmailNotificationAdapter implements INotificationPort {
 			notification.entityType,
 			notification.entityId,
 		);
-		const submitterDisplayName = await this.resolveSubmitterDisplayName(
+		const submitterDisplayName = await this.resolveDisplayName(
 			notification.submittedByUserId,
 		);
 
@@ -219,8 +221,9 @@ export class EmailNotificationAdapter implements INotificationPort {
 		const { assigneeUserIds, rejectionComments } = notification;
 
 		if (assigneeUserIds !== undefined && assigneeUserIds.length > 0) {
-			const submitterDisplayName = await this.resolveSubmitterDisplayName(
-				notification.submittedByUserId,
+			// The returner, as legacy's returnedByUserId (6m).
+			const returnedByDisplayName = await this.resolveDisplayName(
+				notification.actingUserId,
 			);
 
 			await this.sendToMany(assigneeUserIds, (recipient) =>
@@ -228,7 +231,7 @@ export class EmailNotificationAdapter implements INotificationPort {
 					entityType: notification.entityType,
 					url,
 					assigneeDisplayName: recipient.displayName,
-					submitterDisplayName,
+					returnedByDisplayName,
 					rejectionComments,
 				}),
 			);

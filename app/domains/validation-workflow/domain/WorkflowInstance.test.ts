@@ -472,10 +472,20 @@ describe("WorkflowInstance.create()", () => {
 			);
 		});
 
-		it("throws ValidationError when REVISION_REQUESTED has no submitted attribution", () => {
+		// A returned direct-* record has no submitter (6m).
+		it("accepts REVISION_REQUESTED with no attribution at all (returned direct-validate shape)", () => {
 			const props = { ...baseProps, status: "REVISION_REQUESTED" as const };
 
-			expect(() => WorkflowInstance.create(props)).toThrow(ValidationError);
+			expect(() => WorkflowInstance.create(props)).not.toThrow();
+		});
+
+		it("still accepts REVISION_REQUESTED with submitted attribution", () => {
+			const props = {
+				...baseProps,
+				...validPropsForStatus("REVISION_REQUESTED"),
+			};
+
+			expect(() => WorkflowInstance.create(props)).not.toThrow();
 		});
 
 		// REQUIRED_SET.APPROVED relaxed to [] (design.md Decision 5/6) -- this shape now passes.
@@ -877,6 +887,129 @@ describe("WorkflowInstance.approve()", () => {
 });
 
 describe("WorkflowInstance.requestRevision()", () => {
+	const submitted = { submittedByUserId: "user-1", submittedAt: fixtureNow };
+	const validated = {
+		validatedByUserId: "validator-1",
+		validatedAt: fixtureNow,
+	};
+	const approved = { approvedByUserId: "approver-1", approvedAt: fixtureNow };
+	const published = {
+		publishedByUserId: "publisher-1",
+		publishedAt: fixtureNow,
+	};
+	const now = new Date("2024-03-04T00:00:00Z");
+
+	function expectReviewerAttributionCleared(result: WorkflowInstance) {
+		expect(result.validatedByUserId).toBeNull();
+		expect(result.validatedAt).toBeNull();
+		expect(result.approvedByUserId).toBeNull();
+		expect(result.approvedAt).toBeNull();
+		expect(result.publishedByUserId).toBeNull();
+		expect(result.publishedAt).toBeNull();
+	}
+
+	/** The result's own props, to prove create() accepts the shape requestRevision() produces. */
+	function propsOf(result: WorkflowInstance): WorkflowInstanceProps {
+		return {
+			id: result.id,
+			entityId: result.entityId,
+			entityType: result.entityType,
+			status: result.status,
+			submittedByUserId: result.submittedByUserId,
+			submittedAt: result.submittedAt,
+			validatedByUserId: result.validatedByUserId,
+			validatedAt: result.validatedAt,
+			approvedByUserId: result.approvedByUserId,
+			approvedAt: result.approvedAt,
+			publishedByUserId: result.publishedByUserId,
+			publishedAt: result.publishedAt,
+			createdAt: result.createdAt,
+			updatedAt: result.updatedAt,
+		};
+	}
+
+	it("clears a validator set by validate() when returned from SUBMITTED, keeping the submission", () => {
+		const instance = WorkflowInstance.create({
+			...baseProps,
+			status: "SUBMITTED",
+			...submitted,
+			...validated,
+		});
+
+		const result = instance.requestRevision({ userId: "reviewer-1", now });
+
+		expect(result.status).toBe("REVISION_REQUESTED");
+		expect(result.submittedByUserId).toBe("user-1");
+		expect(result.submittedAt).toEqual(fixtureNow);
+		expectReviewerAttributionCleared(result);
+	});
+
+	it("moves APPROVED (normal flow) to REVISION_REQUESTED, clearing validated and approved attribution", () => {
+		const instance = WorkflowInstance.create({
+			...baseProps,
+			status: "APPROVED",
+			...submitted,
+			...validated,
+			...approved,
+		});
+
+		const result = instance.requestRevision({ userId: "reviewer-1", now });
+
+		expect(result.status).toBe("REVISION_REQUESTED");
+		expect(result.submittedByUserId).toBe("user-1");
+		expect(result.submittedAt).toEqual(fixtureNow);
+		expectReviewerAttributionCleared(result);
+		expect(result.updatedAt).toEqual(now);
+		expect(() => WorkflowInstance.create(propsOf(result))).not.toThrow();
+	});
+
+	it("moves PUBLISHED to REVISION_REQUESTED, clearing validated, approved and published attribution", () => {
+		const instance = WorkflowInstance.create({
+			...baseProps,
+			status: "PUBLISHED",
+			...submitted,
+			...validated,
+			...approved,
+			...published,
+		});
+
+		const result = instance.requestRevision({ userId: "reviewer-1", now });
+
+		expect(result.status).toBe("REVISION_REQUESTED");
+		expect(result.submittedByUserId).toBe("user-1");
+		expect(result.submittedAt).toEqual(fixtureNow);
+		expectReviewerAttributionCleared(result);
+		expect(() => WorkflowInstance.create(propsOf(result))).not.toThrow();
+	});
+
+	it("returns a direct-published record with every attribution pair null, a shape create() accepts", () => {
+		const instance = WorkflowInstance.createDraft({
+			id: "wf-1",
+			entityId: "entity-1",
+			entityType: "HE",
+			now: fixtureNow,
+		}).directPublish({ userId: "admin-1", now: fixtureNow });
+
+		const result = instance.requestRevision({ userId: "reviewer-1", now });
+
+		expect(result.status).toBe("REVISION_REQUESTED");
+		expect(result.submittedByUserId).toBeNull();
+		expect(result.submittedAt).toBeNull();
+		expectReviewerAttributionCleared(result);
+		expect(() => WorkflowInstance.create(propsOf(result))).not.toThrow();
+	});
+
+	it("writes the reviewer's id to no attribution field", () => {
+		const instance = WorkflowInstance.create({
+			...baseProps,
+			...validPropsForStatus("PUBLISHED"),
+		});
+
+		const result = instance.requestRevision({ userId: "reviewer-1", now });
+
+		expect(JSON.stringify(propsOf(result))).not.toContain("reviewer-1");
+	});
+
 	it("moves SUBMITTED to REVISION_REQUESTED without writing any attribution field", () => {
 		const submittedAt = new Date("2024-02-15T00:00:00Z");
 		const instance = WorkflowInstance.create({
@@ -914,17 +1047,26 @@ describe("WorkflowInstance.requestRevision()", () => {
 		expect(result.updatedAt).toEqual(now);
 	});
 
-	it.each(STATUS_VALUES.filter((status) => status !== "SUBMITTED"))(
-		"throws ConflictError when called from %s",
+	it.each(["DRAFT", "REVISION_REQUESTED", "REJECTED"] as const)(
+		"throws ConflictError naming the transition and source status when called from %s",
 		(status) => {
 			const instance = WorkflowInstance.create({
 				...baseProps,
 				...validPropsForStatus(status),
 			});
 
-			expect(() =>
-				instance.requestRevision({ userId: "reviewer-1", now: new Date() }),
-			).toThrow(ConflictError);
+			let thrown: unknown;
+			try {
+				instance.requestRevision({ userId: "reviewer-1", now: new Date() });
+			} catch (err) {
+				thrown = err;
+			}
+
+			expect(thrown).toBeInstanceOf(ConflictError);
+			expect((thrown as ConflictError).context).toMatchObject({
+				attemptedTransition: "requestRevision",
+				from: status,
+			});
 		},
 	);
 });

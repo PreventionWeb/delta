@@ -203,10 +203,11 @@ const PAIR_NAMES: readonly PairName[] = [
 	"published",
 ];
 
+// Mirrors WorkflowInstance's REQUIRED_SET, including its REVISION_REQUESTED relaxation (6m).
 const REQUIRED_SET_BY_STATUS: Record<Status, readonly PairName[]> = {
 	DRAFT: [],
 	SUBMITTED: ["submitted"],
-	REVISION_REQUESTED: ["submitted"],
+	REVISION_REQUESTED: [],
 	APPROVED: [],
 	REJECTED: [],
 	PUBLISHED: ["validated", "published"],

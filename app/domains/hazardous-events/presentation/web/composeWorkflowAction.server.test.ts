@@ -16,11 +16,21 @@ import { FindValidatorCandidatesUseCase } from "~/domains/validation-workflow/ap
 import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import { ProcessWorkflowActionUseCase } from "~/domains/validation-workflow/application/use-cases/ProcessWorkflowAction";
 import { HazardousEvent } from "~/domains/hazardous-events/domain/HazardousEvent";
-import { ValidationError } from "~/shared/errors";
+import {
+	AuthorizationError,
+	ConcurrentModificationError,
+	ConflictError,
+	NotFoundError,
+	ValidationError,
+} from "~/shared/errors";
+import { WorkflowInstanceNotFoundError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import {
 	composeWorkflowAction,
 	buildWorkflowComposerCallbacks,
+	mapDetailWorkflowActionError,
+	processDetailWorkflowAction,
 } from "./composeWorkflowAction.server";
+import type { DetailWorkflowAction } from "./formDataMappers";
 
 const mockGetAppContext = vi.mocked(getAppContext);
 const mockGetPinoLogger = vi.mocked(getPinoLogger);
@@ -594,5 +604,135 @@ describe("a workflow that becomes corrupt after the save (6n D13)", () => {
 			"hazardous_event.workflow_action_failed",
 		]);
 		expect(logger.error).not.toHaveBeenCalled();
+	});
+});
+
+describe("processDetailWorkflowAction", () => {
+	const common = {
+		entityId: "event-1",
+		entityType: "HE",
+		tenantId: "tenant-1",
+		actingUserId: "user-1",
+		actingUserRole: "data-validator",
+	};
+
+	async function commandFor(
+		action: DetailWorkflowAction,
+		extra: { rejectionComments?: string; assigneeUserIds?: string[] } = {},
+	) {
+		const processWorkflowActionUseCase = makeProcessWorkflowActionUseCase();
+		await processDetailWorkflowAction({
+			processWorkflowActionUseCase,
+			action,
+			entityId: "event-1",
+			tenantId: "tenant-1",
+			actingUserId: "user-1",
+			actingUserRole: "data-validator",
+			rejectionComments: extra.rejectionComments ?? "",
+			assigneeUserIds: extra.assigneeUserIds ?? [],
+		});
+		expect(processWorkflowActionUseCase.execute).toHaveBeenCalledTimes(1);
+		return processWorkflowActionUseCase.execute.mock.calls[0][0];
+	}
+
+	it("maps submit-validate to validate with alsoApprove", async () => {
+		expect(await commandFor("submit-validate")).toEqual({
+			...common,
+			action: "validate",
+			alsoApprove: true,
+		});
+	});
+
+	it("maps submit-publish to validate with alsoApprove and alsoPublish", async () => {
+		expect(await commandFor("submit-publish")).toEqual({
+			...common,
+			action: "validate",
+			alsoApprove: true,
+			alsoPublish: true,
+		});
+	});
+
+	it("maps submit-reject to return with the comment and no assignees (the submitter is emailed)", async () => {
+		const command = await commandFor("submit-reject", {
+			rejectionComments: "Fix the dates",
+			assigneeUserIds: ["ignored"],
+		});
+
+		expect(command).toEqual({
+			...common,
+			action: "return",
+			rejectionComments: "Fix the dates",
+		});
+		expect(command).not.toHaveProperty("assigneeUserIds");
+	});
+
+	it("maps submit-return to return with the comment and the assignees", async () => {
+		expect(
+			await commandFor("submit-return", {
+				rejectionComments: "Wrong area",
+				assigneeUserIds: ["a1", "a2"],
+			}),
+		).toEqual({
+			...common,
+			action: "return",
+			rejectionComments: "Wrong area",
+			assigneeUserIds: ["a1", "a2"],
+		});
+	});
+
+	it("lets the use case's error propagate unchanged", async () => {
+		const failure = new ConflictError("stale");
+		const processWorkflowActionUseCase = {
+			execute: vi.fn().mockRejectedValue(failure),
+		};
+
+		await expect(
+			processDetailWorkflowAction({
+				processWorkflowActionUseCase,
+				action: "submit-validate",
+				entityId: "event-1",
+				tenantId: "tenant-1",
+				actingUserId: "user-1",
+				actingUserRole: "admin",
+				rejectionComments: "",
+				assigneeUserIds: [],
+			}),
+		).rejects.toBe(failure);
+	});
+});
+
+describe("mapDetailWorkflowActionError", () => {
+	it.each([
+		[new AuthorizationError("no"), "workflow_actions.errors.forbidden"],
+		[
+			new NotFoundError("HazardousEvent", "x"),
+			"workflow_actions.errors.not_found",
+		],
+		[
+			new WorkflowInstanceNotFoundError("x", "HE"),
+			"workflow_actions.errors.not_found",
+		],
+		[new ConflictError("status"), "workflow_actions.errors.status_changed"],
+		[
+			new ConcurrentModificationError("stale"),
+			"workflow_actions.errors.status_changed",
+		],
+		[new ValidationError("bad"), "workflow_actions.errors.invalid_request"],
+	])("maps %o to %s", (err, key) => {
+		expect(mapDetailWorkflowActionError(err)).toBe(key);
+	});
+
+	it.each([
+		new WorkflowInstanceCorruptedError("x", "HE"),
+		new Error("boom"),
+		"not an error",
+	])("maps the unexpected %o to null", (err) => {
+		expect(mapDetailWorkflowActionError(err)).toBeNull();
+	});
+
+	it("keys on the error type, never its message", () => {
+		expect(
+			mapDetailWorkflowActionError(new Error("AuthorizationError")),
+		).toBeNull();
 	});
 });
