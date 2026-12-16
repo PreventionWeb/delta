@@ -71,6 +71,15 @@ setup("create new database", async ({}) => {
 
 // A cold Vite cache re-bundles dependencies on the first page load and reloads it; do that here.
 setup("warm up the dev server", async ({ page }) => {
-	await page.goto("/en/user/login");
+	// A cold first load can outlast the 60 s default, and that reload can abort it (ERR_ABORTED).
+	setup.setTimeout(180_000);
+	for (let attempt = 1; ; attempt++) {
+		try {
+			await page.goto("/en/user/login");
+			break;
+		} catch (err) {
+			if (attempt === 3 || !String(err).includes("ERR_ABORTED")) throw err;
+		}
+	}
 	await page.waitForLoadState("networkidle");
 });
