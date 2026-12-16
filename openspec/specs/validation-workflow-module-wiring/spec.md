@@ -113,10 +113,12 @@ the same singletons `WORKFLOW_REPOSITORY`/`NOTIFICATION_PORT` resolve to.
 
 `ValidationWorkflowModule`'s `exports` array SHALL contain `ProcessWorkflowActionUseCase`,
 `InitializeWorkflowInstanceUseCase`, `DeleteWorkflowInstanceUseCase`,
-`GetWorkflowInstanceByEntityUseCase`, and `ListWorkflowInstancesByEntityIdsUseCase`.
-Neither `WORKFLOW_REPOSITORY` nor `NOTIFICATION_PORT` MUST appear in `exports` —
-every cross-domain consumer depends on one of these five use cases, never on either
-adapter directly. (This widens the exported-use-case list from the original Decision
+`GetWorkflowInstanceByEntityUseCase`, `ListWorkflowInstancesByEntityIdsUseCase`,
+`FindValidatorCandidatesUseCase`, `ApplyImportedWorkflowStatusUseCase` and
+`FindReturnAssigneesUseCase`. Neither `WORKFLOW_REPOSITORY` nor `NOTIFICATION_PORT` MUST appear in
+`exports` — every cross-domain consumer depends on one of these eight use cases, never on either
+adapter directly. (The list was already seven in code before this change; this brings the
+requirement up to date and adds `FindReturnAssigneesUseCase`.) (This widens the exported-use-case list from the original Decision
 4 above, which named only `ProcessWorkflowActionUseCase`; the "neither token is
 exported" half of that decision is otherwise unchanged. An earlier version of
 `ca-hazardous-events-module` exported `WORKFLOW_REPOSITORY` directly for
@@ -143,9 +145,11 @@ exported" half of that decision is otherwise unchanged. An earlier version of
 
 - **WHEN** `ValidationWorkflowModule`'s `@Module()` metadata is inspected after
   this change
-- **THEN** `exports` equals `[ProcessWorkflowActionUseCase, InitializeWorkflowInstanceUseCase,
-  DeleteWorkflowInstanceUseCase, GetWorkflowInstanceByEntityUseCase,
-  ListWorkflowInstancesByEntityIdsUseCase]`
+- **THEN** `exports` contains exactly `ProcessWorkflowActionUseCase`,
+  `InitializeWorkflowInstanceUseCase`, `DeleteWorkflowInstanceUseCase`,
+  `GetWorkflowInstanceByEntityUseCase`, `ListWorkflowInstancesByEntityIdsUseCase`,
+  `FindValidatorCandidatesUseCase`, `ApplyImportedWorkflowStatusUseCase` and
+  `FindReturnAssigneesUseCase` (eight entries; the scenario title is kept for delta continuity)
 - **AND** `exports` does not contain `WORKFLOW_REPOSITORY` or `NOTIFICATION_PORT`
 
 ### Requirement: InitializeWorkflowInstanceUseCase is resolvable from ValidationWorkflowModule
@@ -244,3 +248,23 @@ calls SHALL each succeed and each independently resolve `ProcessWorkflowActionUs
 - **AND** those three providers' singleton instances are distinct objects between the
   two containers (does not apply to `DRIZZLE_CLIENT`, which is always the same global
   `dr` singleton by design)
+
+### Requirement: FindReturnAssigneesUseCase is resolvable from ValidationWorkflowModule
+
+`ValidationWorkflowModule` SHALL provide and export `FindReturnAssigneesUseCase`, built with the
+same `VALIDATOR_CANDIDATE_REPOSITORY` singleton `FindValidatorCandidatesUseCase` uses. The
+repository token MUST stay unexported.
+
+#### Scenario: FindReturnAssigneesUseCase resolves with the module's repository singleton
+
+- **WHEN** `module.get(FindReturnAssigneesUseCase)` is called on a compiled
+  `ValidationWorkflowModule`
+- **THEN** the returned value is defined
+- **AND** its repository is the exact object `module.get(VALIDATOR_CANDIDATE_REPOSITORY)` returns
+
+#### Scenario: A second module can inject FindReturnAssigneesUseCase
+
+- **GIVEN** a test module that imports `ValidationWorkflowModule` and provides a class injecting
+  `FindReturnAssigneesUseCase`
+- **WHEN** the test module is compiled with strict resolution
+- **THEN** compilation MUST succeed and the injected instance MUST be defined
