@@ -2756,7 +2756,11 @@ unauthenticated requests returning 401; missing `EditData` returning 403; `/api/
 
 ---
 
-### 🔷 6g — Analytics Rewrite: `effectDetails.ts` / `geographicImpact.ts` (`DEF-008`)
+### 🔷 6g — Analytics Rewrite: `effectDetails.ts` / `geographicImpact.ts` (`DEF-008`) ⛔ (Out of scope)
+
+**Out of scope permanently (human decision, 2026-12-14):** analytics is not upgraded in any
+domain refactor, so 6g is not done and does not block Hazardous Events. The section below is kept
+as history.
 
 **Branch:** `feature/ca-he-analytics-rewrite`
 
@@ -3163,9 +3167,22 @@ visual-parity-reviewer tooling once built, not just computed-style inspection.
 
 ---
 
-### 🔷 6m — Detail Page: Workflow Approval Actions (`DEF-053`)
+### 🔷 6m — Detail Page: Workflow Approval Actions (`DEF-053`) ✅ (Complete)
 
-**Branch:** `feature/ca-he-detail-workflow-actions` (proposed; not yet created)
+**Branch:** `feature/ca-he-detail-workflow-actions`. **OpenSpec change:**
+`ca-he-detail-workflow-actions` (archived 2026-12-16).
+
+**Outcome:** the CA detail page has legacy's reviewer actions (Validate or Return, Validate and
+publish, Return with comment and user picker), gated by role and workflow status. Validated and
+published records can be returned for revision, as in legacy (urgent feedback, 2026-12-14).
+Validate, publish and return are limited to data-validator and admin on the server. Verified side
+by side against legacy in the browser, web and API (`evidence/side-by-side.md` in the change).
+
+**Decisions (human, 2026-12-15/16):** Q1–Q14 as recommended (return clears validated, approved
+and published attribution and keeps the submitter; server-side reviewer role check; comment
+required and at most 500 characters; picked users filtered to the tenant list; "Returned with
+comments" confirmation; no Publish button on validated records); O1/O2 accepted; the DS Dialog
+chrome accepted until the HE UI upgrade (`DEF-068`); classes only, no inline styles.
 
 **Added to Phase 6 by user decision, 2026-11-23** — `DEF-053`'s trigger says edit is not complete
 across every status until this exists. Legacy's detail view
@@ -3188,11 +3205,14 @@ via getAppContext().get(...), reusing 6c's composeWorkflowAction pattern. Legacy
 behaviour parity (Gate 9).
 ```
 
-**Check at propose time:** how "Return record" maps onto CA `Status` given `DEF-022` (no
-`reject()` transition, `REJECTED` unreachable), and how the return-assignee picker relates to
-`DEF-049` (no CA validator-assignment concept). Both may constrain or split this intent.
-Also check moving the status-aware authorization check inside the use-case transaction for
-edit and delete together; today it runs just before (6l design.md known limitation).
+**Why `DEF-022` and `DEF-049` did not block 6m:** legacy has no rejected state. Its "reject"
+and "Return" both write `needs-revision` (CA `REVISION_REQUESTED`), so `REJECTED` stays
+unreachable and `DEF-022` stays open for its own question. The Return dialog's user picker only
+chooses whom to email and writes no assignment rows, so no CA assignment concept was needed;
+`DEF-049` stays open for the validator branch of `pendingMyAction`.
+
+**Follow-up (Q3):** move the status-aware authorization check inside the use-case transaction
+for edit and delete together; today it runs just before (6l design.md known limitation).
 
 **Files touched (expected, confirm at propose time):**
 
@@ -3312,6 +3332,13 @@ time out only in the full run.
 web-route lifecycle (list → detail → create → edit → delete). REST API integration tests
 pass against PGlite. The new route is reachable only by direct URL, confirmed absent from
 any nav component (Invariant 2).
+
+**Status (2026-12-16): passed.** Every Phase 6 intent is complete except `6g`, which is out of
+scope permanently. On `ca-he-detail-workflow-actions` (6m): `yarn test:run2` 324/324 files,
+`yarn tsc` clean, the HE E2E suite 63/63, and a side-by-side web and API check against legacy.
+The release prerequisites recorded under `6n` (workflow-instance repair, legacy approval writers,
+attachment lost update) were fixed by a colleague. **Hazardous Events is complete** once this
+change merges to `dev`; Phase 7 (cutover and cleanup) follows.
 
 ---
 
