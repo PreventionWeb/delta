@@ -273,6 +273,44 @@
 		"edit": "Edit",
 		"back_to_list": "Back to Hazardous events"
 	},
+	"workflow_actions": {
+		"validate_or_return": "Validate or Return",
+		"return": "Return",
+		"close": "Close",
+		"instructions": "Select an option below to either validate or reject the data record. Once selected, the status of the record will be updated in the list.",
+		"validate": "Validate",
+		"validate_description": "This indicates that the event has been checked for accuracy.",
+		"publish": "Publish to UNDRR instance",
+		"publish_description": "Data from this event will be made publicly available.",
+		"return_with_comments": "Return with comments",
+		"return_with_comments_description": "This event will be returned to the submitter to make changes and re-submit for approval.",
+		"return_description_to_user": "This will be returned with a comment to make changes and re-submit for approval.",
+		"comment_placeholder": "Provide comments for changes needed to this record",
+		"characters": "characters",
+		"notify": "Notify",
+		"remove_user": "Remove {{name}}",
+		"no_users_available": "No users are available for assignment.",
+		"validate_record": "Validate record",
+		"validate_and_publish_record": "Validate and publish record",
+		"return_record": "Return record",
+		"confirmation": {
+			"validated_title": "Successfully validated",
+			"validated_text": "The event below has been validated and is ready to be published",
+			"returned_title": "Returned with comments",
+			"returned_text": "The event below has been returned to the submitter for changes",
+			"status": "Status",
+			"view_this_event": "View this event",
+			"view_all_events": "View all events"
+		},
+		"error_toast_summary": "Error",
+		"errors": {
+			"forbidden": "You do not have permission to perform this action.",
+			"not_found": "Record not found or access denied",
+			"status_changed": "The status of this record has changed. Refresh the page and try again.",
+			"invalid_request": "The request is not valid. Check the comment and the selected users.",
+			"generic": "Something went wrong."
+		}
+	},
 	"delete": {
 		"label": "Delete",
 		"dialog": {

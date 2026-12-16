@@ -7,7 +7,7 @@ import type {
 
 interface SeedUser extends ValidatorCandidate {
 	tenantId: string;
-	role: ValidatorCandidateRole;
+	role: ValidatorCandidateRole | "data-collector" | "data-viewer";
 }
 
 /** In-memory fake of the mechanical port only -- the admin-fallback policy moved to
@@ -27,13 +27,31 @@ class FakeValidatorCandidateRepository implements IValidatorCandidateRepository 
 					u.role === role &&
 					u.id !== excludingUserId,
 			)
-			.map(({ id, firstName, lastName, email }) => ({
-				id,
-				firstName,
-				lastName,
-				email,
-			}));
+			.map(toCandidate);
 	}
+
+	async findReturnAssignees(
+		tenantId: string,
+		excludingUserId: string,
+	): Promise<readonly ValidatorCandidate[]> {
+		return this.users
+			.filter(
+				(u) =>
+					u.tenantId === tenantId &&
+					u.role !== "data-viewer" &&
+					u.id !== excludingUserId,
+			)
+			.map(toCandidate);
+	}
+}
+
+function toCandidate({
+	id,
+	firstName,
+	lastName,
+	email,
+}: SeedUser): ValidatorCandidate {
+	return { id, firstName, lastName, email };
 }
 
 function user(overrides: Partial<SeedUser> & { id: string }): SeedUser {
@@ -48,6 +66,7 @@ function user(overrides: Partial<SeedUser> & { id: string }): SeedUser {
 }
 
 describe("IValidatorCandidateRepository conformance", () => {
+	// findReturnAssignees' behaviour is proven on the real adapter (DrizzleValidatorCandidateRepository.test.ts, PGlite).
 	it("resolves tenant-scoped candidates with the given role, excluding the acting user", async () => {
 		const repo = new FakeValidatorCandidateRepository([
 			user({ id: "v1" }),
@@ -107,4 +126,10 @@ const _findByRoleArity: AssertEqual<
 	[string, ValidatorCandidateRole, string]
 > = true;
 
+const _findReturnAssigneesArity: AssertEqual<
+	Parameters<IValidatorCandidateRepository["findReturnAssignees"]>,
+	[string, string]
+> = true;
+
 void _findByRoleArity;
+void _findReturnAssigneesArity;

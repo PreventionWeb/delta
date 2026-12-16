@@ -27,6 +27,11 @@ class FakeValidatorCandidateRepository implements IValidatorCandidateRepository 
 		this.findByRoleCalls.push({ tenantId, role, excludingUserId });
 		return this.byRole[role] ?? [];
 	}
+
+	// Not used by FindValidatorCandidatesUseCase; present only to satisfy the port.
+	async findReturnAssignees(): Promise<readonly ValidatorCandidate[]> {
+		throw new Error("findReturnAssignees is not used by this use case");
+	}
 }
 
 const validator: ValidatorCandidate = {

@@ -16,10 +16,20 @@ import { HazardousEventAuditLogCard } from "./HazardousEventAuditLogCard";
 import { orDash } from "./orDash";
 import { hazardousEventStatusBadgeClassName } from "./hazardousEventStatusBadgeClassName";
 import { ReviewField } from "./ReviewField";
+import {
+	HazardousEventReviewActions,
+	type ReturnAssignee,
+} from "./HazardousEventReviewActions";
+
+/** The detail loader's data: the event plus what the reviewer actions need (never the raw role). */
+export interface HazardousEventDetailPageData extends HazardousEventDetailDto {
+	canReview: boolean;
+	returnAssignees: readonly ReturnAssignee[];
+}
 
 export function HazardousEventDetailPage({
 	data,
-}: PageProps<HazardousEventDetailDto>) {
+}: PageProps<HazardousEventDetailPageData>) {
 	const ctx = useViewContext();
 	const { t } = useTranslation("hazardous-events");
 	const status = workflowStatusDisplay(data.workflowStatus);
@@ -32,6 +42,16 @@ export function HazardousEventDetailPage({
 
 	return (
 		<form className="dts-form">
+			{/* Legacy View.tsx's right-aligned action row, above the back link. */}
+			<div className="text-right">
+				{/* Keyed by event, so a draft comment or picked users never follow a linked-event link. */}
+				<HazardousEventReviewActions
+					key={data.id}
+					canReview={data.canReview}
+					workflowStatus={data.workflowStatus}
+					returnAssignees={data.returnAssignees}
+				/>
+			</div>
 			{/* Only way back to the list — the route is absent from every nav component (Invariant 2). */}
 			<div className="mb-4">
 				<BackLink

@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { NoOpLogger } from "~/shared/logging/NoOpLogger";
@@ -352,6 +353,7 @@ describe("ProcessWorkflowActionUseCase — action to entity-method mapping", () 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: false,
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
@@ -381,6 +383,7 @@ describe("ProcessWorkflowActionUseCase — action to entity-method mapping", () 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: true,
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
@@ -436,6 +439,7 @@ describe("ProcessWorkflowActionUseCase — action to entity-method mapping", () 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "publish",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -469,6 +473,7 @@ describe("ProcessWorkflowActionUseCase — action to entity-method mapping", () 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "return",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -502,6 +507,7 @@ describe("ProcessWorkflowActionUseCase — action to entity-method mapping", () 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "return",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -571,6 +577,7 @@ describe("ProcessWorkflowActionUseCase — tenantId must not be empty (code revi
 			);
 			const command: ProcessWorkflowActionCommand = {
 				action: "publish",
+				actingUserRole: "data-validator",
 				tenantId,
 				entityId: "entity-1",
 				entityType: "HE",
@@ -696,6 +703,7 @@ describe("ProcessWorkflowActionUseCase — ConflictError propagation", () => {
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "publish",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -744,6 +752,7 @@ describe("ProcessWorkflowActionUseCase — ConflictError propagation", () => {
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: true,
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
@@ -837,6 +846,7 @@ describe("ProcessWorkflowActionUseCase — notification", () => {
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: false,
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
@@ -872,6 +882,7 @@ describe("ProcessWorkflowActionUseCase — notification", () => {
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: true,
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
@@ -913,6 +924,7 @@ describe("ProcessWorkflowActionUseCase — notification", () => {
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: false,
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
@@ -958,6 +970,7 @@ describe("ProcessWorkflowActionUseCase — notification", () => {
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "publish",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -1002,6 +1015,7 @@ describe("ProcessWorkflowActionUseCase — notification", () => {
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: false,
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
@@ -1016,9 +1030,106 @@ describe("ProcessWorkflowActionUseCase — notification", () => {
 		expect(dto.status).toBe("SUBMITTED");
 		expect(consoleErrorSpy).toHaveBeenCalledWith(
 			"workflow_action.notify_failed (logger also failed)",
-			notifyError,
+			"Error",
 			expect.objectContaining({ action: "validate" }),
 		);
+	});
+
+	describe("never logs the return comment on a tolerated failure", () => {
+		const comment = "Private reviewer remark 7f3a";
+		// Like DrizzleQueryError, whose message carries the insert's params.
+		const failing = () =>
+			Promise.reject(new Error(`Failed query, params: ${comment}`));
+
+		function executeReturn(logger: NoOpLogger) {
+			const instance = buildInstance({ status: "PUBLISHED" });
+			return new ProcessWorkflowActionUseCase(
+				logger,
+				makeRepository(instance),
+				makeNotificationPort(failing),
+				makeAuditLogPort(failing),
+			).execute({
+				action: "return",
+				actingUserRole: "admin",
+				tenantId: "tenant-1",
+				entityId: instance.entityId,
+				entityType: instance.entityType,
+				actingUserId: "user-16",
+				rejectionComments: comment,
+				assigneeUserIds: ["user-17"],
+			});
+		}
+
+		it("keeps the comment out of both WARN lines, which still carry the ids", async () => {
+			const logger = new NoOpLogger();
+			const warnSpy = vi.spyOn(logger, "warn");
+
+			await executeReturn(logger);
+
+			expect(warnSpy.mock.calls.map(([entry]) => entry)).toEqual([
+				expect.objectContaining({
+					msg: "workflow_action.notify_failed",
+					entityId: "entity-1",
+					action: "return",
+					actingUserId: "user-16",
+					submittedByUserId: "submitter-1",
+					assigneeUserIds: ["user-17"],
+				}),
+				expect.objectContaining({
+					msg: "workflow_action.audit_write_failed",
+					recordId: "entity-1",
+					action: "return",
+				}),
+			]);
+			expect(JSON.stringify(warnSpy.mock.calls)).not.toContain(comment);
+		});
+
+		it("names a submit-validation's validators when its notify fails, but not the record title", async () => {
+			const instance = buildInstance({ status: "DRAFT" });
+			const logger = new NoOpLogger();
+			const warnSpy = vi.spyOn(logger, "warn");
+
+			await new ProcessWorkflowActionUseCase(
+				logger,
+				makeRepository(instance),
+				makeNotificationPort(failing),
+				makeAuditLogPort(),
+			).execute({
+				action: "submit-validation",
+				entityId: instance.entityId,
+				entityType: instance.entityType,
+				tenantId: "tenant-1",
+				actingUserId: "user-1",
+				validatorUserIds: ["validator-1", "validator-2"],
+				recordDisplayName: "Flood in the north 9c1e",
+				recordDate: "2026-10-01",
+			});
+
+			expect(warnSpy).toHaveBeenCalledWith(
+				expect.objectContaining({
+					msg: "workflow_action.notify_failed",
+					validatorUserIds: ["validator-1", "validator-2"],
+				}),
+			);
+			expect(JSON.stringify(warnSpy.mock.calls)).not.toContain("9c1e");
+		});
+
+		it("keeps the comment out of the console.error fallback too", async () => {
+			const logger = new NoOpLogger();
+			vi.spyOn(logger, "warn").mockImplementation(() => {
+				throw new Error("logger transport unavailable");
+			});
+			const consoleErrorSpy = vi
+				.spyOn(console, "error")
+				.mockImplementation(() => {});
+
+			await executeReturn(logger);
+
+			expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
+			expect(
+				inspect(consoleErrorSpy.mock.calls, { depth: null }),
+			).not.toContain(comment);
+		});
 	});
 });
 
@@ -1106,6 +1217,7 @@ describe("ProcessWorkflowActionUseCase — concurrent callers race at the reposi
 		const aEntered = gateNextUpdate();
 		const aCommand: ProcessWorkflowActionCommand = {
 			action: "return",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: "entity-concurrent",
 			entityType: "HE",
@@ -1121,6 +1233,7 @@ describe("ProcessWorkflowActionUseCase — concurrent callers race at the reposi
 		// update() call, committing APPROVED while A is still gated on its stale read.
 		const bCommand: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: true,
 			tenantId: "tenant-1",
 			entityId: "entity-concurrent",
@@ -1262,6 +1375,7 @@ describe("ProcessWorkflowActionUseCase — notification payload action-specific 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "return",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -1296,6 +1410,7 @@ describe("ProcessWorkflowActionUseCase — notification payload action-specific 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "return",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -1332,6 +1447,7 @@ describe("ProcessWorkflowActionUseCase — notification payload action-specific 
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "publish",
+			actingUserRole: "data-validator",
 			tenantId: "tenant-1",
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -1602,6 +1718,7 @@ describe("ProcessWorkflowActionUseCase — audit log write (ca-shared-audit-log)
 			fromStatus: "SUBMITTED",
 			command: {
 				action: "validate",
+				actingUserRole: "data-validator",
 				alsoApprove: false,
 				entityId: "entity-1",
 				entityType: "HE",
@@ -1613,6 +1730,7 @@ describe("ProcessWorkflowActionUseCase — audit log write (ca-shared-audit-log)
 			fromStatus: "APPROVED",
 			command: {
 				action: "publish",
+				actingUserRole: "data-validator",
 				entityId: "entity-1",
 				entityType: "HE",
 				tenantId: "tenant-1",
@@ -1623,6 +1741,7 @@ describe("ProcessWorkflowActionUseCase — audit log write (ca-shared-audit-log)
 			fromStatus: "SUBMITTED",
 			command: {
 				action: "return",
+				actingUserRole: "data-validator",
 				entityId: "entity-1",
 				entityType: "HE",
 				tenantId: "tenant-1",
@@ -1693,7 +1812,11 @@ describe("ProcessWorkflowActionUseCase — audit log write (ca-shared-audit-log)
 				userId: "user-1",
 				action,
 				oldValues: { status: fromStatus },
-				newValues: { status: dto.status },
+				// Only a return keeps its comment (design.md D4); every other row has status alone.
+				newValues:
+					action === "return"
+						? { status: dto.status, rejectionComments: "Please revise" }
+						: { status: dto.status },
 				countryAccountsId: "tenant-1",
 			});
 		},
@@ -1712,6 +1835,7 @@ describe("ProcessWorkflowActionUseCase — audit log write (ca-shared-audit-log)
 		);
 		const command: ProcessWorkflowActionCommand = {
 			action: "validate",
+			actingUserRole: "data-validator",
 			alsoApprove: true,
 			entityId: instance.entityId,
 			entityType: instance.entityType,
@@ -1854,9 +1978,9 @@ describe("ProcessWorkflowActionUseCase — a corrupt instance refuses every acti
 			recordDisplayName: "Flood",
 			recordDate: "2026-10-01",
 		},
-		{ ...base, action: "validate", alsoApprove: true },
-		{ ...base, action: "publish" },
-		{ ...base, action: "return", rejectionComments: "no" },
+		{ ...base, ...admin, action: "validate", alsoApprove: true },
+		{ ...base, ...admin, action: "publish" },
+		{ ...base, ...admin, action: "return", rejectionComments: "no" },
 		{ ...base, ...admin, action: "submit-draft" },
 		{ ...base, ...admin, action: "direct-validate" },
 		{ ...base, ...admin, action: "direct-publish" },
@@ -1919,7 +2043,7 @@ describe("ProcessWorkflowActionUseCase — a corrupt instance refuses every acti
 
 	it("rejects both of two actions at once and writes nothing", async () => {
 		const h = harness();
-		const command = { ...base, action: "publish" as const };
+		const command = { ...base, ...admin, action: "publish" as const };
 
 		const results = await Promise.allSettled([
 			h.useCase.execute(command),
@@ -1931,5 +2055,432 @@ describe("ProcessWorkflowActionUseCase — a corrupt instance refuses every acti
 			{ status: "rejected", reason: corrupted },
 		]);
 		expectNoSideEffects(h);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// 6m — reviewer role, return comment, validate-and-publish, return from APPROVED/PUBLISHED
+// ---------------------------------------------------------------------------
+
+function reviewerHarness(instance: WorkflowInstance | null) {
+	const repo = makeRepository(instance);
+	const notificationPort = makeNotificationPort();
+	const auditLogPort = makeAuditLogPort();
+	const useCase = new ProcessWorkflowActionUseCase(
+		new NoOpLogger(),
+		repo,
+		notificationPort,
+		auditLogPort,
+	);
+	return { repo, notificationPort, auditLogPort, useCase };
+}
+
+function expectNothingTouched(h: ReturnType<typeof reviewerHarness>) {
+	expect(h.repo.findByEntity).not.toHaveBeenCalled();
+	expect(h.repo.update).not.toHaveBeenCalled();
+	expect(h.notificationPort.notify).not.toHaveBeenCalled();
+	expect(h.auditLogPort.record).not.toHaveBeenCalled();
+}
+
+const reviewerBase = {
+	entityId: "entity-1",
+	entityType: "HE" as const,
+	tenantId: "tenant-1",
+	actingUserId: "reviewer-1",
+};
+
+/** The three reviewer commands, each valid apart from the role. */
+function reviewerCommands(
+	actingUserRole: string | undefined,
+): ProcessWorkflowActionCommand[] {
+	return [
+		{ ...reviewerBase, actingUserRole, action: "validate", alsoApprove: true },
+		{ ...reviewerBase, actingUserRole, action: "publish" },
+		{
+			...reviewerBase,
+			actingUserRole,
+			action: "return",
+			rejectionComments: "Fix the dates",
+		},
+	];
+}
+
+/** Simulates an untyped caller (e.g. a future REST body) that the command union would refuse. */
+function untypedCommand(value: object): ProcessWorkflowActionCommand {
+	return value as ProcessWorkflowActionCommand;
+}
+
+describe("ProcessWorkflowActionUseCase — validate, publish and return require data-validator or admin (6m)", () => {
+	it.each([
+		"data-collector",
+		"data-viewer",
+		"super_admin",
+		"anything-else",
+		undefined,
+	])(
+		"refuses every reviewer action for role %s before any read",
+		async (role) => {
+			for (const command of reviewerCommands(role)) {
+				const h = reviewerHarness(buildInstance({ status: "SUBMITTED" }));
+
+				await expect(h.useCase.execute(command)).rejects.toBeInstanceOf(
+					AuthorizationError,
+				);
+				expectNothingTouched(h);
+			}
+		},
+	);
+
+	it.each(["data-validator", "admin"])(
+		"persists each reviewer action for role %s",
+		async (role) => {
+			const fromStatus: Record<string, Status> = {
+				validate: "SUBMITTED",
+				publish: "APPROVED",
+				return: "SUBMITTED",
+			};
+			for (const command of reviewerCommands(role)) {
+				const h = reviewerHarness(
+					buildInstance({ status: fromStatus[command.action] }),
+				);
+
+				await h.useCase.execute(command);
+
+				expect(h.repo.update).toHaveBeenCalledOnce();
+			}
+		},
+	);
+
+	it("reports the role refusal, not a missing instance", async () => {
+		const h = reviewerHarness(null);
+
+		await expect(
+			h.useCase.execute({
+				...reviewerBase,
+				action: "validate",
+				alsoApprove: true,
+				actingUserRole: "data-collector",
+			}),
+		).rejects.toBeInstanceOf(AuthorizationError);
+		expect(h.repo.findByEntity).not.toHaveBeenCalled();
+	});
+
+	it("reports the role refusal before an empty return comment", async () => {
+		const h = reviewerHarness(buildInstance({ status: "SUBMITTED" }));
+
+		await expect(
+			h.useCase.execute({
+				...reviewerBase,
+				action: "return",
+				actingUserRole: "data-viewer",
+				rejectionComments: "",
+			}),
+		).rejects.toBeInstanceOf(AuthorizationError);
+	});
+
+	it("leaves submit-validation available to a data-collector", async () => {
+		const h = reviewerHarness(buildInstance({ status: "DRAFT" }));
+
+		await h.useCase.execute({
+			...reviewerBase,
+			action: "submit-validation",
+			validatorUserIds: ["validator-1"],
+			recordDisplayName: "Flood",
+			recordDate: "2026-10-01",
+		});
+
+		expect(h.repo.update).toHaveBeenCalledOnce();
+	});
+});
+
+describe("ProcessWorkflowActionUseCase — return requires a comment of 1 to 500 characters (6m)", () => {
+	it.each(["", "   ", "x".repeat(501)])(
+		"refuses comment %j with ValidationError before any read",
+		async (rejectionComments) => {
+			const h = reviewerHarness(buildInstance({ status: "SUBMITTED" }));
+
+			await expect(
+				h.useCase.execute({
+					...reviewerBase,
+					action: "return",
+					actingUserRole: "admin",
+					rejectionComments,
+				}),
+			).rejects.toBeInstanceOf(ValidationError);
+			expectNothingTouched(h);
+		},
+	);
+
+	it.each([undefined, 123])(
+		"refuses a non-string comment (%j) from an untyped caller with ValidationError, not TypeError",
+		async (rejectionComments) => {
+			const h = reviewerHarness(buildInstance({ status: "SUBMITTED" }));
+
+			await expect(
+				h.useCase.execute(
+					untypedCommand({
+						...reviewerBase,
+						action: "return",
+						actingUserRole: "admin",
+						rejectionComments,
+					}),
+				),
+			).rejects.toBeInstanceOf(ValidationError);
+			expectNothingTouched(h);
+		},
+	);
+
+	it("accepts a 500-character comment and passes it on untrimmed", async () => {
+		const h = reviewerHarness(buildInstance({ status: "SUBMITTED" }));
+		const rejectionComments = ` ${"x".repeat(498)} `;
+
+		await h.useCase.execute({
+			...reviewerBase,
+			action: "return",
+			actingUserRole: "admin",
+			rejectionComments,
+		});
+
+		expect(vi.mocked(h.repo.update).mock.calls[0][0].status).toBe(
+			"REVISION_REQUESTED",
+		);
+		expect(h.notificationPort.notify).toHaveBeenCalledWith(
+			expect.objectContaining({ rejectionComments }),
+		);
+	});
+});
+
+describe("ProcessWorkflowActionUseCase — validate with alsoPublish (6m)", () => {
+	it("publishes a SUBMITTED instance in one update, one notify and one audit row, with one now", async () => {
+		const h = reviewerHarness(
+			buildInstance({ status: "SUBMITTED", submittedByUserId: "submitter-1" }),
+		);
+
+		await h.useCase.execute({
+			...reviewerBase,
+			action: "validate",
+			alsoApprove: true,
+			alsoPublish: true,
+			actingUserRole: "data-validator",
+			actingUserId: "validator-1",
+		});
+
+		expect(h.repo.update).toHaveBeenCalledOnce();
+		const persisted = vi.mocked(h.repo.update).mock.calls[0][0];
+		expect(persisted.status).toBe("PUBLISHED");
+		expect(persisted.validatedByUserId).toBe("validator-1");
+		expect(persisted.approvedByUserId).toBe("validator-1");
+		expect(persisted.publishedByUserId).toBe("validator-1");
+		const stamp = persisted.validatedAt?.getTime();
+		expect(persisted.approvedAt?.getTime()).toBe(stamp);
+		expect(persisted.publishedAt?.getTime()).toBe(stamp);
+		expect(persisted.submittedByUserId).toBe("submitter-1");
+		expect(h.notificationPort.notify).toHaveBeenCalledOnce();
+		expect(h.notificationPort.notify).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: "validate",
+				fromStatus: "SUBMITTED",
+				toStatus: "PUBLISHED",
+			}),
+		);
+		expect(h.auditLogPort.record).toHaveBeenCalledOnce();
+		expect(h.auditLogPort.record).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: "validate",
+				oldValues: { status: "SUBMITTED" },
+				newValues: { status: "PUBLISHED" },
+			}),
+		);
+	});
+
+	it("propagates the entity's ConflictError from APPROVED, without updating or notifying", async () => {
+		const h = reviewerHarness(buildInstance({ status: "APPROVED" }));
+
+		await expect(
+			h.useCase.execute({
+				...reviewerBase,
+				action: "validate",
+				alsoApprove: true,
+				alsoPublish: true,
+				actingUserRole: "admin",
+			}),
+		).rejects.toBeInstanceOf(ConflictError);
+		expect(h.repo.update).not.toHaveBeenCalled();
+		expect(h.notificationPort.notify).not.toHaveBeenCalled();
+	});
+
+	it("refuses alsoPublish without alsoApprove with ValidationError before any read", async () => {
+		const h = reviewerHarness(buildInstance({ status: "SUBMITTED" }));
+
+		await expect(
+			h.useCase.execute(
+				untypedCommand({
+					...reviewerBase,
+					action: "validate",
+					alsoApprove: false,
+					alsoPublish: true,
+					actingUserRole: "admin",
+				}),
+			),
+		).rejects.toBeInstanceOf(ValidationError);
+		expectNothingTouched(h);
+	});
+});
+
+describe("ProcessWorkflowActionUseCase — return from APPROVED and PUBLISHED (6m)", () => {
+	it("returns a PUBLISHED instance, clearing reviewer attribution and notifying the picked assignees", async () => {
+		const h = reviewerHarness(
+			buildInstance({ status: "PUBLISHED", submittedByUserId: "submitter-1" }),
+		);
+
+		await h.useCase.execute({
+			...reviewerBase,
+			action: "return",
+			actingUserRole: "admin",
+			actingUserId: "admin-1",
+			rejectionComments: "Wrong date",
+			assigneeUserIds: ["collector-1"],
+		});
+
+		const persisted = vi.mocked(h.repo.update).mock.calls[0][0];
+		expect(persisted.status).toBe("REVISION_REQUESTED");
+		expect(persisted.validatedByUserId).toBeNull();
+		expect(persisted.approvedByUserId).toBeNull();
+		expect(persisted.publishedByUserId).toBeNull();
+		expect(h.notificationPort.notify).toHaveBeenCalledOnce();
+		expect(h.notificationPort.notify).toHaveBeenCalledWith(
+			expect.objectContaining({
+				action: "return",
+				fromStatus: "PUBLISHED",
+				toStatus: "REVISION_REQUESTED",
+				actingUserId: "admin-1",
+				rejectionComments: "Wrong date",
+				assigneeUserIds: ["collector-1"],
+			}),
+		);
+	});
+
+	it("returns a direct-validated APPROVED instance with no submitter, leaving every pair null", async () => {
+		const h = reviewerHarness(
+			buildInstance({
+				status: "APPROVED",
+				submittedByUserId: null,
+				submittedAt: null,
+				approvedByUserId: null,
+				approvedAt: null,
+				validatedByUserId: "admin-1",
+				validatedAt: new Date("2026-01-02T00:00:00.000Z"),
+			}),
+		);
+
+		await h.useCase.execute({
+			...reviewerBase,
+			action: "return",
+			actingUserRole: "data-validator",
+			rejectionComments: "Recheck",
+			assigneeUserIds: ["collector-1"],
+		});
+
+		const persisted = vi.mocked(h.repo.update).mock.calls[0][0];
+		expect(persisted.status).toBe("REVISION_REQUESTED");
+		for (const value of [
+			persisted.submittedByUserId,
+			persisted.validatedByUserId,
+			persisted.approvedByUserId,
+			persisted.publishedByUserId,
+		]) {
+			expect(value).toBeNull();
+		}
+	});
+
+	it.each(["DRAFT", "REVISION_REQUESTED"] as const)(
+		"propagates ConflictError from %s without updating or notifying",
+		async (status) => {
+			const h = reviewerHarness(buildInstance({ status }));
+
+			await expect(
+				h.useCase.execute({
+					...reviewerBase,
+					action: "return",
+					actingUserRole: "admin",
+					rejectionComments: "x",
+				}),
+			).rejects.toBeInstanceOf(ConflictError);
+			expect(h.repo.update).not.toHaveBeenCalled();
+			expect(h.notificationPort.notify).not.toHaveBeenCalled();
+		},
+	);
+
+	it("keeps the return comment in the audit row (design.md D4)", async () => {
+		const h = reviewerHarness(buildInstance({ status: "PUBLISHED" }));
+
+		await h.useCase.execute({
+			...reviewerBase,
+			action: "return",
+			actingUserRole: "data-validator",
+			rejectionComments: "Wrong date",
+			assigneeUserIds: ["a1"],
+		});
+
+		expect(h.auditLogPort.record).toHaveBeenCalledWith(
+			expect.objectContaining({
+				oldValues: { status: "PUBLISHED" },
+				newValues: {
+					status: "REVISION_REQUESTED",
+					rejectionComments: "Wrong date",
+				},
+			}),
+		);
+	});
+});
+
+describe("ProcessWorkflowActionUseCase — concurrent reviewers (6m)", () => {
+	it("lets exactly one of a validate and a return on the same SUBMITTED snapshot commit", async () => {
+		const store = makeConcurrencyRepository(
+			buildInstance({ status: "SUBMITTED", submittedByUserId: "submitter-1" }),
+		);
+		const notificationPort = makeNotificationPort();
+		const auditLogPort = makeAuditLogPort();
+		const useCase = new ProcessWorkflowActionUseCase(
+			new NoOpLogger(),
+			store.repo,
+			notificationPort,
+			auditLogPort,
+		);
+
+		// Both read the same snapshot: the first update() waits until the second has committed.
+		const entered = store.gateNextUpdate();
+		const validating = useCase.execute({
+			...reviewerBase,
+			action: "validate",
+			alsoApprove: true,
+			actingUserRole: "data-validator",
+			actingUserId: "validator-1",
+		});
+		await entered;
+		const returning = useCase.execute({
+			...reviewerBase,
+			action: "return",
+			actingUserRole: "admin",
+			actingUserId: "admin-1",
+			rejectionComments: "Fix it",
+		});
+		const settledReturn = await Promise.allSettled([returning]);
+		store.releaseGatedUpdate();
+		const [settledValidate] = await Promise.allSettled([validating]);
+
+		const outcomes = [settledValidate, ...settledReturn];
+		expect(outcomes.filter((o) => o.status === "fulfilled")).toHaveLength(1);
+		const rejected = outcomes.filter((o) => o.status === "rejected");
+		expect(rejected).toHaveLength(1);
+		expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(
+			ConcurrentModificationError,
+		);
+		expect(store.getCurrentStatus()).toBe("REVISION_REQUESTED");
+		expect(notificationPort.notify).toHaveBeenCalledOnce();
+		expect(auditLogPort.record).toHaveBeenCalledOnce();
+		expect(auditLogPort.record).toHaveBeenCalledWith(
+			expect.objectContaining({ action: "return" }),
+		);
 	});
 });

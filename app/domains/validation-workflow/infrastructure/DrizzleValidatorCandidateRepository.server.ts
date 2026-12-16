@@ -11,9 +11,9 @@ import type {
 	ValidatorCandidateRole,
 } from "~/domains/validation-workflow/application/ports/IValidatorCandidateRepository";
 
-/** Reproduces legacy's getUserCountryAccountsWithValidatorRole/WithAdminRole exactly
- * (userCountryAccountsRepository.ts:149-201) -- same role/emailVerified filter, tenant-scoped,
- * acting user excluded. No fallback policy here (that's FindValidatorCandidatesUseCase's job). */
+/** Reproduces legacy's getUserCountryAccountsWithValidatorRole/WithAdminRole and
+ * getReturnAssigneeUsers exactly (userCountryAccountsRepository.ts) -- same role/emailVerified
+ * filter, tenant-scoped, acting user excluded. No fallback policy here (the use cases own that). */
 @Injectable()
 export class DrizzleValidatorCandidateRepository implements IValidatorCandidateRepository {
 	constructor(@Inject(DRIZZLE_CLIENT) private readonly db: Dr) {}
@@ -36,6 +36,30 @@ export class DrizzleValidatorCandidateRepository implements IValidatorCandidateR
 				and(
 					eq(userCountryAccountsTable.countryAccountsId, tenantId),
 					eq(userCountryAccountsTable.role, role),
+					eq(userTable.emailVerified, true),
+					ne(userTable.id, excludingUserId),
+				),
+			)
+			.orderBy(userTable.firstName, userTable.lastName);
+	}
+
+	async findReturnAssignees(
+		tenantId: string,
+		excludingUserId: string,
+	): Promise<readonly ValidatorCandidate[]> {
+		return this.db
+			.select({
+				id: userTable.id,
+				firstName: userTable.firstName,
+				lastName: userTable.lastName,
+				email: userTable.email,
+			})
+			.from(userCountryAccountsTable)
+			.innerJoin(userTable, eq(userTable.id, userCountryAccountsTable.userId))
+			.where(
+				and(
+					eq(userCountryAccountsTable.countryAccountsId, tenantId),
+					ne(userCountryAccountsTable.role, "data-viewer"),
 					eq(userTable.emailVerified, true),
 					ne(userTable.id, excludingUserId),
 				),

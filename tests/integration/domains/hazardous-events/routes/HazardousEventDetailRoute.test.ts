@@ -19,6 +19,13 @@ import {
 import { dr } from "~/db.server";
 import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import { workflowInstanceTable } from "~/domains/validation-workflow/infrastructure/workflowInstanceTable";
+import { ProcessWorkflowActionUseCase } from "~/domains/validation-workflow/application/use-cases/ProcessWorkflowAction";
+import { FindReturnAssigneesUseCase } from "~/domains/validation-workflow/application/use-cases/FindReturnAssignees";
+import type { Status } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import { userTable } from "~/drizzle/schema/userTable";
+import { userCountryAccountsTable } from "~/drizzle/schema/userCountryAccountsTable";
+import { auditLogsTable } from "~/drizzle/schema/auditLogsTable";
+import { and, eq, inArray } from "drizzle-orm";
 import {
 	getPinoLogger,
 	LOG_SERIALIZERS,
@@ -53,12 +60,19 @@ vi.mock("~/utils/auth", async (importOriginal) => {
 	return { ...original, requireUser: vi.fn() };
 });
 
+// The real EmailNotificationAdapter runs; only the transport is replaced.
+vi.mock("~/utils/email", () => ({ sendEmail: vi.fn() }));
+
 import {
 	getCountryAccountsIdFromSession,
 	getUserRoleFromSession,
 } from "~/utils/session";
 import { requireUser } from "~/utils/auth";
-import { loader } from "~/routes/$lang+/_authenticated+/he-preview+/$id";
+import { sendEmail } from "~/utils/email";
+import {
+	loader,
+	action,
+} from "~/routes/$lang+/_authenticated+/he-preview+/$id";
 import { loader as editLoader } from "~/routes/$lang+/_authenticated+/he-preview+/edit.$id";
 
 const mockGetCountryAccountsIdFromSession = vi.mocked(
@@ -66,6 +80,7 @@ const mockGetCountryAccountsIdFromSession = vi.mocked(
 );
 const mockGetUserRoleFromSession = vi.mocked(getUserRoleFromSession);
 const mockRequireUser = vi.mocked(requireUser);
+const mockSendEmail = vi.mocked(sendEmail);
 
 function baseEventProps(
 	id: string,
@@ -731,5 +746,760 @@ describe("Hazardous event detail route loader", () => {
 			expect(foreign).toMatchObject({ status: 404, code: "NOT_FOUND" });
 			expect(foreign).toEqual(await answer(randomUUID()));
 		});
+	});
+});
+
+// ---------------------------------------------------------------------------
+// 6m — reviewer actions: loader canReview/returnAssignees and the workflow action
+// ---------------------------------------------------------------------------
+
+describe("Hazardous event detail route — reviewer actions (6m)", () => {
+	let tenantId: string;
+	let specificHazardId: string;
+
+	beforeEach(async () => {
+		testingModule = await Test.createTestingModule({
+			imports: [HazardousEventsModule],
+		}).compile();
+		mockGetCountryAccountsIdFromSession.mockReset();
+		mockGetUserRoleFromSession.mockReset();
+		mockRequireUser.mockReset();
+		mockSendEmail.mockReset();
+		tenantId = await seedCountryAccount();
+		specificHazardId = await seedSpecificHazard();
+	});
+
+	afterEach(async () => {
+		vi.restoreAllMocks();
+		await testingModule.close();
+	});
+
+	/** A user of `forTenantId` (email-verified unless overridden) that the adapter can send to. */
+	async function seedTenantUser(
+		forTenantId: string,
+		role: string,
+		firstName: string,
+		options: { emailVerified?: boolean } = {},
+	): Promise<string> {
+		const [user] = await dr
+			.insert(userTable)
+			.values({
+				email: `${firstName.toLowerCase()}-${randomUUID()}@test.com`,
+				emailVerified: options.emailVerified ?? true,
+				firstName,
+				lastName: "Test",
+			})
+			.returning();
+		await dr.insert(userCountryAccountsTable).values({
+			userId: user.id,
+			countryAccountsId: forTenantId,
+			role,
+		});
+		return user.id;
+	}
+
+	/** Reaches `status` through the real use case; `submitterId` submits and, as admin, validates. */
+	async function seedEventAt(
+		status: Status,
+		submitterId: string,
+		forTenantId = tenantId,
+	): Promise<string> {
+		const dto = await testingModule.get(CreateHazardousEventUseCase).execute({
+			tenantId: forTenantId,
+			specificHazardId,
+			startDate: "2026-01-01",
+			endDate: "",
+			nationalSpecification: "",
+			description: "",
+			chainsExplanation: "",
+			magnitude: "",
+			recordOriginator: "",
+			dataSource: "",
+			hazardousEventStatus: null,
+			specificHazardLocalName: null,
+			specificHazardNationalName: null,
+			apiImportId: null,
+			actingUserId: submitterId,
+			hazardDriverIds: [],
+			attachments: [],
+			fieldValues: [],
+			customFieldValues: [],
+		});
+		const process = testingModule.get(ProcessWorkflowActionUseCase);
+		const base = {
+			entityId: dto.id,
+			entityType: "HE" as const,
+			tenantId: forTenantId,
+		};
+		if (status !== "DRAFT") {
+			await process.execute({
+				...base,
+				action: "submit-validation",
+				actingUserId: submitterId,
+				validatorUserIds: [submitterId],
+				recordDisplayName: "Flood",
+				recordDate: "2026-01-01",
+			});
+		}
+		if (status === "APPROVED" || status === "PUBLISHED") {
+			await process.execute({
+				...base,
+				action: "validate",
+				alsoApprove: true,
+				alsoPublish: status === "PUBLISHED",
+				actingUserId: submitterId,
+				actingUserRole: "admin",
+			});
+		}
+		// Seeding emails are not part of any scenario.
+		mockSendEmail.mockReset();
+		return dto.id;
+	}
+
+	function sessionAs(userId: string, role: string | null, forTenantId: string) {
+		mockGetCountryAccountsIdFromSession.mockResolvedValue(forTenantId);
+		mockGetUserRoleFromSession.mockResolvedValue((role ?? undefined) as never);
+		mockRequireUser.mockResolvedValue({
+			user: { id: userId },
+			session: {},
+		} as never);
+	}
+
+	async function loadAs(
+		id: string,
+		userId: string,
+		role: string,
+	): Promise<Record<string, unknown>> {
+		sessionAs(userId, role, tenantId);
+		const url = `http://localhost/en/he-preview/${id}`;
+		return (await loader({
+			request: new Request(url),
+			params: { lang: "en", id },
+			context: await makeI18nContext(url),
+		} as unknown as Parameters<typeof loader>[0])) as Record<string, unknown>;
+	}
+
+	async function postAs(
+		id: string,
+		userId: string,
+		role: string | null,
+		fields: Record<string, string>,
+		forTenantId = tenantId,
+	): Promise<{ status: number; body: Record<string, unknown> }> {
+		sessionAs(userId, role, forTenantId);
+		const url = `http://localhost/en/he-preview/${id}`;
+		const result = await action({
+			request: new Request(url, {
+				method: "POST",
+				body: new URLSearchParams(fields),
+			}),
+			params: { lang: "en", id },
+			context: await makeI18nContext(url),
+		} as unknown as Parameters<typeof action>[0]);
+		const { data: body, init } = result as unknown as {
+			data: Record<string, unknown>;
+			init: { status?: number } | null;
+		};
+		return { status: init?.status ?? 200, body };
+	}
+
+	async function workflowRow(id: string) {
+		const [row] = await dr
+			.select()
+			.from(workflowInstanceTable)
+			.where(eq(workflowInstanceTable.entityId, id));
+		return row;
+	}
+
+	async function workflowAuditRows(id: string) {
+		return dr
+			.select()
+			.from(auditLogsTable)
+			.where(
+				and(
+					eq(auditLogsTable.recordId, id),
+					inArray(auditLogsTable.action, ["validate", "return"]),
+				),
+			);
+	}
+
+	function emailRecipients(): string[] {
+		return mockSendEmail.mock.calls.map((call) => call[0]);
+	}
+
+	async function emailOf(userId: string): Promise<string> {
+		const [user] = await dr
+			.select({ email: userTable.email })
+			.from(userTable)
+			.where(eq(userTable.id, userId));
+		return user.email;
+	}
+
+	describe("loader", () => {
+		it("gives a data-collector canReview false and no assignees, and never the raw role or emails", async () => {
+			const collector = await seedTenantUser(tenantId, "data-collector", "Col");
+			const id = await seedEventAt("PUBLISHED", collector);
+
+			const result = await loadAs(id, collector, "data-collector");
+
+			expect(result.canReview).toBe(false);
+			expect(result.returnAssignees).toEqual([]);
+			expect(result).not.toHaveProperty("role");
+		});
+
+		it("gives a data-validator on a PUBLISHED event the tenant's non-viewer users, without emails or itself", async () => {
+			const validator = await seedTenantUser(tenantId, "data-validator", "Val");
+			const ann = await seedTenantUser(tenantId, "data-collector", "Ann");
+			await seedTenantUser(tenantId, "data-viewer", "Dee");
+			const id = await seedEventAt("PUBLISHED", ann);
+
+			const result = await loadAs(id, validator, "data-validator");
+
+			expect(result.canReview).toBe(true);
+			expect(result.returnAssignees).toEqual([{ id: ann, name: "Ann Test" }]);
+			expect(JSON.stringify(result.returnAssignees)).not.toContain("@");
+		});
+
+		it("gives an admin on an APPROVED event the assignee list too", async () => {
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+			const ann = await seedTenantUser(tenantId, "data-collector", "Ann");
+			const id = await seedEventAt("APPROVED", ann);
+
+			const result = await loadAs(id, admin, "admin");
+
+			expect(result.canReview).toBe(true);
+			expect(result.returnAssignees).toEqual([{ id: ann, name: "Ann Test" }]);
+		});
+
+		it("gives an admin on a SUBMITTED event canReview true and no assignees, without querying users", async () => {
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+			const ann = await seedTenantUser(tenantId, "data-collector", "Ann");
+			const id = await seedEventAt("SUBMITTED", ann);
+			const lookup = vi.spyOn(
+				testingModule.get(FindReturnAssigneesUseCase),
+				"execute",
+			);
+
+			const result = await loadAs(id, admin, "admin");
+
+			expect(result.canReview).toBe(true);
+			expect(result.returnAssignees).toEqual([]);
+			expect(lookup).not.toHaveBeenCalled();
+		});
+
+		it("never sends a data-viewer the assignee list", async () => {
+			const viewer = await seedTenantUser(tenantId, "data-viewer", "Vic");
+			const ann = await seedTenantUser(tenantId, "data-collector", "Ann");
+			const id = await seedEventAt("APPROVED", ann);
+			const lookup = vi.spyOn(
+				testingModule.get(FindReturnAssigneesUseCase),
+				"execute",
+			);
+
+			const result = await loadAs(id, viewer, "data-viewer");
+
+			expect(result.canReview).toBe(false);
+			expect(result.returnAssignees).toEqual([]);
+			expect(lookup).not.toHaveBeenCalled();
+		});
+	});
+
+	describe("action — successful transitions", () => {
+		it("validates a SUBMITTED event for a data-validator, emailing only the submitter", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const validator = await seedTenantUser(tenantId, "data-validator", "Val");
+			const id = await seedEventAt("SUBMITTED", submitter);
+
+			const response = await postAs(id, validator, "data-validator", {
+				action: "submit-validate",
+			});
+
+			expect(response).toEqual({
+				status: 200,
+				body: { ok: true, action: "submit-validate" },
+			});
+			const row = await workflowRow(id);
+			expect(row.status).toBe("APPROVED");
+			expect(row.submittedByUserId).toBe(submitter);
+			expect(row.validatedByUserId).toBe(validator);
+			expect(row.approvedByUserId).toBe(validator);
+			expect(emailRecipients()).toEqual([await emailOf(submitter)]);
+			expect(mockSendEmail.mock.calls[0][1]).toBe(
+				"Your record has been validated",
+			);
+			const audit = await workflowAuditRows(id);
+			expect(audit).toHaveLength(1);
+			expect(audit[0]).toMatchObject({
+				userId: validator,
+				action: "validate",
+				oldValues: { status: "SUBMITTED" },
+				newValues: { status: "APPROVED" },
+				countryAccountsId: tenantId,
+			});
+		});
+
+		it("validates and publishes a SUBMITTED event for an admin in one write, with one published email", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+			const id = await seedEventAt("SUBMITTED", submitter);
+
+			const response = await postAs(id, admin, "admin", {
+				action: "submit-publish",
+			});
+
+			expect(response.body).toEqual({ ok: true, action: "submit-publish" });
+			const row = await workflowRow(id);
+			expect(row.status).toBe("PUBLISHED");
+			expect(row.publishedByUserId).toBe(admin);
+			expect(row.validatedByUserId).toBe(admin);
+			expect(emailRecipients()).toEqual([await emailOf(submitter)]);
+			expect(mockSendEmail.mock.calls[0][1]).toBe(
+				"Your record has been published",
+			);
+			expect(await workflowAuditRows(id)).toHaveLength(1);
+		});
+
+		it("returns a SUBMITTED event to its submitter with the comment (submit-reject)", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const validator = await seedTenantUser(tenantId, "data-validator", "Val");
+			const id = await seedEventAt("SUBMITTED", submitter);
+
+			const response = await postAs(id, validator, "data-validator", {
+				action: "submit-reject",
+				"rejection-comments": "Fix the dates",
+			});
+
+			expect(response.body).toEqual({ ok: true, action: "submit-reject" });
+			expect((await workflowRow(id)).status).toBe("REVISION_REQUESTED");
+			expect(emailRecipients()).toEqual([await emailOf(submitter)]);
+			expect(mockSendEmail.mock.calls[0][2]).toContain("Fix the dates");
+			const audit = await workflowAuditRows(id);
+			expect(audit).toHaveLength(1);
+			expect(audit[0].newValues).toEqual({
+				status: "REVISION_REQUESTED",
+				rejectionComments: "Fix the dates",
+			});
+		});
+
+		it("returns a PUBLISHED event to the picked user, naming the admin, and it becomes editable", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const collector = await seedTenantUser(tenantId, "data-collector", "Cal");
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+			const id = await seedEventAt("PUBLISHED", submitter);
+
+			const response = await postAs(id, admin, "admin", {
+				action: "submit-return",
+				"rejection-comments": "Wrong area",
+				assignedToUserIds: collector,
+			});
+
+			expect(response.body).toEqual({ ok: true, action: "submit-return" });
+			const row = await workflowRow(id);
+			expect(row.status).toBe("REVISION_REQUESTED");
+			expect(row.submittedByUserId).toBe(submitter);
+			expect(row.validatedByUserId).toBeNull();
+			expect(row.approvedByUserId).toBeNull();
+			expect(row.publishedByUserId).toBeNull();
+			expect(emailRecipients()).toEqual([await emailOf(collector)]);
+			expect(mockSendEmail.mock.calls[0][2]).toContain("Returned by: Ada Test");
+
+			sessionAs(collector, "data-collector", tenantId);
+			const editUrl = `http://localhost/en/he-preview/edit/${id}`;
+			await expect(
+				editLoader({
+					request: new Request(editUrl),
+					params: { lang: "en", id },
+					context: await makeI18nContext(editUrl),
+				} as unknown as Parameters<typeof editLoader>[0]),
+			).resolves.toBeDefined();
+		});
+
+		it("returns an APPROVED event for a data-validator", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const validator = await seedTenantUser(tenantId, "data-validator", "Val");
+			const id = await seedEventAt("APPROVED", submitter);
+
+			const response = await postAs(id, validator, "data-validator", {
+				action: "submit-return",
+				"rejection-comments": "Recheck",
+				assignedToUserIds: submitter,
+			});
+
+			expect(response.status).toBe(200);
+			expect((await workflowRow(id)).status).toBe("REVISION_REQUESTED");
+		});
+	});
+
+	describe("action — refusals", () => {
+		it.each([
+			["submit-validate", "SUBMITTED"],
+			["submit-publish", "SUBMITTED"],
+			["submit-reject", "SUBMITTED"],
+			["submit-return", "PUBLISHED"],
+		] as const)(
+			"refuses %s from a data-collector with 403 and changes nothing",
+			async (formAction, status) => {
+				const submitter = await seedTenantUser(
+					tenantId,
+					"data-collector",
+					"Sam",
+				);
+				const collector = await seedTenantUser(
+					tenantId,
+					"data-collector",
+					"Cal",
+				);
+				const id = await seedEventAt(status, submitter);
+				// Seeding PUBLISHED writes its own validate row.
+				const seededAuditRows = (await workflowAuditRows(id)).length;
+
+				const response = await postAs(id, collector, "data-collector", {
+					action: formAction,
+					"rejection-comments": "Fix",
+					assignedToUserIds: submitter,
+				});
+
+				expect(response).toEqual({
+					status: 403,
+					body: { ok: false, messageKey: "workflow_actions.errors.forbidden" },
+				});
+				expect((await workflowRow(id)).status).toBe(status);
+				expect(mockSendEmail).not.toHaveBeenCalled();
+				expect(await workflowAuditRows(id)).toHaveLength(seededAuditRows);
+			},
+		);
+
+		it("refuses a data-viewer with 403", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const viewer = await seedTenantUser(tenantId, "data-viewer", "Vic");
+			const id = await seedEventAt("SUBMITTED", submitter);
+
+			const response = await postAs(id, viewer, "data-viewer", {
+				action: "submit-validate",
+			});
+
+			expect(response.status).toBe(403);
+			expect((await workflowRow(id)).status).toBe("SUBMITTED");
+		});
+
+		it.each([
+			["submit-validate", "APPROVED"],
+			["submit-return", "DRAFT"],
+		] as const)(
+			"refuses %s on a %s event with 409 status_changed",
+			async (formAction, status) => {
+				const submitter = await seedTenantUser(
+					tenantId,
+					"data-collector",
+					"Sam",
+				);
+				const validator = await seedTenantUser(
+					tenantId,
+					"data-validator",
+					"Val",
+				);
+				const id = await seedEventAt(status, submitter);
+
+				const response = await postAs(id, validator, "data-validator", {
+					action: formAction,
+					"rejection-comments": "Fix",
+					assignedToUserIds: submitter,
+				});
+
+				expect(response).toEqual({
+					status: 409,
+					body: {
+						ok: false,
+						messageKey: "workflow_actions.errors.status_changed",
+					},
+				});
+				expect((await workflowRow(id)).status).toBe(status);
+				expect(mockSendEmail).not.toHaveBeenCalled();
+			},
+		);
+
+		it("answers another tenant's event with 404 and leaves it unchanged", async () => {
+			const otherTenantId = await seedCountryAccount();
+			const foreignSubmitter = await seedTenantUser(
+				otherTenantId,
+				"data-collector",
+				"Fay",
+			);
+			const id = await seedEventAt(
+				"SUBMITTED",
+				foreignSubmitter,
+				otherTenantId,
+			);
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+
+			const response = await postAs(id, admin, "admin", {
+				action: "submit-validate",
+			});
+
+			expect(response).toEqual({
+				status: 404,
+				body: { ok: false, messageKey: "workflow_actions.errors.not_found" },
+			});
+			expect((await workflowRow(id)).status).toBe("SUBMITTED");
+			expect(mockSendEmail).not.toHaveBeenCalled();
+			expect(await workflowAuditRows(id)).toHaveLength(0);
+		});
+
+		it("refuses a blank comment with 422 before any status change", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const validator = await seedTenantUser(tenantId, "data-validator", "Val");
+			const id = await seedEventAt("SUBMITTED", submitter);
+
+			const response = await postAs(id, validator, "data-validator", {
+				action: "submit-reject",
+				"rejection-comments": "   ",
+			});
+
+			expect(response).toEqual({
+				status: 422,
+				body: {
+					ok: false,
+					messageKey: "workflow_actions.errors.invalid_request",
+				},
+			});
+			expect((await workflowRow(id)).status).toBe("SUBMITTED");
+		});
+
+		it.each(["direct-publish", "submit-draft", ""])(
+			"refuses the unknown action %j with 422",
+			async (formAction) => {
+				const submitter = await seedTenantUser(
+					tenantId,
+					"data-collector",
+					"Sam",
+				);
+				const admin = await seedTenantUser(tenantId, "admin", "Ada");
+				const id = await seedEventAt("SUBMITTED", submitter);
+
+				const response = await postAs(id, admin, "admin", {
+					action: formAction,
+				});
+
+				expect(response.status).toBe(422);
+				expect((await workflowRow(id)).status).toBe("SUBMITTED");
+			},
+		);
+
+		it("filters tampered assignee ids to the tenant's assignee list", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const collector = await seedTenantUser(tenantId, "data-collector", "Cal");
+			const viewer = await seedTenantUser(tenantId, "data-viewer", "Vic");
+			const foreign = await seedTenantUser(
+				await seedCountryAccount(),
+				"data-validator",
+				"Xan",
+			);
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+			const id = await seedEventAt("APPROVED", submitter);
+
+			const response = await postAs(id, admin, "admin", {
+				action: "submit-return",
+				"rejection-comments": "Fix",
+				assignedToUserIds: [collector, viewer, foreign, "not-a-user"].join(","),
+			});
+
+			expect(response.status).toBe(200);
+			expect((await workflowRow(id)).status).toBe("REVISION_REQUESTED");
+			expect(emailRecipients()).toEqual([await emailOf(collector)]);
+		});
+
+		it.each([[""], ["foreign-only"]])(
+			"refuses a return with no valid assignee (%s) with 422",
+			async (kind) => {
+				const submitter = await seedTenantUser(
+					tenantId,
+					"data-collector",
+					"Sam",
+				);
+				const admin = await seedTenantUser(tenantId, "admin", "Ada");
+				const id = await seedEventAt("PUBLISHED", submitter);
+				const posted =
+					kind === ""
+						? ""
+						: await seedTenantUser(await seedCountryAccount(), "admin", "Xan");
+
+				const response = await postAs(id, admin, "admin", {
+					action: "submit-return",
+					"rejection-comments": "Fix",
+					assignedToUserIds: posted,
+				});
+
+				expect(response.status).toBe(422);
+				expect(response.body).toEqual({
+					ok: false,
+					messageKey: "workflow_actions.errors.invalid_request",
+				});
+				expect((await workflowRow(id)).status).toBe("PUBLISHED");
+			},
+		);
+
+		it("never echoes the event id, user ids or the comment", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const collector = await seedTenantUser(tenantId, "data-collector", "Cal");
+			const id = await seedEventAt("SUBMITTED", submitter);
+
+			const response = await postAs(id, collector, "data-collector", {
+				action: "submit-reject",
+				"rejection-comments": "secret comment",
+			});
+
+			const text = JSON.stringify(response.body);
+			expect(text).not.toContain(id);
+			expect(text).not.toContain(collector);
+			expect(text).not.toContain("secret comment");
+		});
+
+		it("propagates requireUser's redirect when unauthenticated and changes nothing", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const id = await seedEventAt("SUBMITTED", submitter);
+			const redirect = new Response(null, {
+				status: 302,
+				headers: { Location: "/en/user/login" },
+			});
+			sessionAs(submitter, "admin", tenantId);
+			mockRequireUser.mockRejectedValueOnce(redirect);
+			const url = `http://localhost/en/he-preview/${id}`;
+
+			const thrown = await action({
+				request: new Request(url, {
+					method: "POST",
+					body: new URLSearchParams({ action: "submit-validate" }),
+				}),
+				params: { lang: "en", id },
+				context: await makeI18nContext(url),
+			} as unknown as Parameters<typeof action>[0]).catch((e: unknown) => e);
+
+			expect(thrown).toBe(redirect);
+			expect((await workflowRow(id)).status).toBe("SUBMITTED");
+		});
+
+		it("answers a body that is not form data with 400 invalid_request and changes nothing", async () => {
+			const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+			const id = await seedEventAt("SUBMITTED", submitter);
+			sessionAs(admin, "admin", tenantId);
+			const url = `http://localhost/en/he-preview/${id}`;
+
+			const result = await action({
+				request: new Request(url, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ action: "submit-validate" }),
+				}),
+				params: { lang: "en", id },
+				context: await makeI18nContext(url),
+			} as unknown as Parameters<typeof action>[0]);
+
+			const { data: body, init } = result as unknown as {
+				data: Record<string, unknown>;
+				init: { status?: number } | null;
+			};
+			expect({ status: init?.status, body }).toEqual({
+				status: 400,
+				body: {
+					ok: false,
+					messageKey: "workflow_actions.errors.invalid_request",
+				},
+			});
+			expect((await workflowRow(id)).status).toBe("SUBMITTED");
+		});
+
+		it("throws a 500 for a corrupt workflow instead of returning a message key", async () => {
+			const admin = await seedTenantUser(tenantId, "admin", "Ada");
+			const id = await seedEventWithoutWorkflow(tenantId, specificHazardId);
+			await dr
+				.insert(workflowInstanceTable)
+				.values({ entityId: id, entityType: "HE", status: "SUBMITTED" });
+			for (const level of ["warn", "error"] as const) {
+				vi.spyOn(getPinoLogger(), level).mockImplementation(() => {});
+			}
+
+			const thrown = await postAs(id, admin, "admin", {
+				action: "submit-validate",
+			}).catch((e: unknown) => e);
+
+			expect(thrown).toBeInstanceOf(Response);
+			expect((thrown as Response).status).toBe(500);
+		});
+	});
+
+	it("lets exactly one of two concurrent reviewers win, and every effect is the winner's", async () => {
+		const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+		const validator = await seedTenantUser(tenantId, "data-validator", "Val");
+		const admin = await seedTenantUser(tenantId, "admin", "Ada");
+		const id = await seedEventAt("SUBMITTED", submitter);
+		mockGetCountryAccountsIdFromSession.mockResolvedValue(tenantId);
+		// Both roles may review, so whichever request consumes which mock does not matter.
+		mockGetUserRoleFromSession.mockResolvedValue("admin" as never);
+		mockRequireUser
+			.mockResolvedValueOnce({ user: { id: validator }, session: {} } as never)
+			.mockResolvedValueOnce({ user: { id: admin }, session: {} } as never);
+		const url = `http://localhost/en/he-preview/${id}`;
+		const post = async (formAction: string) =>
+			action({
+				request: new Request(url, {
+					method: "POST",
+					body: new URLSearchParams({ action: formAction }),
+				}),
+				params: { lang: "en", id },
+				context: await makeI18nContext(url),
+			} as unknown as Parameters<typeof action>[0]);
+		const formActions = ["submit-validate", "submit-publish"] as const;
+
+		const results = await Promise.allSettled(formActions.map(post));
+
+		const statuses = results.map((r) => {
+			expect(r.status).toBe("fulfilled");
+			const value = (r as PromiseFulfilledResult<unknown>).value as {
+				init: { status?: number } | null;
+			};
+			return value.init?.status ?? 200;
+		});
+		expect([...statuses].sort()).toEqual([200, 409]);
+		const winner = formActions[statuses.indexOf(200)];
+		const winnerStatus = winner === "submit-publish" ? "PUBLISHED" : "APPROVED";
+		expect((await workflowRow(id)).status).toBe(winnerStatus);
+		expect(mockSendEmail).toHaveBeenCalledTimes(1);
+		expect(mockSendEmail.mock.calls[0][1]).toBe(
+			winner === "submit-publish"
+				? "Your record has been published"
+				: "Your record has been validated",
+		);
+		const audit = await workflowAuditRows(id);
+		expect(audit).toHaveLength(1);
+		expect(audit[0].newValues).toEqual({ status: winnerStatus });
+	});
+
+	it("answers an event with no workflow instance with 404 not_found", async () => {
+		const admin = await seedTenantUser(tenantId, "admin", "Ada");
+		const id = await seedEventWithoutWorkflow(tenantId, specificHazardId);
+
+		const response = await postAs(id, admin, "admin", {
+			action: "submit-validate",
+		});
+
+		expect(response).toEqual({
+			status: 404,
+			body: { ok: false, messageKey: "workflow_actions.errors.not_found" },
+		});
+	});
+
+	it("refuses a comment over 500 characters with 422 before any status change", async () => {
+		const submitter = await seedTenantUser(tenantId, "data-collector", "Sam");
+		const validator = await seedTenantUser(tenantId, "data-validator", "Val");
+		const id = await seedEventAt("SUBMITTED", submitter);
+
+		const response = await postAs(id, validator, "data-validator", {
+			action: "submit-reject",
+			"rejection-comments": "x".repeat(501),
+		});
+
+		expect(response.status).toBe(422);
+		expect((await workflowRow(id)).status).toBe("SUBMITTED");
 	});
 });

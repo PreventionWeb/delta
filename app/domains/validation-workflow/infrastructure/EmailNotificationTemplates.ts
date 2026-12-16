@@ -116,7 +116,7 @@ export function buildReturnAssigneeEmail(params: {
 	entityType: EntityType;
 	url: string;
 	assigneeDisplayName: string;
-	submitterDisplayName: string;
+	returnedByDisplayName: string;
 	rejectionComments: string;
 }): EmailContent {
 	const { label } = ENTITY_TYPE_INFO[params.entityType];
@@ -127,7 +127,7 @@ export function buildReturnAssigneeEmail(params: {
 			"",
 			`A ${label} has been returned for revision.`,
 			"",
-			`Returned by: ${params.submitterDisplayName}`,
+			`Returned by: ${params.returnedByDisplayName}`,
 			"",
 			`Comments: ${params.rejectionComments}`,
 			"",
@@ -136,7 +136,7 @@ export function buildReturnAssigneeEmail(params: {
 		html: [
 			`<p>Dear ${escapeHtml(params.assigneeDisplayName)},</p>`,
 			`<p>A ${label} has been returned for revision.</p>`,
-			`<p>Returned by: ${escapeHtml(params.submitterDisplayName)}</p>`,
+			`<p>Returned by: ${escapeHtml(params.returnedByDisplayName)}</p>`,
 			`<p>Comments: ${escapeHtml(params.rejectionComments)}</p>`,
 			`<p><a href="${escapeHtml(params.url)}">View</a></p>`,
 		].join(""),

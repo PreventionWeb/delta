@@ -37,13 +37,29 @@ export type ProcessWorkflowActionCommand =
 	  })
 	| (ProcessWorkflowActionCommandBase & {
 			action: "validate";
-			/** true composes validate()+approve() in one call; false validates only, status
-			 * stays SUBMITTED (design.md Decision 2). */
-			alsoApprove: boolean;
+			/** Reviewer actions are data-validator/admin only (6m). */
+			actingUserRole: string | undefined;
+	  } & (
+				| {
+						/** Validates only; status stays SUBMITTED (design.md Decision 2). */
+						alsoApprove: false;
+						alsoPublish?: undefined;
+				  }
+				| {
+						/** Composes validate()+approve() in one write. */
+						alsoApprove: true;
+						/** Also publish(), in the same write: legacy's "Validate and publish record" (6m). */
+						alsoPublish?: boolean;
+				  }
+			))
+	| (ProcessWorkflowActionCommandBase & {
+			action: "publish";
+			actingUserRole: string | undefined;
 	  })
-	| (ProcessWorkflowActionCommandBase & { action: "publish" })
 	| (ProcessWorkflowActionCommandBase & {
 			action: "return";
+			actingUserRole: string | undefined;
+			/** Non-empty once trimmed; at most RETURN_COMMENT_MAX_LENGTH as posted, and stored as posted. */
 			rejectionComments: string;
 			/** Non-empty: notify these assignees instead of the submitter (design.md Decision 2). */
 			assigneeUserIds?: readonly string[];
@@ -66,6 +82,9 @@ export type ProcessWorkflowActionCommand =
 			actingUserRole: string | undefined;
 	  });
 
+/** Legacy's comment box limit. */
+export const RETURN_COMMENT_MAX_LENGTH = 500;
+
 /** Excludes the three no-notify actions (Decision 5/6) so buildNotification()'s exhaustiveness check stays scoped to the four that notify. */
 type NotifiableCommand = Exclude<
 	ProcessWorkflowActionCommand,
@@ -82,6 +101,32 @@ function isNotifiable(
 		command.action !== "direct-validate" &&
 		command.action !== "direct-publish"
 	);
+}
+
+type LogContext = Record<string, string | readonly string[] | null | undefined>;
+
+/** Ids and statuses only, recipients included so an operator can re-notify; never the comment
+ * or the record title. */
+function notifyFailureLogContext(
+	notification: WorkflowActionNotification,
+): LogContext {
+	const recipients =
+		notification.action === "return"
+			? { assigneeUserIds: notification.assigneeUserIds }
+			: notification.action === "submit-validation"
+				? { validatorUserIds: notification.validatorUserIds }
+				: {};
+	return {
+		instanceId: notification.instanceId,
+		entityId: notification.entityId,
+		entityType: notification.entityType,
+		action: notification.action,
+		fromStatus: notification.fromStatus,
+		toStatus: notification.toStatus,
+		actingUserId: notification.actingUserId,
+		submittedByUserId: notification.submittedByUserId,
+		...recipients,
+	};
 }
 
 /** Entity-type-agnostic: processes a validation-workflow action for a WorkflowInstance. */
@@ -139,6 +184,42 @@ export class ProcessWorkflowActionUseCase {
 			);
 		}
 
+		// Reviewer-only: legacy's route let any EditData role POST these (6m).
+		if (
+			(command.action === "validate" ||
+				command.action === "publish" ||
+				command.action === "return") &&
+			!isWorkflowActionAuthorized(command.action, command.actingUserRole)
+		) {
+			throw new AuthorizationError(
+				`${command.action} requires the data-validator or admin role`,
+			);
+		}
+
+		// Guards an untyped caller: the command union already forbids this shape.
+		if (
+			command.action === "validate" &&
+			command.alsoPublish === true &&
+			command.alsoApprove !== true
+		) {
+			throw new ValidationError("alsoPublish requires alsoApprove");
+		}
+
+		// Before the read, so a refused return changes nothing (legacy wrote the status first).
+		if (command.action === "return") {
+			if (
+				typeof command.rejectionComments !== "string" ||
+				command.rejectionComments.trim().length === 0
+			) {
+				throw new ValidationError("A return requires a comment");
+			}
+			if (command.rejectionComments.length > RETURN_COMMENT_MAX_LENGTH) {
+				throw new ValidationError(
+					`A return comment must be at most ${RETURN_COMMENT_MAX_LENGTH} characters`,
+				);
+			}
+		}
+
 		// Single internally-computed clock reading, not accepted from the command (design.md Decision 10).
 		const now = new Date();
 
@@ -188,7 +269,7 @@ export class ProcessWorkflowActionUseCase {
 				this.logToleratedFailure(
 					"workflow_action.notify_failed",
 					err,
-					notification,
+					notifyFailureLogContext(notification),
 				);
 			}
 		}
@@ -232,32 +313,44 @@ export class ProcessWorkflowActionUseCase {
 			userId: command.actingUserId,
 			action: command.action,
 			oldValues: { status: fromStatus },
-			newValues: { status: saved.status },
+			// The comment is kept here instead of legacy's entity_validation_rejection (design.md D4).
+			newValues:
+				command.action === "return"
+					? {
+							status: saved.status,
+							rejectionComments: command.rejectionComments,
+						}
+					: { status: saved.status },
 			countryAccountsId: command.tenantId,
 		};
 		try {
 			await this.auditLogPort.record(auditEntry);
 		} catch (err) {
-			this.logToleratedFailure(
-				"workflow_action.audit_write_failed",
-				err,
-				auditEntry,
-			);
+			this.logToleratedFailure("workflow_action.audit_write_failed", err, {
+				tableName,
+				recordId: auditEntry.recordId,
+				userId: auditEntry.userId,
+				action: auditEntry.action,
+				countryAccountsId: auditEntry.countryAccountsId,
+			});
 		}
 	}
 
 	/** Shared by the notify()/audit-write tolerated-degradation blocks (ADR-004/DEF-023):
-	 * WARN-log, falling back to console.error only if the injected ILogger itself throws. */
+	 * WARN-log, falling back to console.error only if the injected ILogger itself throws.
+	 * Callers pass ids and statuses only, never user text such as the return comment. */
 	private logToleratedFailure(
 		msg: string,
 		err: unknown,
-		context: object,
+		context: LogContext,
 	): void {
 		try {
 			this.logger.warn({ msg, err, ...context });
 		} catch {
+			// The error's name only: a query error's message carries its params, the comment included.
+			const errName = err instanceof Error ? err.name : typeof err;
 			// eslint-disable-next-line no-console -- last resort once ILogger itself has failed
-			console.error(`${msg} (logger also failed)`, err, context);
+			console.error(`${msg} (logger also failed)`, errName, context);
 		}
 	}
 
@@ -272,9 +365,13 @@ export class ProcessWorkflowActionUseCase {
 				return existing.submit(transitionParams);
 			case "validate": {
 				const validated = existing.validate(transitionParams);
-				return command.alsoApprove
-					? validated.approve(transitionParams)
-					: validated;
+				if (!command.alsoApprove) {
+					return validated;
+				}
+				const approved = validated.approve(transitionParams);
+				return command.alsoPublish
+					? approved.publish(transitionParams)
+					: approved;
 			}
 			case "publish":
 				return existing.publish(transitionParams);

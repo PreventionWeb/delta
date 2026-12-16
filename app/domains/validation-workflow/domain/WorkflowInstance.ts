@@ -67,11 +67,12 @@ function pairFields(
 /** Status → attribution pairs required set/null (Decision 7). REJECTED unvalidated below — no
  * transition targets it yet (Decision 4). APPROVED/PUBLISHED relaxed for directValidate/
  * directPublish's narrower shape (Decision 5/6) — still just a minimum, so the normal flow's
- * fuller shape still passes. */
+ * fuller shape still passes. REVISION_REQUESTED relaxed because a returned direct-* record has no
+ * submitter (6m). */
 const REQUIRED_SET: Record<Status, readonly PairName[]> = {
 	DRAFT: [],
 	SUBMITTED: ["submitted"],
-	REVISION_REQUESTED: ["submitted"],
+	REVISION_REQUESTED: [],
 	APPROVED: [],
 	REJECTED: [],
 	PUBLISHED: ["validated", "published"],
@@ -294,12 +295,24 @@ export class WorkflowInstance {
 		});
 	}
 
-	/** No attribution column exists for this event (design.md Decision 1); userId is unused by design. */
+	/** Clears reviewer attribution and keeps the submission, like legacy's needs-revision write (6m).
+	 * No column records who returned it, so userId is unused. */
 	requestRevision({ now }: TransitionParams): WorkflowInstance {
-		return this.transition(["SUBMITTED"], "requestRevision", now, {
-			status: "REVISION_REQUESTED",
-			updatedAt: now,
-		});
+		return this.transition(
+			["SUBMITTED", "APPROVED", "PUBLISHED"],
+			"requestRevision",
+			now,
+			{
+				status: "REVISION_REQUESTED",
+				validatedByUserId: null,
+				validatedAt: null,
+				approvedByUserId: null,
+				approvedAt: null,
+				publishedByUserId: null,
+				publishedAt: null,
+				updatedAt: now,
+			},
+		);
 	}
 
 	/** Backfills validatedBy/At from the publisher only if unset — never overwrites a real validator (0c fix, open decision #9). */

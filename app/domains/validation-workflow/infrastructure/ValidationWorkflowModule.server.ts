@@ -8,6 +8,7 @@ import { DeleteWorkflowInstanceUseCase } from "~/domains/validation-workflow/app
 import { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-workflow/application/use-cases/GetWorkflowInstanceByEntity";
 import { ListWorkflowInstancesByEntityIdsUseCase } from "~/domains/validation-workflow/application/use-cases/ListWorkflowInstancesByEntityIds";
 import { FindValidatorCandidatesUseCase } from "~/domains/validation-workflow/application/use-cases/FindValidatorCandidates";
+import { FindReturnAssigneesUseCase } from "~/domains/validation-workflow/application/use-cases/FindReturnAssignees";
 import { ApplyImportedWorkflowStatusUseCase } from "~/domains/validation-workflow/application/use-cases/ApplyImportedWorkflowStatus";
 import type { IWorkflowRepository } from "~/domains/validation-workflow/application/ports/IWorkflowRepository";
 import type { INotificationPort } from "~/domains/validation-workflow/application/ports/INotificationPort";
@@ -95,6 +96,12 @@ import { VALIDATOR_CANDIDATE_REPOSITORY } from "./ValidatorCandidateRepositoryTo
 				new FindValidatorCandidatesUseCase(repo),
 			inject: [VALIDATOR_CANDIDATE_REPOSITORY],
 		},
+		{
+			provide: FindReturnAssigneesUseCase,
+			useFactory: (repo: IValidatorCandidateRepository) =>
+				new FindReturnAssigneesUseCase(repo),
+			inject: [VALIDATOR_CANDIDATE_REPOSITORY],
+		},
 	],
 	// Tokens stay hidden — design.md Decision 4.
 	exports: [
@@ -105,6 +112,7 @@ import { VALIDATOR_CANDIDATE_REPOSITORY } from "./ValidatorCandidateRepositoryTo
 		ListWorkflowInstancesByEntityIdsUseCase,
 		FindValidatorCandidatesUseCase,
 		ApplyImportedWorkflowStatusUseCase,
+		FindReturnAssigneesUseCase,
 	],
 })
 export class ValidationWorkflowModule {}

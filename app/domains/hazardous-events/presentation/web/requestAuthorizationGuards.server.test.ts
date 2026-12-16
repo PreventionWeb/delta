@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import type { ErrorResponse } from "~/shared/errors/ErrorResponse";
-import { AuthorizationError } from "~/shared/errors";
+import { AuthorizationError, ValidationError } from "~/shared/errors";
 
 vi.mock("~/utils/session", () => ({ getUserRoleFromSession: vi.fn() }));
 
@@ -12,6 +12,7 @@ import {
 	requireDeleteRole,
 	requireWorkflowActionAuthorized,
 	requireValidValidatorIds,
+	requireValidReturnAssigneeIds,
 } from "./requestAuthorizationGuards.server";
 import type { ParsedHazardousEventFormData } from "./parseHazardousEventFormData.server";
 import type { MappedWorkflowAction } from "./formDataMappers";
@@ -454,4 +455,34 @@ describe("requireValidValidatorIds", () => {
 		expect(thrown).toBeInstanceOf(Response);
 		expect((thrown as Response).status).toBe(422);
 	});
+});
+
+describe("requireValidReturnAssigneeIds", () => {
+	it("keeps only posted ids in the valid list, in posted order and de-duplicated, with one lookup", async () => {
+		const getValidAssigneeIds = vi.fn().mockResolvedValue(["a1", "a2", "a3"]);
+
+		const result = await requireValidReturnAssigneeIds({
+			postedIds: ["a3", "foreign", "a1", "a3", "viewer"],
+			getValidAssigneeIds,
+		});
+
+		expect(result).toEqual(["a3", "a1"]);
+		expect(getValidAssigneeIds).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([[["foreign", "viewer"]], [[]]])(
+		"throws ValidationError, not a Response, when no valid id remains (posted %j)",
+		async (postedIds) => {
+			const getValidAssigneeIds = vi.fn().mockResolvedValue(["a1"]);
+
+			const thrown = await requireValidReturnAssigneeIds({
+				postedIds,
+				getValidAssigneeIds,
+			}).catch((err: unknown) => err);
+
+			expect(thrown).toBeInstanceOf(ValidationError);
+			expect(thrown).not.toBeInstanceOf(Response);
+			expect(getValidAssigneeIds).toHaveBeenCalledTimes(1);
+		},
+	);
 });

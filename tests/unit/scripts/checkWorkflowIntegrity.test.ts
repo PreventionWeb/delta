@@ -268,12 +268,32 @@ describe("evaluateWorkflowInstanceRow", () => {
 		expect(res.brokenRules).toEqual(["unexpected_validated_pair"]);
 	});
 
-	it("flags SUBMITTED and REVISION_REQUESTED missing submitted pair", () => {
-		for (const status of ["SUBMITTED", "REVISION_REQUESTED"] as const) {
-			const res = evaluateWorkflowInstanceRow(makeProps({ status }));
-			expect(res.valid).toBe(false);
-			expect(res.brokenRules).toEqual(["missing_submitted_pair"]);
-		}
+	it("flags SUBMITTED missing submitted pair", () => {
+		const res = evaluateWorkflowInstanceRow(makeProps({ status: "SUBMITTED" }));
+		expect(res.valid).toBe(false);
+		expect(res.brokenRules).toEqual(["missing_submitted_pair"]);
+	});
+
+	// Mirrors the entity's relaxation (6m): a returned direct-* record has no submitter.
+	it("accepts REVISION_REQUESTED with no submitted pair", () => {
+		const res = evaluateWorkflowInstanceRow(
+			makeProps({ status: "REVISION_REQUESTED" }),
+		);
+		expect(res.valid).toBe(true);
+		expect(res.brokenRules).toEqual([]);
+	});
+
+	// The verdict comes from create(); this checks the script's own mirrored rule table.
+	it("does not report a missing submitted pair for an invalid REVISION_REQUESTED row", () => {
+		const res = evaluateWorkflowInstanceRow(
+			makeProps({
+				status: "REVISION_REQUESTED",
+				approvedByUserId: USER_2,
+				approvedAt: NOW,
+			}),
+		);
+		expect(res.valid).toBe(false);
+		expect(res.brokenRules).toEqual(["unexpected_approved_pair"]);
 	});
 
 	it("flags split attribution pairs", () => {
