@@ -120,7 +120,7 @@ reviewer prefers the expanded one before `/opsx:apply` proceeds.
 
 ### Modified Capabilities
 
-- `causal-chain-repository-port` (`openspec/specs/causal-chain-repository-port/spec.md`): add
+- `causal-chain-repository-port` (`openspec/specs/hazardous-events/causal-chain-repository-port/spec.md`): add
   `findVisibleEdgesTouching`, a new grant-gated read method, without altering any existing
   method's documented behavior (`findReachableEdgesFrom`, `saveEdge`, `replaceCauseEdge`,
   `countEdgesTouching` are all unchanged).

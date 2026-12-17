@@ -166,7 +166,7 @@ flowchart LR
 6. **`_docs/workflows/openspec.md` & `.github/copilot-instructions.md`**: Documented the
    three-repository governance model, the three coexisting UI tiers, human review checklists, and
    Gate 9 sub-checks.
-7. **`openspec/specs/design-system-components/spec.md`**: Framed the existing Phase 6a/6h `dts-*`
+7. **`openspec/specs/design-system/design-system-components/spec.md`**: Framed the existing Phase 6a/6h `dts-*`
    requirements as a transitional baseline while requiring new or re-skinned components to target
    pinned `unisdr/delta-design` references.
 8. **Automated Gate 9 Tooling**:

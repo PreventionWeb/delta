@@ -36,6 +36,11 @@ Pick the release before the latest unless only the latest has a security fix.
 
 Older roadmaps and archived changes still use the old names.
 
+**Spec layout.** Main specs are grouped by bounded context: `openspec/specs/<context>/<capability>/spec.md`
+(for example `hazardous-events/`, `validation-workflow/`, `platform/`, `shared/`). A change's delta
+specs mirror the same path under `openspec/changes/<change>/specs/`. Archived changes keep the flat
+paths they were written with.
+
 ## UI Design Governance & Three-Repository Model
 
 For any change affecting UI presentation or user interaction, OpenSpec enforces a clear chain of
