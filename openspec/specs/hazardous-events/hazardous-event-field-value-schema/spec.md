@@ -1,6 +1,7 @@
 # hazardous-event-field-value-schema Specification
 
 ## Purpose
+
 Defines the persisted shape of the recorded field-value system for hazardous events:
 `hazardous_event_field_value` (values against global field definitions) and
 `hazardous_event_custom_field_value` (values against tenant-custom field definitions). This spec
@@ -12,11 +13,16 @@ must accept or reject.
 ### Requirement: `hazardous_event_field_value` table shape and constraints
 
 The `hazardous_event_field_value` table MUST persist one row per recorded value of a global field
-against a hazardous event, with columns `id` (UUID primary key), `hazardous_event_id` (UUID, not
-null, FK to `hazardous_event.id`, cascade on delete), `hazard_type_field_definition_id` (UUID, not
-null, FK to `hazard_type_field_definition.id`, cascade on delete), `value` (text, not null),
-`created_at` (timestamptz, not null), and `updated_at` (timestamptz, not null). The same
-`(hazardous_event_id, hazard_type_field_definition_id)` pair MUST NOT be persisted twice.
+against a hazardous event. The same `(hazardous_event_id, hazard_type_field_definition_id)` pair
+MUST NOT be persisted twice.
+
+#### Scenario: The table's columns
+
+- **WHEN** the `hazardous_event_field_value` table is created
+- **THEN** it MUST have columns `id` (UUID primary key), `hazardous_event_id` (UUID, not null, FK to
+  `hazardous_event.id`, cascade on delete), `hazard_type_field_definition_id` (UUID, not null, FK
+  to `hazard_type_field_definition.id`, cascade on delete), `value` (text, not null), `created_at`
+  (timestamptz, not null), and `updated_at` (timestamptz, not null)
 
 #### Scenario: Insert a field value under an existing event and definition
 
@@ -94,14 +100,18 @@ null, FK to `hazard_type_field_definition.id`, cascade on delete), `value` (text
 ### Requirement: `hazardous_event_custom_field_value` table shape and constraints
 
 The `hazardous_event_custom_field_value` table MUST persist one row per recorded value of a
-tenant-custom field against a hazardous event, with columns `id` (UUID primary key),
-`hazardous_event_id` (UUID, not null, FK to `hazardous_event.id`, cascade on delete),
-`hazard_type_custom_field_definition_id` (UUID, not null, FK to
-`hazard_type_custom_field_definition.id`, cascade on delete), `value` (text, not null),
-`created_at` (timestamptz, not null), and `updated_at` (timestamptz, not null). The same
+tenant-custom field against a hazardous event. The same
 `(hazardous_event_id, hazard_type_custom_field_definition_id)` pair MUST NOT be persisted twice.
 This is a distinct table from `hazardous_event_field_value` — a different FK target and a
 different unique constraint, not a shared table under a different name.
+
+#### Scenario: The table's columns
+
+- **WHEN** the `hazardous_event_custom_field_value` table is created
+- **THEN** it MUST have columns `id` (UUID primary key), `hazardous_event_id` (UUID, not null, FK to
+  `hazardous_event.id`, cascade on delete), `hazard_type_custom_field_definition_id` (UUID, not
+  null, FK to `hazard_type_custom_field_definition.id`, cascade on delete), `value` (text, not
+  null), `created_at` (timestamptz, not null), and `updated_at` (timestamptz, not null)
 
 #### Scenario: Insert a custom field value under an existing event and custom definition
 

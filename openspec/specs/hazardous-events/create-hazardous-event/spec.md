@@ -13,12 +13,9 @@ Defines `CreateHazardousEventUseCase`, the single entry point that constructs an
 `CreateHazardousEventUseCase.execute(command)` SHALL generate a new id internally, compute
 `validHazardDriverIds`/`validCustomFieldDefinitionIds` via `IHazardTaxonomyRepository` scoped to
 `command.tenantId`, construct a `HazardousEvent` via `HazardousEvent.create()`, and persist it via
-`IHazardousEventRepository.insert()`. When `command.causeId` is absent, no cause lookup and no
-`ICausalChainRepository` call of any kind SHALL be made.
+`IHazardousEventRepository.insert()`.
 
-`execute(command)` SHALL validate that `command.actingUserId` is present (neither `undefined`/`null`
-nor an empty or whitespace-only string after trimming) before any write, and MUST throw
-`ValidationError` referencing `actingUserId` otherwise, with no write of any kind.
+`execute(command)` SHALL validate that `command.actingUserId` is present before any write.
 
 #### Scenario: Happy path with no causeId persists the HazardousEvent and no causal edge
 
@@ -28,6 +25,8 @@ nor an empty or whitespace-only string after trimming) before any write, and MUS
   whose fields match the command
 - **AND** `ICausalChainRepository.findReachableEdgesFrom` and `ICausalChainRepository.saveEdge`
   SHALL NOT be called
+- **AND** whenever `command.causeId` is absent, no cause lookup and no `ICausalChainRepository`
+  call of any kind SHALL be made
 
 #### Scenario: ValidationError from HazardousEvent.create() propagates unmodified
 
@@ -62,23 +61,38 @@ nor an empty or whitespace-only string after trimming) before any write, and MUS
 - **WHEN** `execute(command)` is called
 - **THEN** the call SHALL reject with `ValidationError`
 - **AND** `IHazardousEventRepository.insert` SHALL NOT be called
+- **AND** `actingUserId` counts as present only when it is neither `undefined`/`null` nor an empty
+  or whitespace-only string after trimming
+- **AND** whenever it is not present, `execute(command)` MUST throw `ValidationError` referencing
+  `actingUserId`, with no write of any kind
 
 ### Requirement: An optional causeId links the new event as the effect of an existing cause
 
 When `command.causeId` is present (a non-empty string — `undefined` or `""` both count as absent),
 `execute(command)` SHALL validate the cause event exists via
-`IHazardousEventRepository.findById(command.causeId, command.tenantId)` (same-tenant-only,
-final for this change; see design.md Decision 4), load the edges reachable from the new event's generated id
-via `ICausalChainRepository.findReachableEdgesFrom`, call
-`assertCausalLinkDoesNotCreateCycle(edges, command.causeId, newId)`, persist the `HazardousEvent`,
-initialize and persist its `WorkflowInstance`, and only then persist the new
-`causeId -> effectId` edge via `ICausalChainRepository.saveEdge`. The order MUST be:
-`IHazardousEventRepository.insert` -> `IWorkflowRepository.insert` -> `ICausalChainRepository.saveEdge`
-(design.md Decision 5 — this order is kept for determinism and backward compatibility with the
-pre-`5k` sequence; a failure at any step now rolls back every earlier write in the same call
-regardless of position, since all three writes run inside the single transaction described in
-"The full write sequence runs as one atomic transaction" below — ordering no longer affects which
-partial state, if any, could be left behind).
+`IHazardousEventRepository.findById(command.causeId, command.tenantId)`, load the edges reachable
+from the new event's generated id via `ICausalChainRepository.findReachableEdgesFrom`, and call
+`assertCausalLinkDoesNotCreateCycle(edges, command.causeId, newId)`.
+
+#### Scenario: Every cause lookup is same-tenant-only
+
+- **WHEN** `execute(command)` is called with `command.causeId` present
+- **THEN** the cause lookup SHALL be same-tenant-only, final for this change (design.md Decision 4)
+
+#### Scenario: Every call with a cause writes in a fixed order
+
+- **WHEN** `execute(command)` is called with `command.causeId` present, and the cause lookup and
+  the cycle check both pass
+- **THEN** after the cycle check it SHALL persist the `HazardousEvent`, initialize and persist its
+  `WorkflowInstance`, and only then persist the new `causeId -> effectId` edge via
+  `ICausalChainRepository.saveEdge`
+- **AND** the order MUST be: `IHazardousEventRepository.insert` -> `IWorkflowRepository.insert` ->
+  `ICausalChainRepository.saveEdge`
+- **AND** the order is kept for determinism and backward compatibility with the pre-`5k` sequence
+  (design.md Decision 5); a failure at any step now rolls back every earlier write in the same call
+  regardless of position, since all three writes run inside the single transaction described in
+  "The full write sequence runs as one atomic transaction" below — ordering no longer affects
+  which partial state, if any, could be left behind
 
 #### Scenario: Happy path with a valid causeId persists the event, the workflow instance, then the edge
 
@@ -165,9 +179,7 @@ command.tenantId)`, and the call SHALL reject with the resulting `NotFoundError`
 `execute(command)` SHALL, after persisting the `HazardousEvent` and before persisting any causal
 edge (design.md Decision 5), construct a `WorkflowInstance` via `WorkflowInstance.create()` with
 `entityId` equal to the saved `HazardousEvent`'s id, `entityType: "HE"`, `status: "DRAFT"`, and
-every attribution field `null`, and persist it via `IWorkflowRepository.insert()` — this is always
-a first-time persistence for a freshly-generated `entityId`, never a transition against an
-existing row, so `insert()` (not `update()`) is the correct method here.
+every attribution field `null`, and persist it via `IWorkflowRepository.insert()`.
 
 #### Scenario: A DRAFT WorkflowInstance is created and persisted alongside every new event
 
@@ -176,6 +188,8 @@ existing row, so `insert()` (not `update()`) is the correct method here.
 - **THEN** `IWorkflowRepository.insert` SHALL have been called exactly once with a `WorkflowInstance`
   whose `entityId` equals the saved `HazardousEvent`'s `id`, `entityType` is `"HE"`, `status` is
   `"DRAFT"`, and every attribution field is `null`
+- **AND** this is always a first-time persistence for a freshly-generated `entityId`, never a
+  transition against an existing row, so `insert()` (not `update()`) is the correct method here
 
 ### Requirement: The returned HazardousEventDto reflects the saved event and its DRAFT workflow status
 
@@ -198,8 +212,14 @@ resolved value and `IWorkflowRepository.insert()`'s resolved value — never the
 transaction, with the resulting transaction handle passed to every one of those calls. A
 rejection from any write SHALL roll back every write already made earlier in that same `execute()`
 call — no partial state (e.g. a `HazardousEvent` with no `WorkflowInstance`) SHALL be observable
-afterward. The structured log event on success SHALL be emitted only after the transaction has
-resolved successfully; it SHALL NOT be emitted when the transaction rolls back.
+afterward.
+
+#### Scenario: The success log follows the transaction's outcome
+
+- **WHEN** `execute(command)` is called, with or without a cause
+- **THEN** the structured log event on success SHALL be emitted only after the transaction has
+  resolved successfully
+- **AND** it SHALL NOT be emitted when the transaction rolls back
 
 #### Scenario: A successful call commits all writes and logs exactly once, after the transaction resolves
 
@@ -223,13 +243,10 @@ resolved successfully; it SHALL NOT be emitted when the transaction rolls back.
 ### Requirement: An optional spatialObservation is recorded inside the same transaction as the create
 
 `CreateHazardousEventCommand` SHALL accept an optional `spatialObservation` field, with the same
-shape as `UpdateHazardousEventCommand`'s own `spatialObservation` field (`Omit<RecordSpatialObservationCommand,
-"tenantId" | "hazardousEventId" | "tx">`). When present, `execute()` SHALL call
-`RecordSpatialObservationUseCase.execute({ ...command.spatialObservation, tenantId: command.tenantId,
-hazardousEventId: <the saved event's id>, tx })` inside the same `transactionRunner.run()` block
-that persists the `HazardousEvent` and its `WorkflowInstance` — mirroring
-`UpdateHazardousEventUseCase`'s own composition of `RecordSpatialObservationUseCase` exactly. When
-absent, no spatial-observation write of any kind SHALL occur.
+shape as `UpdateHazardousEventCommand`'s own `spatialObservation` field. When present, `execute()`
+SHALL call `RecordSpatialObservationUseCase.execute` inside the same `transactionRunner.run()`
+block that persists the `HazardousEvent` and its `WorkflowInstance`. When absent, no
+spatial-observation write of any kind SHALL occur.
 
 #### Scenario: A command with spatialObservation records it inside the create's own transaction
 
@@ -240,6 +257,12 @@ absent, no spatial-observation write of any kind SHALL occur.
   `HazardousEvent`/`WorkflowInstance` writes
 - **AND** the structured success log SHALL be emitted only after this call (and every other write
   in the transaction) has committed
+- **AND** the field's shape MUST be
+  `Omit<RecordSpatialObservationCommand, "tenantId" | "hazardousEventId" | "tx">`
+- **AND** the call MUST be
+  `RecordSpatialObservationUseCase.execute({ ...command.spatialObservation, tenantId: command.tenantId, hazardousEventId: <the saved event's id>, tx })`
+  — mirroring `UpdateHazardousEventUseCase`'s own composition of `RecordSpatialObservationUseCase`
+  exactly
 
 #### Scenario: A command with no spatialObservation performs no spatial-observation write
 
@@ -379,15 +402,19 @@ as the event insert, not after it.
 `CreateHazardousEventCommand` SHALL accept an optional `tx?: Tx`. When `tx` is given,
 `CreateHazardousEventUseCase.execute` MUST run its whole write sequence through
 `ITransactionRunner.run(fn, tx)`, which is a savepoint on the caller's transaction, instead of
-opening its own top-level transaction. Every pre-write read SHALL also use `tx`, so the call
-never needs a second connection while the caller's transaction is open (NOD-12). That covers
-the taxonomy valid-id reads, the cause `findById`, `findReachableEdgesFrom` and
-`hipCrosswalkPort.resolve`. Every other existing requirement still applies inside
-that savepoint: the DRAFT workflow instance, the audit row, the HIP stamp, the optional cause and
-the optional spatial observation. When `tx` is given, the use case SHALL still log
-`hazardous_event.created` (and `spatial_observation.recorded`) once, as without `tx` (user
-decision, 2026-11-25); the line is written at savepoint release, before the caller commits.
-Without `tx`, behaviour and logging are unchanged.
+opening its own top-level transaction. Every pre-write read SHALL also use `tx`. Without `tx`,
+behaviour and logging are unchanged.
+
+#### Scenario: Every create given a caller transaction reads on it and keeps every other requirement
+
+- **GIVEN** a caller transaction `tx`
+- **WHEN** `execute({ ...validCommand, tx })` is called
+- **THEN** every pre-write read SHALL use `tx`, so the call never needs a second connection while
+  the caller's transaction is open (NOD-12)
+- **AND** that covers the taxonomy valid-id reads, the cause `findById`, `findReachableEdgesFrom`
+  and `hipCrosswalkPort.resolve`
+- **AND** every other existing requirement still applies inside that savepoint: the DRAFT workflow
+  instance, the audit row, the HIP stamp, the optional cause and the optional spatial observation
 
 #### Scenario: A create inside a caller transaction is undone by the caller's rollback
 
@@ -407,6 +434,9 @@ Without `tx`, behaviour and logging are unchanged.
 
 - **WHEN** `execute({ ...validCommand, tx: outer })` resolves
 - **THEN** one `hazardous_event.created` line is logged for the new id
+- **AND** whenever `tx` is given, the use case SHALL still log `hazardous_event.created` (and
+  `spatial_observation.recorded`) once, as without `tx` (user decision, 2026-11-25); the line is
+  written at savepoint release, before the caller commits
 
 #### Scenario: Without a caller transaction nothing changes
 
@@ -432,8 +462,11 @@ Without `tx`, behaviour and logging are unchanged.
 - has a `tag` that is neither `null` nor a list of objects whose `id` and `name` are strings (the
   shared `isAllowedAttachmentTag` rule).
 
-The rule lives in the application layer, so every adapter (the he-preview form, the CSV import,
-a future API) gets it. Adapters MAY check earlier to give a translated message.
+#### Scenario: Every adapter gets the rule
+
+- **WHEN** any adapter (the he-preview form, the CSV import, a future API) calls `execute`
+- **THEN** the rule applies to it, because the rule lives in the application layer
+- **AND** adapters MAY check earlier to give a translated message
 
 #### Scenario: A javascript: link is rejected by the use case
 

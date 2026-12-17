@@ -15,8 +15,7 @@ The CA hazardous-event list page SHALL render a Delete control (trash icon, acce
 "Delete") as the third action slot in each row, after Edit and View. The control SHALL be shown
 only when the delete permission rule (see "Delete is gated by role and workflow status")
 permits it for the current user and that row. When it is not permitted, a same-sized
-non-interactive placeholder SHALL occupy the slot, so the other icons do not shift. When a caller
-supplies its own actions cell (the parent-event picker), no Delete control SHALL appear.
+non-interactive placeholder SHALL occupy the slot, so the other icons do not shift.
 
 #### Scenario: Admin sees Delete on every row
 
@@ -33,6 +32,8 @@ supplies its own actions cell (the parent-event picker), no Delete control SHALL
 
 - **WHEN** any user opens the parent-event picker (`/he-preview/picker`)
 - **THEN** no row shows a Delete control
+- **AND** whenever a caller supplies its own actions cell (the parent-event picker), no Delete
+  control SHALL appear
 
 ### Requirement: Delete requires confirmation before anything is submitted
 
@@ -44,8 +45,7 @@ Activating a row's Delete control SHALL open a modal confirmation with:
 - a "Delete permanently" action, second, danger style, with a trash icon.
 
 Nothing SHALL be submitted until "Delete permanently" is chosen. Closing the dialog by "Do not
-delete", the close control, or Escape SHALL submit nothing. A click outside the dialog SHALL NOT
-close it, matching legacy.
+delete", the close control, or Escape SHALL submit nothing.
 
 #### Scenario: Cancel submits nothing
 
@@ -61,6 +61,7 @@ close it, matching legacy.
 
 - **WHEN** the confirmation is open and the user clicks the dimmed overlay outside it
 - **THEN** the dialog stays open and no request is sent
+- **AND** a click outside the dialog SHALL NOT close it, matching legacy
 
 #### Scenario: Confirm submits exactly once
 
@@ -77,10 +78,16 @@ close it, matching legacy.
 - require the `EditData` permission;
 - delete the hazardous event with that id only if it belongs to the session's tenant.
 
-On success, the response SHALL redirect to the bare list page (no page, page-size or filter query
-string, matching legacy), and the next page SHALL show the
+On success, the response SHALL redirect to the bare list page, and the next page SHALL show the
 informational message "Record deleted". The event, its owned child records, and its workflow
-instance SHALL no longer exist, and exactly one audit entry with action `delete` SHALL be recorded.
+instance SHALL no longer exist.
+
+#### Scenario: Every successful delete redirects to the bare list and records one audit entry
+
+- **WHEN** any delete succeeds
+- **THEN** the redirect target is the bare list page, with no page, page-size or filter query
+  string, matching legacy
+- **AND** exactly one audit entry with action `delete` SHALL be recorded
 
 #### Scenario: Successful delete of an event with no dependents
 
@@ -113,17 +120,23 @@ instance SHALL no longer exist, and exactly one audit entry with action `delete`
 The Delete control's visibility and the route action SHALL both follow one role/status rule.
 The route action SHALL enforce it server-side, rejecting a non-permitted request with HTTP 403
 and deleting nothing, even when the request is sent directly rather than through the list page.
-A rejection SHALL be shown as the "You do not have permission to delete this record." message,
-never an error page, and the list SHALL refresh so the row's Delete control reflects the current
-rule.
-The rule:
 
-- users with role `admin` or `data-validator` SHALL be permitted in every workflow status,
-  including an event with no workflow status;
-- a `data-collector` SHALL be permitted for `DRAFT`, `REVISION_REQUESTED` and `REJECTED`;
-- a `data-collector` SHALL NOT be permitted for `SUBMITTED`, `APPROVED` or `PUBLISHED`, nor for
-  an event with no workflow status (fail closed);
-- `data-viewer`, `super_admin` and users with no role SHALL NOT be permitted in any status.
+#### Scenario: The rule for every role and workflow status
+
+- **WHEN** the rule is evaluated for any role and any workflow status
+- **THEN** users with role `admin` or `data-validator` SHALL be permitted in every workflow status,
+  including an event with no workflow status
+- **AND** a `data-collector` SHALL be permitted for `DRAFT`, `REVISION_REQUESTED` and `REJECTED`
+- **AND** a `data-collector` SHALL NOT be permitted for `SUBMITTED`, `APPROVED` or `PUBLISHED`, nor
+  for an event with no workflow status (fail closed)
+- **AND** `data-viewer`, `super_admin` and users with no role SHALL NOT be permitted in any status
+
+#### Scenario: Every rejection is a message and refreshes the list
+
+- **WHEN** the route action rejects any non-permitted delete request
+- **THEN** the rejection SHALL be shown as the "You do not have permission to delete this record."
+  message, never an error page
+- **AND** the list SHALL refresh so the row's Delete control reflects the current rule
 
 #### Scenario: Data-collector on a published event
 
@@ -173,19 +186,24 @@ The rule:
 
 When the event cannot be deleted because other records depend on it, the route action SHALL NOT
 redirect or render an error page. The list page SHALL stay as it was, the row SHALL remain, and
-an error message SHALL be shown identifying the blocking reason(s). One message per blocking
-reason, in this order:
+an error message SHALL be shown identifying the blocking reason(s). The message SHALL NOT disclose
+any count or detail of records belonging to another tenant.
 
-1. a disaster event references it;
-2. a disaster-event causality link references it;
-3. a hazardous-event cause/effect link references it;
-4. another event records it as its cause (legacy parent link).
+#### Scenario: One message per blocking reason, in a fixed order
 
-The message SHALL NOT disclose any count or detail of records belonging to another tenant.
+- **WHEN** a delete is blocked by one or more dependents
+- **THEN** one message SHALL be shown per blocking reason, in this order:
+  1. a disaster event references it;
+  2. a disaster-event causality link references it;
+  3. a hazardous-event cause/effect link references it;
+  4. another event records it as its cause (legacy parent link).
 
-A hazardous-event cause/effect link (on either side), a disaster-event causality link (in either
-direction), and a legacy parent link SHALL each block the delete. None of them SHALL be removed
-as a side effect of a delete attempt.
+#### Scenario: Every kind of link blocks the delete and survives the attempt
+
+- **WHEN** a delete is attempted on an event with a hazardous-event cause/effect link (on either
+  side), a disaster-event causality link (in either direction), or a legacy parent link
+- **THEN** each of these links SHALL block the delete
+- **AND** none of them SHALL be removed as a side effect of a delete attempt
 
 #### Scenario: Referenced by a disaster event
 

@@ -66,9 +66,7 @@ error page.
 
 The error boundary SHALL select its title and body from the failed response's HTTP status:
 404 → not found; 403 → access denied; 400 or 422 → request could not be processed; 409 → record
-could not be saved; any other status → something went wrong. A thrown value that is not a route
-error response (an `Error`, a string, or anything else) SHALL show "Something went wrong". The
-page SHALL NOT render the server-provided `error.message`, `error.details`, an error's `message`
+could not be saved; any other status → something went wrong. The page SHALL NOT render the server-provided `error.message`, `error.details`, an error's `message`
 or `stack`, SQL text, entity type names, or record ids.
 
 #### Scenario: Validation failure surfaced as an error page
@@ -88,6 +86,8 @@ or `stack`, SQL text, entity type names, or record ids.
 - **THEN** the page SHALL show the title "Something went wrong" and the body "An unexpected error occurred. Please try again later."
 - **AND** the text "Failed query" SHALL NOT appear on the page
 - **AND** no error reference SHALL be shown
+- **AND** any thrown value that is not a route error response (an `Error`, a string, or anything
+  else) SHALL show "Something went wrong"
 
 #### Scenario: Error response with an unexpected body shape
 
@@ -106,9 +106,13 @@ or `stack`, SQL text, entity type names, or record ids.
 An id that identifies a hazardous event (the route path id of the detail, edit and delete
 routes, the create page's `parent` query parameter, and the cause id in a create or edit
 submission) that is not a well-formed UUID SHALL be handled exactly like a well-formed id that
-matches no hazardous event in the user's tenant. No he-preview request SHALL return 500 because
-such an id is malformed. List and picker filter parameters are out of this requirement: they
-keep their existing behaviour of ignoring a malformed id.
+matches no hazardous event in the user's tenant. List and picker filter parameters are out of this
+requirement: they keep their existing behaviour of ignoring a malformed id.
+
+#### Scenario: No he-preview request returns 500 for a malformed id
+
+- **WHEN** any he-preview request carries a malformed event id
+- **THEN** no he-preview request SHALL return 500 because such an id is malformed
 
 #### Scenario: Malformed id on the detail page
 
@@ -154,9 +158,7 @@ keep their existing behaviour of ignoring a malformed id.
 When the failed response carries an ADR-003 error envelope with a non-empty `traceId`, the error
 state SHALL show the label "Error reference", the trace id as selectable text, and a button whose
 accessible name is "Copy error reference". Activating the button SHALL copy exactly the trace id
-to the clipboard and SHALL announce "Error reference copied" through a polite live region. If
-the clipboard is unavailable or rejects, the page SHALL NOT crash, SHALL NOT announce success,
-and the trace id SHALL remain visible and selectable.
+to the clipboard and SHALL announce "Error reference copied" through a polite live region.
 
 #### Scenario: Copy succeeds
 
@@ -171,6 +173,8 @@ and the trace id SHALL remain visible and selectable.
 - **WHEN** the user activates "Copy error reference"
 - **THEN** the error state SHALL remain rendered with the trace id visible
 - **AND** the live region SHALL NOT contain "Error reference copied"
+- **AND** whenever the clipboard is unavailable or rejects, the page SHALL NOT crash, SHALL NOT
+  announce success, and the trace id SHALL remain visible and selectable
 
 #### Scenario: Trace reference matches the server log
 
@@ -192,7 +196,12 @@ Every error state SHALL show a link "Back to Hazardous events" that navigates to
 
 All error-state copy SHALL come from the `hazardous-events` translation namespace, in the request
 language, and SHALL never render a raw translation key, including on 403 and 404 paths that fail
-before the page's own data is loaded. English and French SHALL be complete:
+before the page's own data is loaded. English and French SHALL be complete.
+
+#### Scenario: Every key has its English and French copy
+
+- **WHEN** any error-state key is rendered in English or French
+- **THEN** it SHALL show the copy given for that key and language in this table:
 
 | Key                           | English                                                                  | French                                                                                  |
 | ----------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
@@ -234,7 +243,12 @@ The error state SHALL pass axe-core with tags `wcag2a`, `wcag2aa`, `wcag21a`, `w
 icon SHALL be hidden from assistive technology. The error content SHALL be exposed with
 `role="alert"`. Interactive targets SHALL be at least 24 x 24 CSS pixels with a visible focus
 indicator that is not obscured. Keyboard order SHALL be copy button (when shown) then back link.
-The layout SHALL not scroll horizontally at a 320 CSS pixel viewport; a long trace id SHALL wrap.
+
+#### Scenario: Any error state fits a 320 CSS pixel viewport
+
+- **WHEN** any error state renders at a 320 CSS pixel viewport
+- **THEN** the layout SHALL not scroll horizontally
+- **AND** a long trace id SHALL wrap
 
 #### Scenario: Keyboard operation
 

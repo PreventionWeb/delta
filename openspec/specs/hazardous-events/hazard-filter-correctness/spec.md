@@ -13,9 +13,7 @@ conditions and logged output stay unchanged.
 
 `applyHazardFilters` (`app/backend.server/utils/hazardFilters.ts`) MUST derive its internal
 filter value for the legacy HIP-hierarchy hazard filter from `filters.specificHazardId` without
-naming that internal value `specificHazardId`, so that it cannot be textually confused with
-`hazardousEventTable.specificHazardId` (the `2i` schema column referencing
-`specificHazardTable`, an unrelated concept). The function MUST continue to accept its input
+naming that internal value `specificHazardId`. The function MUST continue to accept its input
 via the `filters.specificHazardId` object property unchanged, and MUST produce byte-for-byte
 identical query conditions and logged output compared to its pre-rename behavior.
 
@@ -27,6 +25,9 @@ identical query conditions and logged output compared to its pre-rename behavior
 - **THEN** the source of `app/backend.server/utils/hazardFilters.ts` MUST NOT declare a local
   binding named `specificHazardId`
 - **AND** the function MUST still read its input from `filters.specificHazardId` unchanged
+- **AND** the internal value is named so that it cannot be textually confused with
+  `hazardousEventTable.specificHazardId` (the `2i` schema column referencing
+  `specificHazardTable`, an unrelated concept)
 
 #### Scenario: query conditions are unchanged by the rename
 

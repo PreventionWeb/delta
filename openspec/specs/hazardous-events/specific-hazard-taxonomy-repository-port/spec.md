@@ -67,17 +67,22 @@ name, and `code`. No tenant filter (the taxonomy is global, not tenant-scoped) a
 `ISpecificHazardTaxonomyRepository.findBySourceRefIds(refs: { hazardRefs: readonly string[];
 clusterRefs: readonly string[]; typeRefs: readonly string[]; specificHazardIds?: readonly string[] })`
 SHALL resolve each given legacy HIP id through the `source_ref_id` column of `specific_hazard`,
-`hazard_cluster` and `hazard_type` respectively. It SHALL return four maps (`hazards`,
-`clusters`, `types`, `specificHazards`) giving, per resolved ref, the CA id and that entry's
-ancestor ids: for a hazard, its cluster and type; for a cluster, its type. The optional
-`specificHazardIds` are CA ids resolved to their own ancestors in `specificHazards`, so the
-import checks D13 rule 2 (existence, and agreement with HIP ids) in the same single read. Refs that match no
-row SHALL be absent from the result; the method MUST NOT throw for them. It SHALL use one query
-per call, whatever the number of refs, and is a pure read (no `tx`), the same as the port's
-other reads.
+`hazard_cluster` and `hazard_type` respectively. Refs that match no row SHALL be absent from the
+result; the method MUST NOT throw for them.
 
-The mapping is unambiguous because `source_ref_id` is `UNIQUE` on all three tables (migration
-`20261009042834`).
+#### Scenario: Every call returns four maps from one pure read
+
+- **WHEN** `findBySourceRefIds` is called with any refs
+- **THEN** it SHALL return four maps (`hazards`, `clusters`, `types`, `specificHazards`) giving,
+  per resolved ref, the CA id and that entry's ancestor ids: for a hazard, its cluster and type;
+  for a cluster, its type
+- **AND** the optional `specificHazardIds` are CA ids resolved to their own ancestors in
+  `specificHazards`, so the import checks D13 rule 2 (existence, and agreement with HIP ids) in
+  the same single read
+- **AND** it SHALL use one query per call, whatever the number of refs, and is a pure read (no
+  `tx`), the same as the port's other reads
+- **AND** the mapping is unambiguous because `source_ref_id` is `UNIQUE` on all three tables
+  (migration `20261009042834`)
 
 #### Scenario: A hazard ref resolves with its ancestors
 

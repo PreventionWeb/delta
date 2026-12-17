@@ -12,21 +12,27 @@ is the validation-workflow edit lock, and its role part is HE's data-viewer rule
 
 `isStatusAwareEditBlocked(role, workflowStatus)` in `app/domains/hazardous-events/application/editPolicy.ts`
 SHALL keep its current signature and return the same value as before this change, for every role
-(`data-viewer`, `data-collector`, `data-validator`, `admin`, `super_admin`, `null`, `undefined`) and
-every workflow status (each `Status` value and `null`). That value is:
-
-- `true` when `role` is `data-viewer`, at any status;
-- `true` when `workflowStatus` is `SUBMITTED`, `APPROVED` or `PUBLISHED`, for any role;
-- `false` otherwise, including for a `null` status.
-
-Its callers SHALL see no change in behaviour:
-
-- the `he-preview` edit route (`requireStatusAwareEditPermission`);
-- `HazardousEventListPage`'s Edit link;
-- the CSV import (`checkUpdateRow`).
+and every workflow status. Its callers SHALL see no change in behaviour.
 
 `UpdateHazardousEventUseCase`, `RecordSpatialObservationUseCase` and the two attachment use cases SHALL
 NOT call it: they apply `isEditLocked` through the shared refusal.
+
+#### Scenario: The current value for every role and status
+
+- **GIVEN** any role (`data-viewer`, `data-collector`, `data-validator`, `admin`, `super_admin`,
+  `null`, `undefined`) and any workflow status (each `Status` value and `null`)
+- **WHEN** `isStatusAwareEditBlocked` is called
+- **THEN** it MUST return `true` when `role` is `data-viewer`, at any status
+- **AND** it MUST return `true` when `workflowStatus` is `SUBMITTED`, `APPROVED` or `PUBLISHED`,
+  for any role
+- **AND** it MUST return `false` otherwise, including for a `null` status
+
+#### Scenario: Its callers see no change in behaviour
+
+- **WHEN** the `he-preview` edit route (`requireStatusAwareEditPermission`),
+  `HazardousEventListPage`'s Edit link or the CSV import (`checkUpdateRow`) calls
+  `isStatusAwareEditBlocked`
+- **THEN** that caller SHALL see no change in behaviour
 
 #### Scenario: data-viewer is blocked even on a draft
 

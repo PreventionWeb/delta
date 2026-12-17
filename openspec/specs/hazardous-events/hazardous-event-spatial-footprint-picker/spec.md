@@ -11,12 +11,18 @@ drawing and division-tree selection that together produce the `spatialObservatio
 ### Requirement: The picker renders a row table inside a grey-card section, with Add/Preview-map actions below it
 
 `HazardousEventSpatialFootprintPicker` SHALL render inside a section with a visible caption and a
-grey-background card, matching this form's existing `attachments` field's own section chrome. The
-section's content MUST be a table of rows — one row per currently-set geometry and one row per
-currently-selected division (see the row-granularity requirement below) — never a single
-collapsed summary and never the raw map/division-list controls rendered inline and
-unconditionally. Below the table, the section MUST show exactly two actions: "Add" (always
-enabled) and "Preview map" (disabled when the table holds zero rows, enabled otherwise).
+grey-background card. The section's content MUST be a table of rows — one row per currently-set
+geometry and one row per currently-selected division. Below the table, the section MUST show
+exactly two actions: "Add" (always enabled) and "Preview map" (disabled when the table holds zero
+rows, enabled otherwise).
+
+#### Scenario: The section's chrome and content in every state
+
+- **WHEN** the picker renders, in any state
+- **THEN** its section matches this form's existing `attachments` field's own section chrome
+- **AND** its rows follow the row-granularity requirement below
+- **AND** its content MUST NOT be a single collapsed summary and MUST NOT be the raw
+  map/division-list controls rendered inline and unconditionally
 
 #### Scenario: An untouched picker shows an empty table, an enabled Add action, and a disabled Preview map action
 
@@ -71,14 +77,10 @@ division, and no row that represents "an Add session" rather than a specific geo
 ### Requirement: Clicking Add opens a dialog whose radio inline-reveals the chosen type's own field; Apply commits the result
 
 Clicking the section's "Add" action MUST open a dialog offering an "Item type" choice between
-"Map coordinates" and "Geographic level" — matching legacy's own "Add new item" item-type choice,
-with no Title field (CA's data model has no per-item title). Selecting one of the two options
-MUST reveal, inline below the radio, that type's own field and trigger button ("Open map" for Map
-coordinates, "Select" for Geographic level) — the two tools are never both reachable from this
-dialog, and selecting the other option switches which field is shown, not adds to it. The dialog's
+"Map coordinates" and "Geographic level", with no Title field. Selecting one of the two options
+MUST reveal, inline below the radio, that type's own field and trigger button. The dialog's
 primary action is "Apply", which commits whatever was staged during this session into the row
-table and closes the dialog; dismissing the dialog (Escape, outside-click, close icon) before
-Apply discards anything staged in this session without touching the row table.
+table and closes the dialog.
 
 #### Scenario: Clicking Add opens legacy's "Add new item" dialog with Map coordinates pre-selected
 
@@ -88,6 +90,16 @@ Apply discards anything staged in this session without touching the row table.
 - **AND** "Map coordinates" is already selected, so its field and "Open map" trigger show, as in
   legacy
 - **AND** neither the map nor the division-list dialog is open yet
+- **AND** the item-type choice matches legacy's own "Add new item" item-type choice, and there is no
+  Title field because CA's data model has no per-item title
+
+#### Scenario: Either item type reveals only its own field and trigger
+
+- **WHEN** the user selects either option in the Add dialog's item-type radio, at any time
+- **THEN** that type's own field and trigger button ("Open map" for Map coordinates, "Select" for
+  Geographic level) are revealed inline below the radio
+- **AND** the two tools are never both reachable from this dialog, and selecting the other option
+  switches which field is shown, not adds to it
 
 #### Scenario: The Add dialog keeps legacy's fixed width and layout across screen sizes
 
@@ -145,6 +157,8 @@ Apply discards anything staged in this session without touching the row table.
   activating "Apply", having drawn a shape or selected a division during this session
 - **THEN** the row table is unchanged — nothing from this session is added to `geometries` or
   `divisionIds`
+- **AND** dismissing the dialog (Escape, outside-click, close icon) before Apply always discards
+  anything staged in this session without touching the row table
 
 ### Requirement: A geometry row's Edit action reopens the map tool directly, pre-loaded with that one shape
 
@@ -170,8 +184,7 @@ Escape) MUST leave that row unchanged.
 
 Clicking a division row's "Edit" action MUST open the Add dialog titled "Edit item", pre-filled
 with "Geographic level" and only that row's division (legacy's own Edit behaviour). Its "Apply"
-MUST replace that row in place with the selected divisions (additional picks inserted immediately
-after it, ones already present in other rows dropped); switching to "Map coordinates" and applying
+MUST replace that row in place with the selected divisions; switching to "Map coordinates" and applying
 MUST turn that row into a geometry row. "Cancel", Escape, outside-click, and the close icon MUST
 leave the row unchanged. Nothing is committed by closing any dialog.
 
@@ -181,6 +194,8 @@ leave the row unchanged. Nothing is committed by closing any dialog.
   applies the tree, and applies the "Edit item" dialog
 - **THEN** that row now shows the newly picked division, in the same row position
 - **AND** no other row is affected
+- **AND** whenever its "Apply" replaces the row with the selected divisions, additional picks are
+  inserted immediately after it, and ones already present in other rows are dropped
 
 #### Scenario: Cancelling a division row's Edit leaves the row unchanged
 
@@ -189,17 +204,24 @@ leave the row unchanged. Nothing is committed by closing any dialog.
 
 ### Requirement: The division tree dialog matches legacy's "Select geographic level" picker, with checkbox multi-select and Apply/Discard
 
-The division tree MUST open in a fixed-width dialog (legacy's `min(92vw, 64rem)`, narrowing on
-small screens) titled "Select geographic level", with "Expand All", "Collapse All", and a search
-box above a "Geographic levels" tree. Levels MUST start collapsed and expand/collapse per node.
-Each division MUST be selectable by a cascading tri-state checkbox computed against the full
-division tree; canonical selected divisions MUST be listed below the tree as removable path chips
-that wrap within the fixed width (the dialog never widens). The tree area MUST have a fixed height
-and be the only part that scrolls when levels are expanded — the toolbar, selections, and footer
-stay visible, and the dialog never exceeds the screen height. "Apply" MUST commit the canonical
-checked divisions back to the Add/Edit dialog; "Discard", Escape, outside-click, and the close icon
-MUST discard this session's changes — except Escape inside a non-empty search box, which MUST only
-clear the search.
+The division tree MUST open in a fixed-width dialog titled "Select geographic level", with "Expand
+All", "Collapse All", and a search box above a "Geographic levels" tree. "Apply" MUST
+commit the canonical checked divisions back to the Add/Edit dialog; "Discard", Escape,
+outside-click, and the close icon MUST discard this session's changes — except Escape inside a
+non-empty search box, which MUST only clear the search.
+
+#### Scenario: The tree dialog's checkboxes, size, levels, chips and scrolling
+
+- **WHEN** the division tree dialog is open
+- **THEN** each division MUST be selectable by a cascading tri-state checkbox computed against the
+  full division tree
+- **AND** its fixed width is legacy's `min(92vw, 64rem)`, narrowing on small screens
+- **AND** levels MUST start collapsed and expand/collapse per node
+- **AND** canonical selected divisions MUST be listed below the tree as removable path chips that
+  wrap within the fixed width (the dialog never widens)
+- **AND** the tree area MUST have a fixed height and be the only part that scrolls when levels are
+  expanded — the toolbar, selections, and footer stay visible, and the dialog never exceeds the
+  screen height
 
 #### Scenario: Search narrows the tree to matches and their ancestors
 
@@ -304,12 +326,18 @@ Feature) to its in-progress `geometries` array.
 
 The map tool MUST open full-screen, titled "Mapper", with a close icon and no footer. Above the
 map, one toolbar row MUST hold, in legacy's order: a location search field (Enter searches), a
-drawing-mode dropdown ("Move map", "Polygon", "Line", "Rectangle", "Circle", "Marker", plus
-"Edit shape"), "Clear", "Undo", and "Save Coordinates". Choosing a drawing mode MUST start
+drawing-mode dropdown, "Clear", "Undo", and "Save Coordinates". Choosing a drawing mode MUST start
 that tool; when a draw finishes or is cancelled the dropdown MUST return to "Move map". There is
-no Cancel button — the close icon and Escape (with no draw active) discard the session. The map
-MUST fill the remaining height, and on narrow screens the search and dropdown MUST go full-width
-with the buttons sharing a row.
+no Cancel button — the close icon and Escape (with no draw active) discard the session.
+
+#### Scenario: The Mapper's dropdown options and layout
+
+- **WHEN** the Mapper is open
+- **THEN** its drawing-mode dropdown MUST offer "Move map", "Polygon", "Line", "Rectangle", "Circle",
+  "Marker", plus "Edit shape"
+- **AND** the map MUST fill the remaining height
+- **AND** on narrow screens the search and dropdown MUST go full-width with the buttons sharing a
+  row
 
 #### Scenario: One shape per item — drawing another asks before replacing it
 
@@ -383,9 +411,7 @@ normally whenever no draw is currently active.
 `HazardousEventSpatialFootprintPicker` SHALL let the user select one or more divisions from a
 tenant-scoped division list, and MUST append each selected division's id to `divisionIds`. The
 picker MUST also fetch and display that division's boundary on the map as a preview, but MUST NOT
-append that boundary geometry to `geometries` — `divisionIds` and `geometries` stay independent,
-matching `hazardous_event_spatial_observation_division`'s own schema (a pure id-membership join,
-no geometry column).
+append that boundary geometry to `geometries`.
 
 #### Scenario: Selecting a division adds its id and a map preview, not a geometries entry
 
@@ -393,6 +419,9 @@ no geometry column).
 - **THEN** the picker's `divisionIds` array gains that division's id
 - **AND** the map shows that division's fetched boundary as a preview overlay
 - **AND** the picker's `geometries` array is unchanged
+- **AND** `divisionIds` and `geometries` stay independent, matching
+  `hazardous_event_spatial_observation_division`'s own schema (a pure id-membership join, no
+  geometry column)
 
 #### Scenario: Deselecting a division removes its id and its preview, nothing else
 
@@ -463,22 +492,10 @@ SHALL return 404, not that other tenant's boundary.
 
 The picker MUST render the hidden `spatialObservation` input as the literal empty string (`""`)
 until the user's first draw or division selection, in both create and edit modes with no prior
-observation. This is required, not optional styling: `new.tsx`'s action includes
-`spatialObservation` in its use-case call whenever the parsed value is not `undefined`, with no
-`spatialObservationChanged` gate (that flag only gates the edit action) — and
-`parseSpatialObservation("")` is the only input that parses to `undefined`. Rendering any JSON
-(even `{"geometries":[],"divisionIds":[]}`) from mount would cause every create submission to
-write a spurious empty spatial-observation row, even when the user never touched the picker.
-
-Once the user has drawn at least one shape or selected at least one division, the picker MUST
-keep the hidden `spatialObservation` input synchronized with its own current
-`{ geometries, divisionIds }` state as valid JSON, and MUST set the hidden
-`spatialObservationChanged` input to `"1"` — **except** when the user subsequently removes every
-shape and deselects every division, returning `geometries` and `divisionIds` both to empty. In
-that case the picker MUST revert the hidden `spatialObservation` input back to `""` and the hidden
-`spatialObservationChanged` input back to `"0"`, the same untouched values as before any
-interaction (resolved: Decision 1 Addendum), rather than submitting an explicit empty-array JSON
-observation.
+observation. Once the user has drawn at least one shape or selected at least one division, the
+picker MUST keep that input synchronized with its own current state as valid JSON — **except**
+when the user subsequently removes every shape and deselects every division, which MUST revert
+both hidden fields.
 
 #### Scenario: An untouched picker leaves the hidden fields at their "nothing submitted" values
 
@@ -493,6 +510,9 @@ observation.
 - **THEN** the hidden `spatialObservationChanged` input's value is `"1"`
 - **AND** the hidden `spatialObservation` input's value is valid JSON matching the picker's
   current `geometries`/`divisionIds` state
+- **AND** from then on the picker MUST keep the hidden `spatialObservation` input synchronized with
+  its own current `{ geometries, divisionIds }` state as valid JSON, and MUST set the hidden
+  `spatialObservationChanged` input to `"1"`, except in the clear-everything case
 
 #### Scenario: Clearing every shape and division after an interaction reverts the hidden fields to their untouched values
 
@@ -503,6 +523,11 @@ observation.
 - **AND** the hidden `spatialObservationChanged` input's value reverts to `"0"`
 - **AND** no explicit empty-array JSON (`{"geometries":[],"divisionIds":[]}`) is ever submitted
   for this case (resolved: Decision 1 Addendum)
+- **AND** whenever the user removes every shape and deselects every division, returning
+  `geometries` and `divisionIds` both to empty, the picker MUST revert the hidden
+  `spatialObservation` input back to `""` and the hidden `spatialObservationChanged` input back to
+  `"0"`, the same untouched values as before any interaction (resolved: Decision 1 Addendum),
+  rather than submitting an explicit empty-array JSON observation
 
 #### Scenario: A create submitted without any picker interaction writes no observation row
 
@@ -511,6 +536,12 @@ observation.
 - **THEN** `parseHazardousEventFormData`'s `spatialObservation` is `undefined`
 - **AND** `CreateHazardousEventUseCase.execute` is called without a `spatialObservation` field
 - **AND** no `hazardous_event_spatial_observation` row is created for the new event
+- **AND** the empty string is required, not optional styling: `new.tsx`'s action includes
+  `spatialObservation` in its use-case call whenever the parsed value is not `undefined`, with no
+  `spatialObservationChanged` gate (that flag only gates the edit action) — and
+  `parseSpatialObservation("")` is the only input that parses to `undefined`, so rendering any
+  JSON (even `{"geometries":[],"divisionIds":[]}`) from mount would cause every create submission
+  to write a spurious empty spatial-observation row, even when the user never touched the picker
 
 #### Scenario: A form session with no draw or division interaction leaves the fields untouched
 
@@ -541,12 +572,7 @@ and MUST start with `spatialObservationChanged` set to `"0"` until the user make
 
 In edit mode, the picker SHALL NOT delete a previously-recorded observation on the server merely
 because the user cleared it back to zero shapes/divisions in the UI — resolved, known, and
-accepted (design.md Decision 1 Addendum). Reverting the hidden fields to their untouched
-`""`/`"0"` values (per the clear-everything requirement above) means `parseSpatialObservation`
-parses `spatialObservation` as `undefined`, and `edit.$id.tsx`'s action only calls
-`UpdateHazardousEventUseCase` with a `spatialObservation` field when both
-`parsed.spatialObservation !== undefined` and `parsed.spatialObservationChanged` are true —
-neither holds after a full clear. There is no UI path in this picker that records an explicit
+accepted (design.md Decision 1 Addendum). There is no UI path in this picker that records an explicit
 "no footprint" over a previously-recorded one; that still requires the REST API (`6f`).
 
 #### Scenario: Clearing an existing observation and submitting leaves the server's record unchanged
@@ -559,6 +585,11 @@ neither holds after a full clear. There is no UI path in this picker that record
 - **AND** `UpdateHazardousEventUseCase.execute` is called without a `spatialObservation` field
 - **AND** the event's previously recorded spatial observation remains the current one on the
   server, unchanged
+- **AND** this is because reverting the hidden fields to their untouched `""`/`"0"` values (per the
+  clear-everything requirement above) means `parseSpatialObservation` parses `spatialObservation`
+  as `undefined`, and `edit.$id.tsx`'s action only calls `UpdateHazardousEventUseCase` with a
+  `spatialObservation` field when both `parsed.spatialObservation !== undefined` and
+  `parsed.spatialObservationChanged` are true — neither holds after a full clear
 
 ### Requirement: A divisionIds validation error surfaces inline on the picker field
 
@@ -603,9 +634,7 @@ mapping this picker otherwise relies on (`hazardous-event-write-route-adapter`'s
 ### Requirement: A free-text location search orients the map, with no effect on the saved observation
 
 `HazardousEventSpatialFootprintPicker`'s map SHALL provide a free-text location search
-(Nominatim), matching legacy's own affordance (`checkShapeAgainstDivisions`'s sibling feature in
-`app/components/ContentRepeater/controls/mapper/index.tsx`, kept per design.md Decision 11, not
-dropped). A search SHALL only recenter/fit the map view to the result; it MUST NOT alter
+(Nominatim), matching legacy's own affordance. A search SHALL only recenter/fit the map view to the result; it MUST NOT alter
 `geometries`, `divisionIds`, or any hidden field value. As in legacy's Mapper, the search field
 has no separate button: pressing Enter in it MUST run the search.
 
@@ -613,6 +642,9 @@ has no separate button: pressing Enter in it MUST run the search.
 
 - **WHEN** the user types a location into the Mapper's search field and presses Enter
 - **THEN** the search request runs and the map recenters on the result
+- **AND** the search is legacy's own affordance, `checkShapeAgainstDivisions`'s sibling feature in
+  `app/components/ContentRepeater/controls/mapper/index.tsx`, kept per design.md Decision 11, not
+  dropped
 
 #### Scenario: A successful location search recenters the map only
 
@@ -635,13 +667,16 @@ has no separate button: pressing Enter in it MUST run the search.
 ### Requirement: A drawn shape outside the picker's selected divisions warns before being added
 
 `HazardousEventSpatialFootprintPicker` SHALL check a newly completed shape against the boundaries
-of whichever divisions are currently selected in the picker's own `divisionIds` (via
-`checkShapeAgainstDivisions`, already imported per Decision 4), when at least one division is
-selected. If the shape falls outside every selected division's boundary, the picker MUST show a
-`react-aria-components`-based confirmation affordance — not a native `confirm()` — presenting
-`checkShapeAgainstDivisions`'s own warning text, before the shape is added to `geometries`.
-Confirming adds the shape to `geometries` despite the warning; cancelling discards it — matching
-legacy's own confirm-or-discard gate (design.md Decision 11), kept rather than left unwired.
+of whichever divisions are currently selected in the picker's own `divisionIds`, when at least one
+division is selected. If the shape falls outside every selected division's boundary, the picker MUST show a
+`react-aria-components`-based confirmation affordance presenting `checkShapeAgainstDivisions`'s
+own warning text, before the shape is added to `geometries`.
+
+#### Scenario: Every check uses checkShapeAgainstDivisions
+
+- **WHEN** the user completes a drawn shape and at least one division is selected in `divisionIds`
+- **THEN** the picker checks the shape via `checkShapeAgainstDivisions`, already imported per
+  Decision 4
 
 #### Scenario: No division selected skips the check entirely
 
@@ -655,16 +690,21 @@ legacy's own confirm-or-discard gate (design.md Decision 11), kept rather than l
   falls outside every selected division's boundary
 - **THEN** the picker shows a confirmation affordance carrying `checkShapeAgainstDivisions`'s
   warning text before the shape is added
+- **AND** the affordance is `react-aria-components`-based — not a native `confirm()`
+- **AND** it is legacy's own confirm-or-discard gate (design.md Decision 11), kept rather than left
+  unwired
 
 #### Scenario: Confirming the warning adds the shape anyway
 
 - **WHEN** the user confirms the outside-division warning
 - **THEN** the shape is appended to `geometries`, the same as if no warning had been shown
+- **AND** confirming adds the shape to `geometries` despite the warning
 
 #### Scenario: Cancelling the warning discards the shape
 
 - **WHEN** the user cancels/dismisses the outside-division warning
 - **THEN** the shape is not appended to `geometries`
+- **AND** cancelling discards it
 
 #### Scenario: A shape inside at least one selected division's boundary skips the warning
 
@@ -711,10 +751,14 @@ cover the picker's additional `leaflet-draw` load the same way.
 
 `HazardousEventDivisionListDialog` SHALL derive every division node's check state (`checked`,
 `indeterminate`, or `unchecked`) in post-order against the full division tree (`fullTree`), never
-against the search-filtered subset. A parent node MUST be `checked` if and only if all of its
-children are `checked`, `unchecked` if all of its children are `unchecked`, and `indeterminate`
-otherwise. Only the highest fully checked nodes (plus any stale division IDs absent from `fullTree`)
+against the search-filtered subset. Only the highest fully checked nodes (plus any stale division IDs absent from `fullTree`)
 MUST be displayed as selected chips and emitted to `onApply`.
+
+#### Scenario: Every parent's state follows its children
+
+- **WHEN** any division node's check state is derived
+- **THEN** a parent node MUST be `checked` if and only if all of its children are `checked`,
+  `unchecked` if all of its children are `unchecked`, and `indeterminate` otherwise
 
 #### Scenario: Checking a subset of children marks ancestors indeterminate and emits only the checked child
 

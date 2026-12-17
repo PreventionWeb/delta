@@ -13,10 +13,9 @@ explicit tenant-scoping contract on every method that reads, writes, or deletes 
 The file `app/domains/hazardous-events/application/ports/IHazardousEventRepository.ts` MUST export
 an interface named `IHazardousEventRepository` and an options interface named
 `HazardousEventUpdateOptions`. `IHazardousEventRepository` MUST declare exactly the fourteen methods
-described below with the exact signatures shown (the existing thirteen plus `touchUpdatedAt`). The
-file MUST NOT import from any Drizzle, NestJS, or Remix module, **except** `app/db.server.ts`'s
-exported `Tx` type, imported as `import type { Tx } from "~/db.server"` — a type-only import, erased
-at compile time, so this file never loads `db.server.ts`'s runtime `dr` connection or pool.
+described below with the exact signatures shown. The file MUST NOT import from any Drizzle, NestJS,
+or Remix module, **except** `app/db.server.ts`'s exported `Tx` type, imported as
+`import type { Tx } from "~/db.server"`.
 
 #### Scenario: TypeScript compilation succeeds
 
@@ -24,15 +23,16 @@ at compile time, so this file never loads `db.server.ts`'s runtime `dr` connecti
   disallowed imports
 - **WHEN** `yarn tsc` is run
 - **THEN** it MUST exit with code 0 and zero type errors referencing this file
+- **AND** the fourteen methods are the existing thirteen plus `touchUpdatedAt`
+- **AND** the `Tx` import is a type-only import, erased at compile time, so this file never loads
+  `db.server.ts`'s runtime `dr` connection or pool
 
 ### Requirement: findById is tenant-scoped and throws NotFoundError when absent
 
 `findById(id: string, tenantId: string, tx?: Tx): Promise<HazardousEvent>` MUST be declared on
 the interface. An implementation MUST throw `NotFoundError` (from `app/shared/errors/`) when no
 `HazardousEvent` exists for the given `id` within `tenantId` — it MUST NOT resolve `null`. When
-`tx` is supplied (found during Task 9's own implementation — `RecordSpatialObservationUseCase`
-calls this method while participating in a caller's own open transaction), every statement this
-method issues, including its own `loadChildCollections` rehydration read, MUST execute against
+`tx` is supplied, every statement this method issues, including its own `loadChildCollections` rehydration read, MUST execute against
 that same `tx`, not a separate connection.
 
 #### Scenario: Method signature is present with correct arity
@@ -49,6 +49,9 @@ that same `tx`, not a separate connection.
 - **WHEN** `findById(id, tenantId, tx)` is called
 - **THEN** the resolved entity, including its four child collections, MUST reflect that same
   transaction's own uncommitted write — not a separate connection's stale view
+- **AND** `tx` support was found during Task 9's own implementation —
+  `RecordSpatialObservationUseCase` calls this method while participating in a caller's own open
+  transaction
 
 ### Requirement: findById propagates a rehydration failure unmodified
 
@@ -87,13 +90,11 @@ before filter support existed (every tenant-scoped row, unfiltered).
 ### Requirement: findAll resolves tenant-scoped rows in a deterministic order, skipping any single row that fails rehydration
 
 `findAll(tenantId: string, pagination: Pagination): Promise<HazardousEvent[]>`'s results
-MUST be ordered deterministically (e.g. by a stable column such as `createdAt`, then `id`
-as a tiebreaker) so that repeated calls with the same `pagination` against unchanged data
-return the same rows in the same order, and so that paging through consecutive pages does
-not skip or repeat a row. When a single stored row fails `HazardousEvent.create()`'s own
-validation during rehydration, an implementation MUST skip that row (logging a warning
-identifying its `id`) and continue assembling the rest of the page — it MUST NOT let one
-invalid row reject the entire call.
+MUST be ordered deterministically so that repeated calls with the same `pagination` against
+unchanged data return the same rows in the same order, and so that paging through consecutive
+pages does not skip or repeat a row. When a single stored row fails `HazardousEvent.create()`'s
+own validation during rehydration, an implementation MUST skip that row and continue assembling
+the rest of the page.
 
 #### Scenario: Repeated calls with the same pagination return the same rows in the same order
 
@@ -101,6 +102,8 @@ invalid row reject the entire call.
   writes in between
 - **WHEN** `findAll(tenantId, { page: 1, pageSize: 10 })` is called twice
 - **THEN** both calls MUST resolve the same three entities in the same order
+- **AND** the order is deterministic, e.g. by a stable column such as `createdAt`, then `id` as a
+  tiebreaker
 
 #### Scenario: A row that fails rehydration validation is skipped, not thrown, and does not affect other rows on the page
 
@@ -110,6 +113,8 @@ invalid row reject the entire call.
 - **THEN** the call MUST resolve successfully, not reject
 - **AND** the resolved array MUST contain the other, validly-rehydrated row
 - **AND** a warning SHALL be logged identifying the skipped row's id
+- **AND** whenever a row is skipped this way, the implementation logs a warning identifying its
+  `id`, and it MUST NOT let one invalid row reject the entire call
 
 ### Requirement: countAll is tenant-scoped and reflects the same filters as findAll
 
@@ -140,8 +145,14 @@ When `filters.specificHazardId` is set, `findAll`/`countAll` MUST restrict to ro
 MUST restrict to rows whose `specificHazardId` belongs to a `specific_hazard` row with that
 `hazardClusterId`. When `filters.hazardTypeId` is set, MUST restrict to rows whose
 `specificHazardId` belongs to a `specific_hazard` row whose `hazard_cluster` belongs to that
-`hazardTypeId`. These MUST NOT be implemented via `hazardousEventTable.hipHazardId`/`hipClusterId`/
-`hipTypeId`.
+`hazardTypeId`.
+
+#### Scenario: No taxonomy filter uses the hip columns
+
+- **WHEN** any of `filters.specificHazardId`, `filters.hazardClusterId` or `filters.hazardTypeId`
+  is set
+- **THEN** the restriction MUST NOT be implemented via
+  `hazardousEventTable.hipHazardId`/`hipClusterId`/`hipTypeId`
 
 #### Scenario: specificHazardId matches directly
 
@@ -195,9 +206,7 @@ When `filters.allowedStatuses` is set, `findAll`/`countAll` MUST restrict to row
 `workflow_instance` row exists with matching `entityId`/`entityType: "HE"` and `status` one of
 the given set — a row with no `workflow_instance` at all MUST be excluded when this filter is set.
 When both `filters.recordStatus` and `filters.allowedStatuses` are set, both conditions MUST
-apply (a row must satisfy the exact `recordStatus` match AND have that status be a member of
-`allowedStatuses`) — this field exists specifically to let a caller AND a forced restriction onto
-an independently-supplied `recordStatus` value without one overwriting the other.
+apply.
 
 #### Scenario: allowedStatuses restricts to the given set
 
@@ -214,6 +223,10 @@ an independently-supplied `recordStatus` value without one overwriting the other
 "PUBLISHED"] })` is called
 - **THEN** the resolved array MUST NOT contain that event (its status matches `recordStatus` but
   is not a member of `allowedStatuses`)
+- **AND** whenever both are set, a row must satisfy the exact `recordStatus` match AND have that
+  status be a member of `allowedStatuses`
+- **AND** this field exists specifically to let a caller AND a forced restriction onto an
+  independently-supplied `recordStatus` value without one overwriting the other
 
 #### Scenario: A matching combination of recordStatus and allowedStatuses includes the row
 
@@ -341,12 +354,7 @@ interface. An implementation MUST persist the entity's own fields plus all four 
 collections (`hazardDriverIds`, `attachments`, `fieldValues`, `customFieldValues`) as a
 single atomic unit — a failure partway through MUST leave no partial row or partial child
 collection persisted. It MUST NOT declare a separate `tenantId` parameter — the entity's
-own `tenantId` property carries tenancy. A referential-integrity violation or malformed
-input in the write itself (e.g. a child collection referencing a nonexistent id) MUST
-reject with `ValidationError`, not an opaque database error. When `tx` is supplied, every
-statement this method issues — including any read needed to assemble the resolved return
-value — MUST execute against that same `tx`, not a separate connection, so a caller
-nesting this call inside its own open transaction observes this method's own writes.
+own `tenantId` property carries tenancy.
 
 #### Scenario: Method signature has exactly two parameters, the second optional
 
@@ -371,6 +379,13 @@ nesting this call inside its own open transaction observes this method's own wri
 - **WHEN** `insert(entity)` is called with a different entity sharing that same `id`
 - **THEN** the call MUST reject, and MUST NOT silently overwrite the existing row
 
+#### Scenario: A referential-integrity violation or malformed input rejects with ValidationError
+
+- **GIVEN** an entity whose write would violate referential integrity or carry malformed input
+  (e.g. a child collection referencing a nonexistent id)
+- **WHEN** `insert(entity)` is called
+- **THEN** the call MUST reject with `ValidationError`, not an opaque database error
+
 #### Scenario: A caller-supplied tx sees this method's own writes within the same transaction
 
 - **GIVEN** an open transaction handle `tx`, obtained by a caller that has not yet committed it
@@ -379,26 +394,40 @@ nesting this call inside its own open transaction observes this method's own wri
 - **THEN** that read MUST reflect the full entity, including all four child collections,
   exactly as `insert()` itself resolved them — not an empty or partial result caused by
   reading through a different connection than `tx`
+- **AND** whenever `tx` is supplied, every statement this method issues — including any read needed
+  to assemble the resolved return value — MUST execute against that same `tx`, not a separate
+  connection, so a caller nesting this call inside its own open transaction observes this
+  method's own writes
 
 ### Requirement: update persists a change against a previously-read HazardousEvent, guarded by optimistic locking
 
 `update(entity: HazardousEvent, expectedUpdatedAt: Date | null, tx?: Tx, options?: HazardousEventUpdateOptions): Promise<HazardousEvent>`
-MUST be declared on the interface, where `HazardousEventUpdateOptions` declares
-`readonly replaceAttachments?: boolean` (defaulting to `true`).
+MUST be declared on the interface.
 
 An implementation MUST perform a conditional update that succeeds only when `updatedAt` still
 matches `expectedUpdatedAt` (including `null` for never-updated rows), MUST NOT upsert, MUST
 atomically replace `hazardDriverIds`, `fieldValues`, and `customFieldValues`, and MUST leave all
-child collections untouched on rejection. When `options?.replaceAttachments === false`,
-`hazardous_event_attachment` rows MUST be left untouched; otherwise owned existing attachment UUIDs
-and `createdAt` MUST be preserved in place, removed rows deleted, and unowned/new/duplicate IDs
-inserted with fresh UUIDs. Every SQL statement MUST execute against `tx` when supplied.
+child collections untouched on rejection.
 
 #### Scenario: Method signature has exactly three parameters, the third optional
 
 - **GIVEN** the `IHazardousEventRepository` interface's `update` method (scenario title preserved for historical continuity; now has four parameters with two optional)
 - **WHEN** its parameter list is inspected
 - **THEN** it MUST declare `[entity: HazardousEvent, expectedUpdatedAt: Date | null, tx?: Tx, options?: HazardousEventUpdateOptions]`
+- **AND** `HazardousEventUpdateOptions` declares `readonly replaceAttachments?: boolean`
+  (defaulting to `true`)
+
+#### Scenario: Every update runs on the given tx
+
+- **WHEN** `update()` is called with `tx`, whether it succeeds or is rejected
+- **THEN** every SQL statement MUST execute against `tx` when supplied
+
+#### Scenario: Every successful update handles attachments per its option
+
+- **WHEN** `update()` succeeds
+- **THEN** when `options?.replaceAttachments === false`, `hazardous_event_attachment` rows MUST be
+  left untouched; otherwise owned existing attachment UUIDs and `createdAt` MUST be preserved in
+  place, removed rows deleted, and unowned/new/duplicate IDs inserted with fresh UUIDs
 
 #### Scenario: A matching expectedUpdatedAt persists the change and replaces all four child collections
 
@@ -507,14 +536,18 @@ other error.
 
 ### Requirement: delete's tenant gate runs first and is RETURNING-checked, before any supertype or relationship cleanup
 
-`delete(id: string, tenantId: string): Promise<void>` replicates the legacy transaction's
-full cleanup scope (`DEF-035`): the `hazardous_event` row, incoming `event_relationship`
-rows (this event as the `childId`/effect side), then the `event` supertype row, in that
-order, within one transaction. The tenant-scoped `hazardous_event` deletion MUST be the
-first statement and MUST be checked for a match (e.g. via `RETURNING`) before any further
-cleanup runs — when it matches no row (missing `id`, or an `id` belonging to a different
+In `delete(id: string, tenantId: string): Promise<void>`, the tenant-scoped `hazardous_event`
+deletion MUST be the first statement and MUST be checked for a match (e.g. via `RETURNING`)
+before any further cleanup runs — when it matches no row (missing `id`, or an `id` belonging to a different
 `tenantId`), no further statement in this method MUST execute, and the method MUST still
 resolve normally per its existing no-throw-on-no-match contract.
+
+#### Scenario: Every matching delete runs legacy's full cleanup in order, in one transaction
+
+- **WHEN** `delete(id: string, tenantId: string): Promise<void>` matches a row
+- **THEN** it replicates the legacy transaction's full cleanup scope (`DEF-035`): the
+  `hazardous_event` row, incoming `event_relationship` rows (this event as the `childId`/effect
+  side), then the `event` supertype row, in that order, within one transaction
 
 #### Scenario: A full delete removes the hazardous_event row, its incoming event_relationship rows, and the event supertype row
 
@@ -566,9 +599,7 @@ Promise<number>` MUST be declared on the interface. It MUST resolve the count of
 rows whose `hazardousEventId` column equals the given `hazardousEventId`, regardless of which
 `countryAccountsId` those `disaster_event` rows themselves belong to. `tenantId` scopes the
 `HazardousEvent` side only — it MUST NOT be used to filter the counted `disaster_event` rows
-by their own tenant, since a cross-tenant reference is still a real dependent that must be
-counted, not silently excluded. When `tx` is supplied, the count query MUST execute against that
-same `tx`, not a separate connection.
+by their own tenant.
 
 #### Scenario: Method signature is present with correct arity
 
@@ -598,6 +629,8 @@ same `tx`, not a separate connection.
   `countryAccountsId` differs from the `tenantId` argument passed to this method
 - **WHEN** `countReferencingDisasterEvents(hazardousEventId, tenantId)` is called
 - **THEN** it MUST resolve `1`, not `0` — the cross-tenant row MUST NOT be excluded
+- **AND** this is because a cross-tenant reference is still a real dependent that must be
+  counted, not silently excluded
 
 #### Scenario: When called under a caller-supplied tx, the count reflects that transaction's own uncommitted writes
 
@@ -607,15 +640,15 @@ same `tx`, not a separate connection.
 - **THEN** it MUST resolve a count that includes that uncommitted row — a read via a
   separate connection would not see it; this method MUST NOT use a separate connection
   when `tx` is supplied
+- **AND** whenever `tx` is supplied, the count query MUST execute against that same `tx`, not a
+  separate connection
 
 ### Requirement: SpatialObservationRecord is a type alias of SpatialObservation's own SpatialObservationProps
 
 `SpatialObservationRecord`, as used throughout this interface, MUST be declared as `export type
 SpatialObservationRecord = SpatialObservationProps;`, importing `SpatialObservationProps` (type-
 only) from the `SpatialObservation` domain entity's own module — not as an independently-declared
-interface that merely happens to share the same fields. This closes `DEF-027`: a future field added
-to `SpatialObservationProps` and not mirrored here (or vice versa) is now a single edit, not two
-that could silently diverge undetected by `tsc`.
+interface that merely happens to share the same fields.
 
 #### Scenario: SpatialObservationRecord is declared as a type alias, not a separate interface
 
@@ -624,23 +657,28 @@ that could silently diverge undetected by `tsc`.
 - **THEN** it MUST be a `type` alias assigned directly to `SpatialObservationProps` (imported from
   `SpatialObservation.ts`), not an `interface SpatialObservationRecord { ... }` declaration with its
   own, independently-listed fields
+- **AND** this closes `DEF-027`: a future field added to `SpatialObservationProps` and not mirrored
+  here (or vice versa) is now a single edit, not two that could silently diverge undetected by
+  `tsc`
 
 ### Requirement: findCurrentSpatialObservation returns the latest-by-observationTime reading or null
 
 `findCurrentSpatialObservation(hazardousEventId: string, tenantId: string, tx?: Tx): Promise<SpatialObservationRecord | null>`
 MUST be declared on the interface. It MUST resolve `null`, not throw, when the hazardous event has
-no spatial observation recorded yet. An implementation MUST scope this read by `tenantId` —
-`hazardous_event_spatial_observation` carries no tenant column of its own, so an implementation
-MUST join to the parent `hazardous_event` row and filter on its tenant column — and MUST resolve
-`null` (not throw, and not resolve an observation) when `hazardousEventId` belongs to a different
-tenant than `tenantId`, even if observations exist for it under its own tenant. When multiple
-observations exist, the resolved observation MUST be the one with the latest `observationTime`,
-independent of the order rows were inserted in (an observation backfilled with an earlier
-`observationTime` after a later one was already recorded MUST NOT become "current"). When `tx` is
-supplied, the lookup MUST execute against that same `tx`, not a separate connection, mirroring its
-two sibling spatial methods (same rationale as design.md Decision 9 of `ca-persistence-unit-of-work`);
-when `tx` is omitted, behavior is unchanged — the lookup executes against the module-level
-connection.
+no spatial observation recorded yet. An implementation MUST scope this read by `tenantId`. When
+multiple observations exist, the resolved observation MUST be the one with the latest
+`observationTime`, independent of the order rows were inserted in.
+
+#### Scenario: Every lookup is scoped through the parent row, on the given connection
+
+- **WHEN** `findCurrentSpatialObservation` is called, with or without `tx`
+- **THEN** the implementation MUST join to the parent `hazardous_event` row and filter on its
+  tenant column, since `hazardous_event_spatial_observation` carries no tenant column of its own
+- **AND** when `tx` is supplied, the lookup MUST execute against that same `tx`, not a separate
+  connection, mirroring its two sibling spatial methods (same rationale as design.md Decision 9 of
+  `ca-persistence-unit-of-work`)
+- **AND** when `tx` is omitted, behavior is unchanged — the lookup executes against the
+  module-level connection
 
 #### Scenario: No observations recorded resolves to null, not a thrown error
 
@@ -658,6 +696,8 @@ connection.
   recorded afterward for the same `hazardousEventId`, and `findCurrentSpatialObservation(hazardousEventId,
 tenantId)` is then called
 - **THEN** it MUST resolve the `2026-03-01` observation, not the one inserted most recently
+- **AND** an observation backfilled with an earlier `observationTime` after a later one was already
+  recorded MUST NOT become "current"
 
 #### Scenario: A hazardousEventId belonging to a different tenant resolves null
 
@@ -665,6 +705,9 @@ tenantId)` is then called
   observation
 - **WHEN** `findCurrentSpatialObservation(hazardousEventId, "tenant-2")` is called
 - **THEN** it MUST resolve `null`, not the observation recorded under "tenant-1"
+- **AND** whenever `hazardousEventId` belongs to a different tenant than `tenantId`, it MUST
+  resolve `null` (not throw, and not resolve an observation), even if observations exist for it
+  under its own tenant
 
 #### Scenario: When called under a caller-supplied tx, the lookup sees that transaction's own uncommitted observation row
 
@@ -679,14 +722,18 @@ tenantId)` is then called
 
 `findSpatialObservationByTime(hazardousEventId: string, observationTime: Date, tenantId: string, tx?: Tx): Promise<SpatialObservationRecord | null>`
 MUST be declared on the interface, resolving `null` when no observation exists at exactly that
-`observationTime`. An implementation MUST scope this read by `tenantId` — joining to the parent
-`hazardous_event` row, the same mechanism `findCurrentSpatialObservation` uses, since
-`hazardous_event_spatial_observation` carries no tenant column of its own — and MUST resolve `null`
-when `hazardousEventId` belongs to a different tenant than `tenantId`, even if an observation exists
-at that exact `observationTime` under its own tenant. When `tx` is supplied, the lookup MUST execute
-against that same `tx`, not a separate connection (needed so `RecordSpatialObservationUseCase`'s
-delegated call, when nested inside a caller's own transaction, never mixes connections — design.md
-Decision 9 of `ca-persistence-unit-of-work`).
+`observationTime`. An implementation MUST scope this read by `tenantId`.
+
+#### Scenario: Every lookup is scoped through the parent row, on the given connection
+
+- **WHEN** `findSpatialObservationByTime` is called, with or without `tx`
+- **THEN** the implementation MUST scope it by joining to the parent `hazardous_event` row, the
+  same mechanism `findCurrentSpatialObservation` uses, since `hazardous_event_spatial_observation`
+  carries no tenant column of its own
+- **AND** when `tx` is supplied, the lookup MUST execute against that same `tx`, not a separate
+  connection (needed so `RecordSpatialObservationUseCase`'s delegated call, when nested inside a
+  caller's own transaction, never mixes connections — design.md Decision 9 of
+  `ca-persistence-unit-of-work`)
 
 #### Scenario: Method signature accepts a Date and returns a nullable record
 
@@ -711,32 +758,26 @@ Decision 9 of `ca-persistence-unit-of-work`).
 - **WHEN** `findSpatialObservationByTime(hazardousEventId, thatObservationTime, "tenant-2")` is
   called
 - **THEN** it MUST resolve `null`
+- **AND** whenever `hazardousEventId` belongs to a different tenant than `tenantId`, it MUST
+  resolve `null`, even if an observation exists at that exact `observationTime` under its own
+  tenant
 
 ### Requirement: saveSpatialObservation is tenant-scoped by the parent hazardousEventId
 
 `saveSpatialObservation(hazardousEventId: string, observation: SpatialObservationRecord, tenantId: string, tx?: Tx): Promise<SpatialObservationRecord>`
 MUST be declared on the interface. An implementation MUST verify `hazardousEventId` belongs to
-`tenantId` before writing any spatial row (DEF-005) — the underlying spatial tables have no
-`country_accounts_id` column of their own, so this verification MUST join to or otherwise query the
-parent `hazardous_event` row — and MUST reject with `NotFoundError` (the same error class
-`findById` uses for a missing/foreign-tenant id) when `hazardousEventId` does not belong to
-`tenantId`, without writing any row. An implementation MUST reject with `ValidationError` when
-`observation.hazardousEventId` does not equal the `hazardousEventId` parameter, without writing any
-row. An implementation MUST independently re-verify, at the DB layer, that every entry in
-`observation.divisionIds` belongs to `tenantId` — a second, write-time gate, not a substitute for
-whatever read-path division-validity check a caller already performed — and MUST reject with
-`ValidationError` naming any entry that does not, without writing any row. This is an insert-or-
-replace operation keyed by `observation.id`: when `observation.id` matches an existing row's id
-under the same `hazardousEventId`, the call MUST replace that row's `observationTime`, `note`,
-`geometries`, and `divisionIds` with the given values, and MUST leave that row's original creation
-timestamp unchanged. When `observation.id` matches an existing row's id under a _different_
-`hazardousEventId`, the call MUST reject with `ConflictError`, MUST NOT overwrite that row, and
-MUST NOT write any new row. When `tx` is supplied, every statement this method issues — including
-the tenant/ownership checks and any read needed to assemble the resolved return value — MUST
-execute against that same `tx`, not a separate connection; this is the one method of the three
-where `tx`-awareness is load-bearing for correctness, not just consistency: a caller nesting this
-call inside its own open transaction (e.g. `UpdateHazardousEventUseCase`'s bundled spatial-
-observation path) needs this write to roll back together with the rest of that transaction.
+`tenantId` before writing any spatial row (DEF-005), and MUST independently re-verify, at the DB
+layer, that every entry in `observation.divisionIds` belongs to `tenantId`. This is an
+insert-or-replace operation keyed by `observation.id`.
+
+#### Scenario: Every save checks ownership through the parent row and re-checks divisions
+
+- **WHEN** `saveSpatialObservation` is called
+- **THEN** the ownership verification MUST join to or otherwise query the parent
+  `hazardous_event` row, since the underlying spatial tables have no `country_accounts_id` column
+  of their own
+- **AND** the `divisionIds` re-verification is a second, write-time gate, not a substitute for
+  whatever read-path division-validity check a caller already performed
 
 #### Scenario: Method signature includes an explicit tenantId
 
@@ -752,6 +793,9 @@ observation path) needs this write to roll back together with the rest of that t
 - **WHEN** `saveSpatialObservation(hazardousEventId, observation, tenantId)` is called
 - **THEN** the call MUST reject with `NotFoundError`
 - **AND** no `hazardous_event_spatial_observation` row MUST be created
+- **AND** whenever `hazardousEventId` does not belong to `tenantId`, the implementation MUST reject
+  with `NotFoundError` (the same error class `findById` uses for a missing/foreign-tenant id),
+  without writing any row
 
 #### Scenario: A mismatched observation.hazardousEventId is rejected
 
@@ -760,6 +804,8 @@ observation path) needs this write to roll back together with the rest of that t
 - **WHEN** `saveSpatialObservation(hazardousEventId, observation, tenantId)` is called
 - **THEN** the call MUST reject with `ValidationError`
 - **AND** no row MUST be written
+- **AND** whenever `observation.hazardousEventId` does not equal the `hazardousEventId` parameter,
+  an implementation MUST reject with `ValidationError`, without writing any row
 
 #### Scenario: A divisionId belonging to a different tenant is rejected at the DB layer, not just whatever the caller already checked
 
@@ -769,6 +815,9 @@ observation path) needs this write to roll back together with the rest of that t
 - **THEN** the call MUST reject with `ValidationError`
 - **AND** no row MUST be written — not the parent observation row, and not any geometry or
   division child row
+- **AND** whenever an entry in `observation.divisionIds` does not belong to `tenantId`, the
+  implementation MUST reject with `ValidationError` naming any entry that does not, without
+  writing any row
 
 #### Scenario: A new observation with non-empty geometries and divisionIds persists all three tables and round-trips via a subsequent read
 
@@ -788,6 +837,10 @@ observation path) needs this write to roll back together with the rest of that t
   changed `note` and `geometries`, under the same `hazardousEventId`/`tenantId`
 - **THEN** the call MUST resolve a record with the changed `note` and `geometries`
 - **AND** the resolved record's `createdAt` MUST equal the original `createdAt`, unchanged
+- **AND** whenever `observation.id` matches an existing row's id under the same
+  `hazardousEventId`, the call MUST replace that row's `observationTime`, `note`, `geometries`, and
+  `divisionIds` with the given values, and MUST leave that row's original creation timestamp
+  unchanged
 
 #### Scenario: Replacing an existing observation's geometries and divisionIds removes the prior child rows, not merges with them
 
@@ -805,6 +858,9 @@ observation path) needs this write to roll back together with the rest of that t
   valid-for-tenant `hazardousEventId` B
 - **THEN** the call MUST reject with `ConflictError`
 - **AND** the original observation under `hazardousEventId` A MUST remain unchanged
+- **AND** whenever `observation.id` matches an existing row's id under a _different_
+  `hazardousEventId`, the call MUST reject with `ConflictError`, MUST NOT overwrite that row, and
+  MUST NOT write any new row
 
 #### Scenario: When called under a caller-supplied tx, the write and its ownership/division checks execute against that same tx
 
@@ -815,21 +871,20 @@ observation path) needs this write to roll back together with the rest of that t
 - **THEN** the ownership check MUST see that transaction's own uncommitted `hazardous_event` row —
   not reject with `NotFoundError` because a separate connection can't see it yet — and the write
   itself MUST execute against that same `tx`
+- **AND** whenever `tx` is supplied, every statement this method issues — including the
+  tenant/ownership checks and any read needed to assemble the resolved return value — MUST execute
+  against that same `tx`, not a separate connection
+- **AND** this is the one method of the three where `tx`-awareness is load-bearing for
+  correctness, not just consistency: a caller nesting this call inside its own open transaction
+  (e.g. `UpdateHazardousEventUseCase`'s bundled spatial-observation path) needs this write to roll
+  back together with the rest of that transaction
 
 ### Requirement: Concurrent saveSpatialObservation calls at the same observationTime do not silently create two conflicting rows
 
 Two callers that each resolve `findCurrentSpatialObservation` (or `findSpatialObservationByTime`)
 to "no conflict" and then both call `saveSpatialObservation` with distinct, freshly-generated
 `observation.id` values for the same `hazardousEventId` and `observationTime`, before either write
-completes, MUST NOT both succeed in creating two distinct rows for that pair. The real
-`hazardous_event_spatial_observation` table's own `UNIQUE(hazardous_event_id, observation_time)`
-constraint is the authoritative guard for this. The caller whose write loses this race MUST reject
-with the same `ConflictError` shape `SpatialObservation.assertNoConflictingObservationTime` throws
-for a synchronously-detected duplicate (`hazardous-event-spatial-observation`'s own "Concurrent
-callers" requirement) — mapped from the underlying DB constraint violation by this implementation,
-never surfaced as a raw, unmapped database error. This resolves what this requirement previously
-deferred to Phase 3d's `SpatialObservation` design; that design has since specified the contract,
-and this implementation satisfies it.
+completes, MUST NOT both succeed in creating two distinct rows for that pair.
 
 #### Scenario: Two concurrent saves for the same hazardousEventId and observationTime do not both silently succeed as independent rows
 
@@ -843,6 +898,16 @@ and this implementation satisfies it.
   duplicate, not a raw, unmapped database error
 - **AND** exactly one `hazardous_event_spatial_observation` row MUST exist for that
   `hazardousEventId`/`observationTime` pair once both calls have settled
+- **AND** the real `hazardous_event_spatial_observation` table's own
+  `UNIQUE(hazardous_event_id, observation_time)` constraint is the authoritative guard for this
+- **AND** the caller whose write loses this race MUST reject with the same `ConflictError` shape
+  `SpatialObservation.assertNoConflictingObservationTime` throws for a synchronously-detected
+  duplicate (`hazardous-event-spatial-observation`'s own "Concurrent callers" requirement) —
+  mapped from the underlying DB constraint violation by this implementation, never surfaced as a
+  raw, unmapped database error
+- **AND** this resolves what this requirement previously deferred to Phase 3d's
+  `SpatialObservation` design; that design has since specified the contract, and this
+  implementation satisfies it
 
 #### Scenario: A malformed geometries element is rejected with ValidationError, no row written
 
@@ -857,14 +922,7 @@ and this implementation satisfies it.
 
 Every method's parameter and return types MUST be expressed in terms of `HazardousEvent`,
 `SpatialObservationRecord`, primitive types, `Pagination`, or `Tx` — never a Drizzle
-`$inferSelect`/`$inferInsert` row type from any table file. This requirement has always been
-about row-shape types specifically — a type that carries a table's own column shape — not about
-an opaque connection or transaction handle. The optional trailing `tx?: Tx` parameter on
-`insert`/`update`/`delete`/`countReferencingDisasterEvents`/`findById`/
-`findCurrentSpatialObservation`/`findSpatialObservationByTime`/`saveSpatialObservation`, and the
-required `tx: Tx` parameter on `findByIdForUpdate`, are explicitly permitted on that basis
-(design.md Decision 3 and, for the tx-threaded spatial methods, Decision 9 of
-`ca-persistence-unit-of-work`).
+`$inferSelect`/`$inferInsert` row type from any table file.
 
 #### Scenario: No Drizzle type appears in the interface's method signatures
 
@@ -876,6 +934,13 @@ required `tx: Tx` parameter on `findByIdForUpdate`, are explicitly permitted on 
   `findById`, `findCurrentSpatialObservation`, `findSpatialObservationByTime`,
   `saveSpatialObservation`, or `findByIdForUpdate` MUST NOT be treated as a violation of this
   requirement
+- **AND** this requirement has always been about row-shape types specifically — a type that
+  carries a table's own column shape — not about an opaque connection or transaction handle
+- **AND** the optional trailing `tx?: Tx` parameter on
+  `insert`/`update`/`delete`/`countReferencingDisasterEvents`/`findById`/`findCurrentSpatialObservation`/`findSpatialObservationByTime`/`saveSpatialObservation`,
+  and the required `tx: Tx` parameter on `findByIdForUpdate`, are explicitly permitted on that
+  basis (design.md Decision 3 and, for the tx-threaded spatial methods, Decision 9 of
+  `ca-persistence-unit-of-work`)
 
 ### Requirement: findByIdForUpdate acquires a real row lock, tenant-scoped, requiring an already-open transaction
 
@@ -884,9 +949,7 @@ declared on the interface, with `tx` **required**, not optional — unlike every
 this interface. An implementation MUST issue a `SELECT ... FOR UPDATE` (not `FOR NO KEY UPDATE`
 or any weaker lock mode) against the `hazardous_event` row matching both `id` and `tenantId`,
 executed against the given `tx`, and MUST throw `NotFoundError` when no row matches — the same
-contract as `findById`. The resolved entity MUST include its four child collections, rehydrated
-the same way `findById` rehydrates them; a row that fails rehydration's own validation MUST
-propagate `ValidationError` unmodified, exactly as `findById` does, not resolve a partial entity.
+contract as `findById`.
 
 #### Scenario: Method signature requires id, tenantId, and a non-optional tx
 
@@ -902,6 +965,8 @@ propagate `ValidationError` unmodified, exactly as `findById` does, not resolve 
 - **WHEN** `findByIdForUpdate(id, tenantId, tx)` is called within an open transaction `tx`
 - **THEN** it MUST resolve the entity with its child collections populated, matching `findById`'s
   own resolved shape for the same row
+- **AND** whenever it resolves an entity, that entity MUST include its four child collections,
+  rehydrated the same way `findById` rehydrates them
 
 #### Scenario: No matching row throws NotFoundError, same as findById
 
@@ -934,6 +999,8 @@ propagate `ValidationError` unmodified, exactly as `findById` does, not resolve 
 - **WHEN** `findByIdForUpdate(id, tenantId, tx)` is called
 - **THEN** the call MUST reject with `ValidationError`
 - **AND** it MUST NOT reject with `NotFoundError`
+- **AND** whenever a row fails rehydration's own validation, the method MUST propagate
+  `ValidationError` unmodified, exactly as `findById` does, not resolve a partial entity
 
 ### Requirement: Read-by-id methods treat a malformed id as not found
 
@@ -941,11 +1008,14 @@ propagate `ValidationError` unmodified, exactly as `findById` does, not resolve 
 (hyphenated 8-4-4-4-12 hexadecimal, any letter case) exactly like an id that matches no row in the
 tenant, and SHALL decide this before sending any query: `findById` and `findByIdForUpdate` SHALL
 reject with `NotFoundError`, and `delete` SHALL resolve normally without deleting anything (its
-existing no-throw-on-no-match contract, requirement "delete is tenant-scoped"). Because no query
-is sent, a caller's open transaction SHALL stay usable. No raw driver error, SQL text or SQLSTATE
-SHALL cross the port for this case. A Postgres `22P02` for a well-formed `id` (for example a
-malformed `tenantId`) and any other driver failure SHALL propagate unchanged. Write-path mapping (`insert`/`update`, where `22P02` means malformed
-column data and maps to `ValidationError`) is unchanged.
+existing no-throw-on-no-match contract, requirement "delete is tenant-scoped").
+
+#### Scenario: Any malformed-id call sends no query and leaks no driver detail
+
+- **WHEN** `findById`, `findByIdForUpdate` or `delete` is called with an `id` that is not a
+  well-formed UUID
+- **THEN** because no query is sent, a caller's open transaction SHALL stay usable
+- **AND** no raw driver error, SQL text or SQLSTATE SHALL cross the port for this case
 
 #### Scenario: findById with a malformed id
 
@@ -994,6 +1064,15 @@ column data and maps to `ValidationError`) is unchanged.
 - **WHEN** `findById` is called with a well-formed id and the database query fails with any driver error
 - **THEN** the original error SHALL propagate unchanged, not as `NotFoundError`
 
+#### Scenario: Driver failures for a well-formed id propagate from all three methods
+
+- **WHEN** `findById`, `findByIdForUpdate` or `delete` is called with a well-formed `id` and the
+  database query fails
+- **THEN** a Postgres `22P02` for a well-formed `id` (for example a malformed `tenantId`) and any
+  other driver failure SHALL propagate unchanged
+- **AND** write-path mapping (`insert`/`update`, where `22P02` means malformed column data and maps
+  to `ValidationError`) is unchanged
+
 #### Scenario: Concurrent malformed lookups
 
 - **WHEN** `findById("bad-1", tenantId)` and `findById("bad-2", tenantId)` run at the same time
@@ -1004,10 +1083,8 @@ column data and maps to `ValidationError`) is unchanged.
 `IHazardousEventRepository.findIdByApiImportId(apiImportId: string, tenantId: string, tx?: Tx):
 Promise<string | null>` SHALL return the id of the event in `tenantId` whose `api_import_id`
 equals `apiImportId`, or `null` when there is none. It MUST NOT return a row with the same
-`api_import_id` in another tenant, or a row with a null `country_accounts_id`. When `tx` is
-given, the read MUST use it. An empty `apiImportId` SHALL resolve `null` and MUST NOT match rows
-whose `api_import_id` is empty. On the CA path, this replaces the legacy
-`hazardousEventIdByImportId`, which has no tenant filter (0e bug 3).
+`api_import_id` in another tenant, or a row with a null `country_accounts_id`. An empty
+`apiImportId` SHALL resolve `null` and MUST NOT match rows whose `api_import_id` is empty.
 
 #### Scenario: Match in the tenant
 
@@ -1020,6 +1097,8 @@ whose `api_import_id` is empty. On the CA path, this replaces the legacy
 - **GIVEN** an event in T2 with `api_import_id = "A1"` and none in T1
 - **WHEN** `findIdByApiImportId("A1", T1)` is called
 - **THEN** it resolves `null`
+- **AND** on the CA path, this method replaces the legacy `hazardousEventIdByImportId`, which has
+  no tenant filter (0e bug 3)
 
 #### Scenario: A null-tenant legacy row is not visible
 
@@ -1034,37 +1113,45 @@ whose `api_import_id` is empty. On the CA path, this replaces the legacy
 - **THEN** it resolves with that event's id
 - **AND** the same call without `tx`, made from another connection at that moment, resolves
   `null`
+- **AND** whenever `tx` is given, the read MUST use it
 
 ### Requirement: findExportRows returns a tenant-scoped projection without rehydrating the entity
 
 `IHazardousEventRepository.findExportRows(tenantId: string, tx?: Tx): Promise<HazardousEventExportRow[]>`
 SHALL return one plain projection object per event in `tenantId`, ordered by `id` ascending,
-with no role or status filter (OD-9). Each object SHALL carry:
-
-- the event's columns;
-- the WorkflowInstance status and attribution pairs, or `null`;
-- the taxonomy `source_ref_id` of its specific hazard, cluster and type, or `null`;
-- the CA cause id, or `null` (the lowest cause id when migrated data holds several, so each
-  event is still exactly one row);
-- the number of CA cause links of the event (`causeCount`), so the import can refuse a `parent`
-  change that would replace several causes;
-- the event's current CA spatial observation (latest by observation time), as its observation
-  time, its geometries in GeoJSON and its division ids, or `null` when the event has none;
-- the event's CA attachment rows, each with type, title, URL, tag, file key and file type;
-- for each of those, the legacy fallback value:
-  - the stored `approvalStatus` and attribution columns;
-  - the `hip_*` columns;
-  - the `event_relationship` parent;
-  - the legacy footprint geometries (GeoJSON) and division ids;
-  - the legacy `attachments` jsonb.
-
-It MUST NOT construct a `HazardousEvent` entity, so a row that would fail rehydration (for
-example, one with a null `specific_hazard_id`) is still returned. It SHALL read with a single
-statement, or inside one read transaction, so the result is a consistent snapshot.
+with no role or status filter (OD-9). It MUST NOT construct a `HazardousEvent` entity.
 `HazardousEventExportRow` MUST be a plain type declared in the application layer, not a Drizzle
-row type. When `tx` is given, the read MUST run on it, so the import's unchanged check (NOD-4)
-compares inside its own transaction without a second connection (NOD-12). Every footprint and
-attachment value MUST belong to an event of `tenantId`.
+row type.
+
+#### Scenario: Every projection carries the CA values and their legacy fallbacks
+
+- **WHEN** `findExportRows(tenantId)` returns
+- **THEN** each object SHALL carry:
+  - the event's columns;
+  - the WorkflowInstance status and attribution pairs, or `null`;
+  - the taxonomy `source_ref_id` of its specific hazard, cluster and type, or `null`;
+  - the CA cause id, or `null` (the lowest cause id when migrated data holds several, so each
+    event is still exactly one row);
+  - the number of CA cause links of the event (`causeCount`), so the import can refuse a
+    `parent` change that would replace several causes;
+  - the event's current CA spatial observation (latest by observation time), as its observation
+    time, its geometries in GeoJSON and its division ids, or `null` when the event has none;
+  - the event's CA attachment rows, each with type, title, URL, tag, file key and file type;
+  - for each of those, the legacy fallback value:
+    - the stored `approvalStatus` and attribution columns;
+    - the `hip_*` columns;
+    - the `event_relationship` parent;
+    - the legacy footprint geometries (GeoJSON) and division ids;
+    - the legacy `attachments` jsonb.
+
+#### Scenario: Every read is one consistent, tenant-only snapshot
+
+- **WHEN** `findExportRows` is called, with or without `tx`
+- **THEN** it SHALL read with a single statement, or inside one read transaction, so the result
+  is a consistent snapshot
+- **AND** when `tx` is given, the read MUST run on it, so the import's unchanged check (NOD-4)
+  compares inside its own transaction without a second connection (NOD-12)
+- **AND** every footprint and attachment value MUST belong to an event of `tenantId`
 
 #### Scenario: A row that findAll skips is returned
 
@@ -1072,6 +1159,8 @@ attachment value MUST belong to an event of `tenantId`.
 - **WHEN** `findExportRows(T1)` is called
 - **THEN** the event is in the result with `specificHazardId: null`
 - **AND** `findAll(T1, ...)` still skips it, unchanged
+- **AND** because no `HazardousEvent` entity is constructed, a row that would fail rehydration (for
+  example, one with a null `specific_hazard_id`) is still returned
 
 #### Scenario: Tenant scope and order
 

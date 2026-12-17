@@ -1,6 +1,7 @@
 # hazard-type-field-definition-schema Specification
 
 ## Purpose
+
 Defines the persisted shape of the hazard-type field-definition system: the two shared lookup
 tables `field_data_type` and `field_unit`, the global `hazard_type_field_definition` table, and
 the tenant-custom `hazard_type_custom_field_definition` table. This spec covers schema-level
@@ -69,13 +70,17 @@ table, not duplicated per consumer.
 ### Requirement: `hazard_type_field_definition` table shape and constraints
 
 The `hazard_type_field_definition` table MUST persist one row per globally-defined, hazard-type-
-scoped field, with columns `id` (UUID primary key), `hazard_type_id` (UUID, not null, FK to
-`hazard_type.id`, no cascade), `field_key` (text, not null), `label` (text, not null), `data_type`
-(UUID, not null, FK to `field_data_type.id`, no cascade), `required` (boolean, not null), `unit`
-(UUID, not null, FK to `field_unit.id`, no cascade), `created_at` (timestamptz, not null), and
-`updated_at` (timestamptz, not null). The same `field_key` MUST be permitted to repeat across
-different `hazard_type_id` values, but the same `(hazard_type_id, field_key)` pair MUST NOT be
-persisted twice.
+scoped field. The same `field_key` MUST be permitted to repeat across different `hazard_type_id`
+values, but the same `(hazard_type_id, field_key)` pair MUST NOT be persisted twice.
+
+#### Scenario: The table's columns
+
+- **WHEN** the `hazard_type_field_definition` table is created
+- **THEN** it MUST have columns `id` (UUID primary key), `hazard_type_id` (UUID, not null, FK to
+  `hazard_type.id`, no cascade), `field_key` (text, not null), `label` (text, not null),
+  `data_type` (UUID, not null, FK to `field_data_type.id`, no cascade), `required` (boolean, not
+  null), `unit` (UUID, not null, FK to `field_unit.id`, no cascade), `created_at` (timestamptz, not
+  null), and `updated_at` (timestamptz, not null)
 
 #### Scenario: Insert a field definition under an existing hazard type
 
@@ -172,11 +177,16 @@ persisted twice.
 ### Requirement: `hazard_type_custom_field_definition` table shape and constraints
 
 The `hazard_type_custom_field_definition` table MUST persist one row per tenant-defined,
-hazard-type-scoped custom field, with the same columns as `hazard_type_field_definition` plus
-`country_accounts_id` (UUID, not null, FK to `country_accounts.id`, cascade on delete). The same
-`(country_accounts_id, hazard_type_id, field_key)` triple MUST NOT be persisted twice, but the
-same `(hazard_type_id, field_key)` pair MUST be permitted across different tenants, and the same
-tenant MUST be permitted to define the same `field_key` under different hazard types.
+hazard-type-scoped custom field. The same `(country_accounts_id, hazard_type_id, field_key)` triple
+MUST NOT be persisted twice, but the same `(hazard_type_id, field_key)` pair MUST be permitted
+across different tenants, and the same tenant MUST be permitted to define the same `field_key`
+under different hazard types.
+
+#### Scenario: The table's columns
+
+- **WHEN** the `hazard_type_custom_field_definition` table is created
+- **THEN** it MUST have the same columns as `hazard_type_field_definition` plus `country_accounts_id`
+  (UUID, not null, FK to `country_accounts.id`, cascade on delete)
 
 #### Scenario: Insert a custom field definition for a tenant
 
