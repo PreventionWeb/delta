@@ -1,4 +1,12 @@
-## ADDED Requirements
+# public-layout-route Specification
+
+## Purpose
+
+Defines the `app/routes/$lang+/_public.tsx` layout route: its loader uses `optionalUser` to return
+`{ userSession }` (possibly `null`) without redirecting anonymous requests, it still propagates the
+TOTP-incomplete redirect, and its component renders only `<Outlet />` for the migrated public routes.
+
+## Requirements
 
 ### Requirement: Anonymous request passes through without redirect
 

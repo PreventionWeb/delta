@@ -1,4 +1,12 @@
-## ADDED Requirements
+# i18n-key-extraction Specification
+
+## Purpose
+
+Defines the `yarn i18n:extract:new` key-extraction pipeline, which runs `i18next-cli` (configured in
+`i18next.config.ts`) over `t('key')` calls and writes `locales/<lang>/<domain>.json` namespace files,
+independently of the existing `yarn i18n:extractor` script for the old `t({code, msg})` syntax.
+
+## Requirements
 
 ### Requirement: A second, independent key-extraction pipeline scans `t('key')` syntax
 

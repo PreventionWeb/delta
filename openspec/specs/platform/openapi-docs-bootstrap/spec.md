@@ -2,17 +2,18 @@
 
 ## Purpose
 
-TBD - created by archiving change notices-rest-controller. Update Purpose after archive.
+Defines the OpenAPI documentation mounted by `bootstrapHttpServer()` in `app/init.server.tsx`: the
+Swagger UI at `/api/v2/docs` and the raw document at `/api/v2/docs-json`, generated from the same
+`nestjs-zod` schemas that validate requests. It covers how the Notices endpoints document their
+parameters, responses, errors and authentication, and how the UI masks `X-Auth` API keys.
 
 ## Requirements
 
 ### Requirement: /api/v2/docs serves an interactive Swagger UI; /api/v2/docs-json serves the raw OpenAPI document
 
 The NestJS HTTP application bootstrap (`app/init.server.tsx`'s `bootstrapHttpServer()`) SHALL
-mount an OpenAPI document, generated via `@nestjs/swagger`'s `SwaggerModule.createDocument()`
-and post-processed with `nestjs-zod`'s `cleanupOpenApiDoc()`, via `SwaggerModule.setup()` at
-`GET /api/v2/docs` — the interactive HTML explorer, `SwaggerModule.setup()`'s default UI, for
-humans exploring the API by hand. The raw document is served separately at the conventional
+mount an OpenAPI document via `SwaggerModule.setup()` at `GET /api/v2/docs` — the interactive
+HTML explorer, `SwaggerModule.setup()`'s default UI. The raw document is served separately at the conventional
 sibling path `GET /api/v2/docs-json` (`SwaggerModule.setup()`'s default `jsonDocumentUrl`
 suffix, not overridden) for machine consumption.
 
@@ -21,6 +22,7 @@ suffix, not overridden) for machine consumption.
 - **WHEN** `GET /api/v2/docs` is requested
 - **THEN** the response status is `200`
 - **AND** the response `Content-Type` is `text/html`
+- **AND** the page is the interactive HTML explorer, for humans exploring the API by hand
 
 #### Scenario: /api/v2/docs-json returns a valid OpenAPI document
 
@@ -28,6 +30,8 @@ suffix, not overridden) for machine consumption.
 - **THEN** the response status is `200`
 - **AND** the response body is a well-formed OpenAPI document (valid `openapi` version field
   and a `paths` object)
+- **AND** the document SHALL be generated via `@nestjs/swagger`'s `SwaggerModule.createDocument()`
+  and post-processed with `nestjs-zod`'s `cleanupOpenApiDoc()`
 
 #### Scenario: The document covers all five Notices endpoints
 
@@ -53,18 +57,18 @@ OpenAPI schema definition is introduced for these DTOs.
 
 ### Requirement: Every endpoint documents its path parameters, response schema, and auth requirement
 
-`@nestjs/swagger` does not auto-document path parameters or response schemas — these need
-explicit decorators regardless of validation library. `GET/PUT/DELETE /notices/:id` SHALL carry
+`GET/PUT/DELETE /notices/:id` SHALL carry
 `@ApiParam({ name: "id", type: String, format: "uuid" })`. Every endpoint SHALL carry an
 explicit `@ApiOkResponse`/`@ApiCreatedResponse` naming its response schema, and SHALL document
 supported authentication schemes paired with `DocumentBuilder.addApiKey()` for `X-Auth`.
-Cookie sessions are handled transparently by the browser transport layer and SHALL NOT be exposed
-as an interactive input in the Swagger Authorize modal.
+Cookie sessions SHALL NOT be exposed as an interactive input in the Swagger Authorize modal.
 
 #### Scenario: Path parameter is documented
 
 - **WHEN** `paths["/notices/{id}"].get.parameters` is inspected
 - **THEN** it includes an `id` entry, `in: "path"`, UUID-formatted
+- **AND** this needs an explicit decorator because `@nestjs/swagger` does not auto-document path
+  parameters or response schemas — these need explicit decorators regardless of validation library
 
 #### Scenario: Success response schema is documented, not empty
 
@@ -81,21 +85,23 @@ as an interactive input in the Swagger Authorize modal.
 - **WHEN** `GET /api/v2/docs-json` is requested
 - **THEN** the OpenAPI document components contain `x-auth` (apiKey in header)
 - **AND** components do not expose `cookie` as an interactive input in the Authorize modal
+- **AND** cookie sessions are handled transparently by the browser transport layer
 
 ### Requirement: Every endpoint documents the error responses it actually produces
 
 Found in a second independent review — the generated doc only showed success statuses. Every
 `NoticesController` operation SHALL document `401` (guard); `getById`/`update`/`remove` SHALL
 also document `404`; `create`/`update` SHALL also document `422`. `400` (malformed `:id`) applies
-to `getById`/`update`/`remove` only — content is no longer locale-resolved (ADR-008), so a
-malformed `Accept-Language` header's effect on error-message localization (via `nestjs-i18n`,
-Decision 19) should be verified empirically, not assumed to still produce a `400` on every
-operation the way content-locale resolution used to. Description-only — no typed schema.
+to `getById`/`update`/`remove` only. Description-only — no typed schema.
 
 #### Scenario: Every operation documents its 401 response
 
 - **WHEN** any `NoticesController` operation's `responses` is inspected
 - **THEN** it includes a `401` entry
+- **AND** note: content is no longer locale-resolved (ADR-008), so a malformed `Accept-Language`
+  header's effect on error-message localization (via `nestjs-i18n`, Decision 19) should be verified
+  empirically, not assumed to still produce a `400` on every operation the way content-locale
+  resolution used to
 
 #### Scenario: getById/update/remove document their 404 response
 

@@ -1,4 +1,12 @@
-## ADDED Requirements
+# nestjs-bootstrap Specification
+
+## Purpose
+
+Defines the NestJS bootstrap in `app/init.server.tsx`: `initServer()` runs `initDB()` before creating
+the `CoreModule` application context, and `getAppContext()` returns that context or throws if bootstrap
+has not completed.
+
+## Requirements
 
 ### Requirement: initServer executes initDB before NestJS bootstrap
 

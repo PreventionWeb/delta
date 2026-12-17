@@ -1,4 +1,12 @@
-## ADDED Requirements
+# drizzle-provider Specification
+
+## Purpose
+
+Defines the `DRIZZLE_CLIENT` injection token and the `DrizzleProvider` NestJS provider in
+`app/infrastructure/DrizzleProvider.server.ts`, which registers the `dr` Drizzle singleton from
+`~/db.server` under that typed token.
+
+## Requirements
 
 ### Requirement: DRIZZLE_CLIENT token is a typed InjectionToken
 

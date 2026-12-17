@@ -1,13 +1,14 @@
 # system-settings Specification
 
 ## Purpose
+
 Tenant-scoped System settings screen at `/:lang/settings/system`, displaying Instance, Country, Email, and Software configuration groups and enabling administrators with `ManageCountrySettings` permission to update the instance name and default language via an accessible in-page modal dialog.
 
 ## Requirements
 
 ### Requirement: Permission-guarded and tenant-scoped System settings read and update
 
-The `/:lang/settings/system` route `loader` SHALL be wrapped with `authLoaderWithPerm("ManageCountrySettings", ...)` and the `action` SHALL be wrapped with `authActionWithPerm("ManageCountrySettings", ...)`. Both handlers SHALL resolve the active tenant via `getCountryAccountsIdFromSession(request)`. Updating settings via `SettingsService.updateSettings` and `InstanceSystemSettingRepository.updateByCountryAccountId` SHALL scope the update strictly to the active session's `countryAccountsId` and MUST NOT trust a client-supplied settings `id`.
+The `/:lang/settings/system` route `loader` SHALL be wrapped with `authLoaderWithPerm("ManageCountrySettings", ...)` and the `action` SHALL be wrapped with `authActionWithPerm("ManageCountrySettings", ...)`. Updating settings via `SettingsService.updateSettings` and `InstanceSystemSettingRepository.updateByCountryAccountId` SHALL scope the update strictly to the active session's `countryAccountsId` and MUST NOT trust a client-supplied settings `id`.
 
 #### Scenario: Administrator with ManageCountrySettings updates instance settings for the active tenant
 
@@ -29,6 +30,7 @@ The `/:lang/settings/system` route `loader` SHALL be wrapped with `authLoaderWit
 - **WHEN** an administrator authenticated to tenant A submits a `POST` request to `/:lang/settings/system` (even if an `id` field belonging to tenant B is included in the form payload)
 - **THEN** `InstanceSystemSettingRepository.updateByCountryAccountId` MUST update only tenant A's settings row
 - **AND** tenant B's `instance_system_settings` row MUST remain unchanged
+- **AND** both the `loader` and the `action` SHALL resolve the active tenant via `getCountryAccountsIdFromSession(request)`
 
 ### Requirement: Grouped System settings layout and value presentation
 
@@ -51,7 +53,14 @@ The `/:lang/settings/system` route SHALL export `handle = { useDesignSystemCanva
 
 ### Requirement: Edit instance settings modal dialog, validation, and toast feedback
 
-Activating the `Edit` button in the `Instance` section header SHALL open a React Aria `ModalDialog` (`Edit instance settings`, `isDismissable={false}`) over the page without navigating away. The dialog SHALL contain `Instance name` (text input, helper `"Shown in the site selector and in emails."`, max 50 characters) and `Language` (`FormSelect` displaying language names via `Intl.DisplayNames` while submitting the locale code, helper `"The default language for everyone on this instance."`), followed by the note `"Changes apply the next time you sign in."`, and `Cancel` / `Save changes` footer buttons.
+Activating the `Edit` button in the `Instance` section header SHALL open a React Aria `ModalDialog` (`Edit instance settings`, `isDismissable={false}`) over the page without navigating away. The dialog SHALL contain `Instance name` and `Language` fields, followed by the note `"Changes apply the next time you sign in."`, and `Cancel` / `Save changes` footer buttons.
+
+#### Scenario: Dialog fields carry their input type, helper text, and limits
+
+- **GIVEN** an administrator opens the `Edit instance settings` dialog
+- **WHEN** the dialog renders
+- **THEN** `Instance name` SHALL be a text input with helper `"Shown in the site selector and in emails."` and a maximum of 50 characters
+- **AND** `Language` SHALL be a `FormSelect` displaying language names via `Intl.DisplayNames` while submitting the locale code, with helper `"The default language for everyone on this instance."`
 
 #### Scenario: Successful edit closes dialog, updates displayed values, and shows toast
 

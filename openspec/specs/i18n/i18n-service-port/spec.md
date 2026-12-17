@@ -1,4 +1,12 @@
-## ADDED Requirements
+# i18n-service-port Specification
+
+## Purpose
+
+Defines `I18nServicePort` (`app/shared/i18n/I18nServicePort.ts`), a domain-agnostic server-side
+translation port whose `translate` method takes the locale as an explicit argument, and states that no
+concrete or domain-specific implementation ships with it.
+
+## Requirements
 
 ### Requirement: Generic `I18nServicePort` interface in the shared layer
 

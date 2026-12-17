@@ -15,15 +15,9 @@ observable behaviour only.
 
 The `language` table MUST persist one row per supported language, with columns `id` (UUID
 primary key), `language_name` (text, not null, unique), and `language_cd` (`varchar(35)`,
-not null, unique). `varchar(35)` bounds the maximum length per RFC 5646 §4.4.1's recommended
-buffer size for a single BCP-47 language tag — wide enough to hold a tag with script, region,
-and variant subtags (e.g. `sr-Latn-RS`), not just a bare 2-letter code. `language_cd` MUST
-also satisfy a CHECK constraint validating the same permissive shape `resolveLocale()`
-already uses for `Accept-Language` parsing: `^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$` — one or more
-alphanumeric subtags separated by single hyphens, with no position-specific length rules for
-script/region/variant. This is a deliberately loose shape check, not a full IANA
-subtag-registry validation, and does not independently verify that a given tag is real
-BCP-47 (see the two accepted-gap scenarios below).
+not null, unique). `language_cd` MUST also satisfy a CHECK constraint validating the same
+permissive shape `resolveLocale()` already uses for `Accept-Language` parsing:
+`^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$`.
 
 #### Scenario: Insert a language with a bare primary-subtag code
 
@@ -65,6 +59,10 @@ BCP-47 (see the two accepted-gap scenarios below).
 - **WHEN** a row is inserted with `language_cd = "en-fil"` (not a real BCP-47 construction —
   stacking two primary-language-like subtags is not a defined tag shape)
 - **THEN** the insert succeeds — this is a known, accepted trade-off, not a bug
+- **AND** the pattern accepts one or more alphanumeric subtags separated by single hyphens, with
+  no position-specific length rules for script/region/variant — a deliberately loose shape check,
+  not a full IANA subtag-registry validation, that does not independently verify that a given tag
+  is real BCP-47 (see the two accepted-gap scenarios)
 
 #### Scenario: Accepted gap — a single-character primary subtag is not rejected
 
@@ -79,6 +77,9 @@ BCP-47 (see the two accepted-gap scenarios below).
 - **WHEN** a row is inserted with a `language_cd` exactly 35 characters long
 - **THEN** the insert succeeds and the persisted value is exactly 35 characters — the column
   width boundary is not narrower than advertised
+- **AND** `varchar(35)` bounds the maximum length per RFC 5646 §4.4.1's recommended buffer size
+  for a single BCP-47 language tag — wide enough to hold a tag with script, region, and variant
+  subtags (e.g. `sr-Latn-RS`), not just a bare 2-letter code
 
 #### Scenario: A zero-length `language_cd` is rejected by the check constraint
 
@@ -195,13 +196,7 @@ not null, FK to `text_content.id`, `ON DELETE CASCADE`), `language_id` (UUID, no
 Every `text_content` row populated by the HIPs taxonomy migration (the adopted migration
 `6d98c11c`/`c42affd1` plus its correction migration) MUST resolve to a `translation` row
 whose `language_id` equals that `text_content` row's own `original_language_id` and whose
-`translation` text equals that row's own `original_text`. This preserves the standing
-invariant (originally `5l` Decision 5, recorded in `ADR-001-multilingual-strategy.md`)
-that `translation` is the single, always-complete table a query reads from in any
-language, including a row's own original one — `text_content.original_text`/
-`original_language_id` remain provenance metadata, never read directly by search or
-display. Enforcement for any future writer of `text_content` beyond this migration (a DB
-trigger vs. an application-layer contract) is unchanged and remains undecided.
+`translation` text equals that row's own `original_text`.
 
 #### Scenario: a text_content row with no same-language translation row is backfilled
 
@@ -211,6 +206,13 @@ trigger vs. an application-layer contract) is unchanged and remains undecided.
 - **WHEN** the correction migration runs
 - **THEN** a `translation` row exists with `text_content_id` equal to that row's `id`,
   `language_id` equal to the `en` row, and `translation` text equal to `"Earthquake"`
+- **AND** this preserves the standing invariant (originally `5l` Decision 5, recorded in
+  `ADR-001-multilingual-strategy.md`) that `translation` is the single, always-complete table a
+  query reads from in any language, including a row's own original one —
+  `text_content.original_text`/`original_language_id` remain provenance metadata, never read
+  directly by search or display
+- **AND** enforcement for any future writer of `text_content` beyond this migration (a DB trigger
+  vs. an application-layer contract) is unchanged and remains undecided
 
 #### Scenario: a text_content row that already has a same-language translation row is not duplicated
 

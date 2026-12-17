@@ -11,11 +11,8 @@ and startup logging expectations.
 ### Requirement: HTTP server starts on API_PORT alongside the application context
 
 `initServer()` in `app/init.server.tsx` SHALL bootstrap a NestJS HTTP application via
-`NestFactory.create(CoreModule)` and call `app.listen(API_PORT)` where `API_PORT` is
-`process.env.API_PORT` parsed as an integer, defaulting to `3001` when the variable is absent,
-empty, non-numeric, or outside the valid port range (1–65535). A NaN or out-of-range result
-from `parseInt()` MUST NOT be passed to `app.listen()` — the fallback of 3001 applies. The HTTP server SHALL start after the application context bootstrap completes
-successfully. The global prefix `/api/v2` MUST be set on the HTTP app before `listen()` is
+`NestFactory.create(CoreModule)` and call `app.listen(API_PORT)`. The HTTP server SHALL start
+after the application context bootstrap completes successfully. The global prefix `/api/v2` MUST be set on the HTTP app before `listen()` is
 called. The existing `applicationContext` bootstrap and `getAppContext()` return value MUST
 remain unaffected.
 
@@ -30,6 +27,15 @@ remain unaffected.
 - **GIVEN** `process.env.API_PORT` is `"4001"`
 - **WHEN** `initServer()` is called
 - **THEN** the NestJS HTTP application SHALL listen on port 4001
+- **AND** `API_PORT` SHALL be `process.env.API_PORT` parsed as an integer, defaulting to `3001` when
+  the variable is absent, empty, non-numeric, or outside the valid port range (1–65535)
+
+#### Scenario: Invalid API_PORT falls back to 3001
+
+- **GIVEN** `process.env.API_PORT` is empty, non-numeric, or outside the valid port range (1–65535)
+- **WHEN** `initServer()` is called
+- **THEN** a NaN or out-of-range result from `parseInt()` MUST NOT be passed to `app.listen()` — the
+  fallback of 3001 applies
 
 #### Scenario: Global prefix is applied
 
@@ -97,19 +103,24 @@ port the server is listening on). Internal error details SHALL NOT be included i
 > The spy must be set up before `initServer()` is called and restored after.
 
 ### Requirement: Unified HTTP Server Bootstrap
+
 The application SHALL expose one HTTP listener for API and frontend traffic.
 
 #### Scenario: Unified startup
+
 - **WHEN** the application starts
 - **THEN** one server port is used for both API and frontend requests
 
 ### Requirement: Unified Health and Readiness Endpoints
+
 The unified server SHALL expose health and readiness endpoints.
 
 #### Scenario: Health check
+
 - **WHEN** `/healthz` is requested
 - **THEN** the server returns a health response
 
 #### Scenario: Readiness check
+
 - **WHEN** `/readyz` is requested
 - **THEN** the server returns a readiness response

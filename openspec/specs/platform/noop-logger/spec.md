@@ -1,4 +1,11 @@
-## ADDED Requirements
+# noop-logger Specification
+
+## Purpose
+
+Defines `NoOpLogger` (`app/shared/logging/NoOpLogger.ts`), a zero-argument `ILogger` implementation
+whose four methods do nothing, never throw, and produce no output.
+
+## Requirements
 
 ### Requirement: NoOpLogger implements ILogger
 

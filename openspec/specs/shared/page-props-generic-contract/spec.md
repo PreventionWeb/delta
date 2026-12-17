@@ -1,4 +1,11 @@
-## ADDED Requirements
+# page-props-generic-contract Specification
+
+## Purpose
+
+Defines the shared `PageProps<T>` type in `app/frontend/page-props.ts`, the single `{ data: T }`
+contract for the data prop of page-level components in the Clean Architecture migration.
+
+## Requirements
 
 ### Requirement: PageProps generic type is exported from a shared module
 

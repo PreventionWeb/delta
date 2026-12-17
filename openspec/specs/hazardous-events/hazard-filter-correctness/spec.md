@@ -1,7 +1,11 @@
 # hazard-filter-correctness Specification
 
 ## Purpose
-TBD - created by archiving change ca-he-hazard-filter-fixes. Update Purpose after archive.
+
+Specifies the rename of the internal hazard-filter value in `applyHazardFilters`
+(`app/backend.server/utils/hazardFilters.ts`) so it cannot be confused with the `2i`
+`hazardousEventTable.specificHazardId` column, while its `filters.specificHazardId` input, query
+conditions and logged output stay unchanged.
 
 ## Requirements
 

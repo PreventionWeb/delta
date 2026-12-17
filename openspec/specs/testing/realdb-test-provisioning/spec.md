@@ -14,15 +14,31 @@ drops a database or removes a container it did not create.
 
 When `REALDB_TEST_DATABASE_URL` is not set in the process environment (Docker mode), `yarn test:run3`
 SHALL need nothing beyond the repository, its installed dependencies and a running Docker engine
-with Docker Compose v2 or later. In Docker mode it MUST NOT need a pre-existing PostgreSQL server or
-database, a Unix socket, or a `DATABASE_URL` value. When the Docker CLI is missing, the Docker
-engine is not running, or `docker compose` is unavailable, the run MUST fail before any test file
-executes, with one message stating that neither way of getting a database is available. That
-message MUST say that `REALDB_TEST_DATABASE_URL` is not set (so external mode was not used), MUST
-give the specific Docker reason (CLI missing, engine unreachable, or Compose v2 missing), and MUST
-give both fixes: make Docker available (for example, start Docker Desktop), or export
-`REALDB_TEST_DATABASE_URL` in the shell or CI environment to use an existing PostgreSQL server. The
-run MUST NOT skip silently or report success.
+with Docker Compose v2 or later. When the Docker CLI is missing, the Docker engine is not running,
+or `docker compose` is unavailable, the run MUST fail before any test file executes, with one
+message stating that neither way of getting a database is available.
+
+#### Scenario: Docker mode needs no pre-existing server, socket or DATABASE_URL
+
+- **GIVEN** `REALDB_TEST_DATABASE_URL` is not set, and a running Docker engine with Docker Compose v2
+  or later is available
+- **WHEN** `yarn test:run3` is started
+- **THEN** in Docker mode it MUST NOT need a pre-existing PostgreSQL server or database, a Unix
+  socket, or a `DATABASE_URL` value
+
+#### Scenario: The Docker-unavailable message names the mode, the reason and both fixes
+
+- **GIVEN** `REALDB_TEST_DATABASE_URL` is not set, and the Docker CLI is missing, the Docker engine
+  is not running, or `docker compose` is unavailable
+- **WHEN** `yarn test:run3` fails for that reason
+- **THEN** that message MUST say that `REALDB_TEST_DATABASE_URL` is not set (so external mode was
+  not used)
+- **AND** it MUST give the specific Docker reason (CLI missing, engine unreachable, or Compose v2
+  missing)
+- **AND** it MUST give both fixes: make Docker available (for example, start Docker Desktop), or
+  export `REALDB_TEST_DATABASE_URL` in the shell or CI environment to use an existing PostgreSQL
+  server
+- **AND** the run MUST NOT skip silently or report success
 
 #### Scenario: Docker engine is not running
 
@@ -61,11 +77,7 @@ In Docker mode, the tier SHALL get its PostgreSQL server from a dedicated compos
 service MUST use exactly the same PostGIS image reference as the `db` service in
 `docker-compose.yml` (`postgis/postgis:17-3.5` at the time of writing). It MUST have its own compose
 project, its own container name and its own host port. It MUST NOT share or address the developer's
-dev compose project, its containers or its volumes. Before starting anything, the tier MUST check
-whether the dedicated service's container is already running that exact image:
-
-- If it is, the tier MUST reuse it and MUST NOT restart or recreate it.
-- If it is not running, the tier MUST start it and wait until it reports healthy before continuing.
+dev compose project, its containers or its volumes.
 
 #### Scenario: No test container exists, so the run starts one
 
@@ -74,6 +86,9 @@ whether the dedicated service's container is already running that exact image:
 - **THEN** the tier MUST start the dedicated service with the pinned image
 - **AND** it MUST wait for the service to report healthy before any test file executes
 - **AND** it MUST record that this run started the container
+- **AND** before starting anything, the tier MUST check whether the dedicated service's container
+  is already running that exact image; if it is not running, the tier MUST start it and wait until
+  it reports healthy before continuing
 
 #### Scenario: Test container is already running the pinned image, so it is reused
 
@@ -82,6 +97,8 @@ whether the dedicated service's container is already running that exact image:
 - **WHEN** `yarn test:run3` is started
 - **THEN** the tier MUST reuse that container without restarting or recreating it
 - **AND** it MUST record that this run did not start the container
+- **AND** if it is running that exact image, the tier MUST reuse it and MUST NOT restart or
+  recreate it
 
 #### Scenario: Test container is running a different image
 
@@ -123,17 +140,16 @@ Before creating or migrating anything, the tier SHALL verify two things against 
 of the dedicated test service: the server's PostgreSQL major version, and the PostGIS extension
 version available on it. This applies in both modes, and in external mode it MUST NOT need Docker.
 If the server does not accept connections at first, the tier MUST retry until a bounded timeout
-passes. Once that timeout passes, it MUST fail with a message that includes the last connection
-error.
+passes.
 
-In Docker mode, the tier SHALL also do two more things:
+#### Scenario: Docker mode connects over loopback TCP to the dedicated test server
 
-- Connect only over TCP on the loopback interface, at the host port the dedicated service
-  publishes. It MUST NOT use a Unix-socket host.
-- Verify that the server is the dedicated test server, by its configured `cluster_name`.
-
-In external mode, the tier MUST NOT apply the `cluster_name` check. The connection's host, port and
-transport are the ones the URL names.
+- **GIVEN** Docker mode
+- **WHEN** the tier connects to and verifies the server
+- **THEN** it SHALL connect only over TCP on the loopback interface, at the host port the dedicated
+  service publishes, and MUST NOT use a Unix-socket host
+- **AND** it SHALL verify that the server is the dedicated test server, by its configured
+  `cluster_name`
 
 #### Scenario: Server version matches the pinned tag
 
@@ -166,6 +182,8 @@ transport are the ones the URL names.
   other than the dedicated test service's (or none), and runs PostgreSQL 17 with PostGIS 3.5
 - **WHEN** the tier verifies the server
 - **THEN** verification MUST pass and provisioning MUST continue
+- **AND** in external mode, the tier MUST NOT apply the `cluster_name` check; the connection's host,
+  port and transport are the ones the URL names
 
 #### Scenario: Server is not yet accepting connections
 
@@ -215,12 +233,9 @@ specified in `e2e-database-safety`.
 
 The tier SHALL create the test database only when no database of that name exists on the test
 server. It SHALL then apply the project's real Drizzle migrations from `app/drizzle/migrations` to
-that database, whether it was just created or already existed. Applied migrations MUST be recorded
-in the same journal table that `yarn dbsync` uses (`public."__drizzle_migrations__"`, per
-`drizzle.config.ts`). Already-applied migrations MUST NOT be applied again. A pre-existing database
-whose journal does not match the checked-out migrations MUST be refused, not migrated. Migrations
-MUST finish before any test file executes. If a migration fails, the run MUST fail before any test
-file executes. Cleanup MUST still run in that case. These rules apply in both modes.
+that database, whether it was just created or already existed. Already-applied migrations MUST NOT
+be applied again. Migrations MUST finish before any test file executes. If a migration fails, the
+run MUST fail before any test file executes. These rules apply in both modes.
 
 #### Scenario: Fresh database is created and migrated
 
@@ -231,6 +246,8 @@ file executes. Cleanup MUST still run in that case. These rules apply in both mo
   `public."__drizzle_migrations__"` has one row per journal entry
 - **AND** the seed data that migrations insert (for example sectors, HIP taxonomy and
   `dts_system_info`) MUST be present
+- **AND** applied migrations MUST be recorded in the same journal table that `yarn dbsync` uses
+  (`public."__drizzle_migrations__"`, per `drizzle.config.ts`)
 
 #### Scenario: Leftover database is reused and brought up to date
 
@@ -253,6 +270,8 @@ file executes. Cleanup MUST still run in that case. These rules apply in both mo
 - **AND** in external mode, the message MUST say to drop that database on the server or to use a
   different test database name. It MUST NOT give a Docker command.
 - **AND** the tier MUST NOT drop, recreate or migrate that database
+- **AND** a pre-existing database whose journal does not match the checked-out migrations MUST be
+  refused, not migrated
 
 #### Scenario: Migration fails
 
@@ -276,10 +295,7 @@ file executes. Cleanup MUST still run in that case. These rules apply in both mo
 The tier SHALL hand the provisioned connection URL to every test worker. In external mode that is
 the `REALDB_TEST_DATABASE_URL` value. In each worker, the tier SHALL set `process.env.DATABASE_URL`
 to that URL before any test file's code runs. It MUST overwrite any value from the shell
-environment or from `.env.test`. Code that reads `process.env.DATABASE_URL` directly, rather than
-through the tier's mocked `~/db.server` (for example the application loaded through Vite's SSR
-module graph by `createUnifiedServer()` in `server.ts`), MUST therefore connect to the provisioned
-database.
+environment or from `.env.test`.
 
 #### Scenario: Ambient DATABASE_URL is ignored
 
@@ -310,6 +326,9 @@ database.
 - **THEN** `createUnifiedServer()` MUST start, and its database bootstrap and translation import
   MUST use the provisioned database
 - **AND** every test in that file MUST pass
+- **AND** code that reads `process.env.DATABASE_URL` directly, rather than through the tier's
+  mocked `~/db.server` (for example the application loaded through Vite's SSR module graph by
+  `createUnifiedServer()` in `server.ts`), MUST therefore connect to the provisioned database
 
 ### Requirement: Test files in one run share one database and do not run concurrently
 
@@ -337,10 +356,8 @@ When a run ends, whether the tests passed, failed or provisioning failed partway
 SHALL undo only its own provisioning:
 
 - It MUST drop the test database if, and only if, this run created it and its name passes the
-  guard. The drop MUST succeed even if connections to that database are still open.
+  guard.
 - It MUST stop and remove the dedicated test container if, and only if, this run started it.
-- It MUST NOT drop a database that existed before the run.
-- It MUST NOT stop or remove a container that was already running when the run began.
 - It MUST NOT stop, remove or otherwise affect any container, network or volume outside the
   dedicated test compose project.
 
@@ -357,6 +374,7 @@ SHALL undo only its own provisioning:
 - **WHEN** the run ends
 - **THEN** the test database MUST be dropped
 - **AND** the test container MUST still be running
+- **AND** the tier MUST NOT stop or remove a container that was already running when the run began
 
 #### Scenario: Run reused both the container and the database
 
@@ -364,6 +382,7 @@ SHALL undo only its own provisioning:
 - **WHEN** the run ends
 - **THEN** the test database MUST still exist
 - **AND** the test container MUST still be running
+- **AND** the tier MUST NOT drop a database that existed before the run
 
 #### Scenario: Database is dropped while a connection is still open
 
@@ -371,6 +390,7 @@ SHALL undo only its own provisioning:
   cleanup starts (for example from an un-awaited background task)
 - **WHEN** cleanup drops the database
 - **THEN** the drop MUST succeed and the open connection MUST be terminated
+- **AND** the drop MUST succeed even if connections to that database are still open
 
 #### Scenario: Provisioning fails after starting the container
 
@@ -383,11 +403,9 @@ SHALL undo only its own provisioning:
 
 The tier SHALL allow at most one `yarn test:run3` provisioning session at a time among runs that
 share an OS temp directory (normally one user on one machine), enforced by a cross-process run lock
-in that directory taken before any container or database operation. Runs with different temp
-directories on one Docker engine (for example a WSL shell and a Windows shell) are not covered. A second run
-that starts while the lock is held by a live process MUST fail fast and leave the first run's
-container and database untouched. A lock whose owning process no longer exists MUST be reclaimed
-automatically by the next run.
+in that directory taken before any container or database operation. A second run that starts while
+the lock is held by a live process MUST fail fast and leave the first run's container and database
+untouched.
 
 #### Scenario: Two runs start at the same time
 
@@ -401,6 +419,13 @@ automatically by the next run.
 - **AND** the losing run's exit MUST NOT drop the database or stop the container that the winning
   run is using
 - **AND** the winning run MUST finish its test files against an intact database and container
+
+#### Scenario: Runs with different temp directories are not covered by the lock
+
+- **GIVEN** two runs with different OS temp directories on one Docker engine (for example a WSL
+  shell and a Windows shell)
+- **WHEN** both reach provisioning
+- **THEN** the run lock does not cover them
 
 #### Scenario: Second run starts while the first is mid-run
 
@@ -416,6 +441,8 @@ automatically by the next run.
 - **WHEN** `yarn test:run3` is started
 - **THEN** the run MUST reclaim the lock, reuse the running container and the existing database,
   migrate it, run all test files, and leave both container and database in place at the end
+- **AND** a lock whose owning process no longer exists MUST be reclaimed automatically by the next
+  run
 
 #### Scenario: Two runs reclaim the same stale lock at once
 
@@ -480,16 +507,8 @@ socket.
 
 `yarn test:run3` SHALL use an existing PostgreSQL server instead of Docker (external mode) when
 `REALDB_TEST_DATABASE_URL` is set, non-empty, in the process environment that starts the run (a
-shell or a CI job). It is a `postgres://` or `postgresql://` URL naming the test database.
-
-- In external mode the tier MUST NOT run any Docker or Docker Compose command, so Docker MAY be
-  absent. External mode MUST NOT fall back to Docker: when the external server cannot be used, the
-  run fails with that server's error.
-- The variable MUST NOT be taken from a dotenv file. If the repository-root `.env`, `.env.local`,
-  `.env.test` or `.env.test.local` defines it, the run MUST fail before any Docker command or
-  database connection, naming the file.
-- An unset, empty or whitespace-only value MUST select Docker mode.
-- `DELTA_REALDB_TEST_PORT` MUST have no effect in external mode.
+shell or a CI job). It is a `postgres://` or `postgresql://` URL naming the test database. External
+mode MUST NOT fall back to Docker. The variable MUST NOT be taken from a dotenv file.
 
 #### Scenario: Variable set in the shell selects external mode without Docker
 
@@ -498,6 +517,8 @@ shell or a CI job). It is a `postgres://` or `postgresql://` URL naming the test
 - **WHEN** `yarn test:run3` is started
 - **THEN** the tier MUST provision that database and run the test files
 - **AND** it MUST NOT run any Docker or Docker Compose command
+- **AND** in external mode the tier MUST NOT run any Docker or Docker Compose command, so Docker
+  MAY be absent
 
 #### Scenario: External server failure never falls back to Docker
 
@@ -509,6 +530,8 @@ shell or a CI job). It is a `postgres://` or `postgresql://` URL naming the test
   error in the message
 - **AND** the tier MUST NOT run any Docker or Docker Compose command, and MUST NOT switch to Docker
   mode
+- **AND** external mode MUST NOT fall back to Docker: when the external server cannot be used, the
+  run fails with that server's error
 
 #### Scenario: Variable defined in a dotenv file
 
@@ -519,6 +542,8 @@ shell or a CI job). It is a `postgres://` or `postgresql://` URL naming the test
 - **THEN** the run MUST fail before any test file executes, with a message naming that file and
   saying the variable is read only from the shell or CI environment
 - **AND** the tier MUST NOT run any Docker command or connect to any database
+- **AND** if the repository-root `.env`, `.env.local`, `.env.test` or `.env.test.local` defines it,
+  the run MUST fail before any Docker command or database connection, naming the file
 
 #### Scenario: Unset or empty variable keeps Docker mode
 
@@ -527,12 +552,14 @@ shell or a CI job). It is a `postgres://` or `postgresql://` URL naming the test
 - **WHEN** `yarn test:run3` is started
 - **THEN** the tier MUST provision through the dedicated Docker test service, exactly as in Docker
   mode
+- **AND** an unset, empty or whitespace-only value MUST select Docker mode
 
 #### Scenario: DELTA_REALDB_TEST_PORT has no effect in external mode
 
 - **GIVEN** external mode, and `DELTA_REALDB_TEST_PORT` is also set
 - **WHEN** `yarn test:run3` is started
 - **THEN** the tier MUST connect to the host and port named by `REALDB_TEST_DATABASE_URL`
+- **AND** `DELTA_REALDB_TEST_PORT` MUST have no effect in external mode
 
 #### Scenario: Unusable URL
 
@@ -556,17 +583,8 @@ In external mode the tier SHALL apply the same rules as Docker mode to the datab
 - migrate;
 - drop only if this run created it.
 
-It SHALL take the database name from the URL's path, exactly as the PostgreSQL client resolves it.
-Query parameters MUST NOT be able to redirect the connection to another database. Its
-administrative connection MUST be to the `postgres` database on the same server, with the same
-credentials and connection options. It MUST NOT stop, restart, reconfigure or otherwise alter that
-server. It MUST NOT create, alter or drop anything there other than the test database, and that
-database only under the ownership rules. On platforms that provide Unix-domain sockets (Linux and
-macOS), a Unix-socket URL (`?host=<socket directory>`) MUST be accepted.
-
-The run lock covers only runs that share an OS temp directory. Runs on different machines or CI
-jobs that use one external server MUST use distinct test database names. The tier does not
-coordinate them.
+It MUST NOT stop, restart, reconfigure or otherwise alter that server. It MUST NOT create, alter or
+drop anything there other than the test database, and that database only under the ownership rules.
 
 #### Scenario: Non-test database name in the URL is rejected
 
@@ -582,6 +600,9 @@ coordinate them.
   naming another database (for example `database=dts_development`)
 - **WHEN** provisioning runs
 - **THEN** every database operation MUST target `delta_test` only
+- **AND** the tier SHALL take the database name from the URL's path, exactly as the PostgreSQL
+  client resolves it
+- **AND** query parameters MUST NOT be able to redirect the connection to another database
 
 #### Scenario: Absent external database is created, used and dropped
 
@@ -591,6 +612,8 @@ coordinate them.
 - **AND** it MUST drop that database at the end
 - **AND** every other database, role and setting on that server MUST be unchanged, and the server
   MUST still be running
+- **AND** the tier's administrative connection MUST be to the `postgres` database on the same
+  server, with the same credentials and connection options
 
 #### Scenario: Existing external database is reused and left in place
 
@@ -632,6 +655,8 @@ coordinate them.
 - **WHEN** provisioning runs on a machine with that socket
 - **THEN** the tier MUST connect through the socket for both the administrative and the test
   connections, and provision as in any external run
+- **AND** on platforms that provide Unix-domain sockets (Linux and macOS), a Unix-socket URL
+  (`?host=<socket directory>`) MUST be accepted
 
 #### Scenario: Two runs on one machine against the same external database at once
 
@@ -649,6 +674,9 @@ coordinate them.
   `_test` database name
 - **WHEN** both run at the same time
 - **THEN** each MUST create, use and drop only its own database, and neither MUST affect the other's
+- **AND** the run lock covers only runs that share an OS temp directory; runs on different machines
+  or CI jobs that use one external server MUST use distinct test database names, and the tier does
+  not coordinate them
 
 ### Requirement: Connection credentials never appear in the tier's output
 
