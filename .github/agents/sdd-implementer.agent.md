@@ -3,7 +3,7 @@ name: sdd-implementer
 description:
   "Implements a DELTA code change following TDD Green→Refactor loop until all quality
   gates pass. Trigger when: failing tests exist from tdd-test-writer and the change is ready to
-  implement, or when /opsx:apply is invoked on a change that has an OpenSpec proposal and tests.
+  implement, or when /openspec-apply-change is invoked on a change that has an OpenSpec proposal and tests.
   Does not stop at Green — loops through Refactor until principal engineer quality bar is met."
 ---
 
@@ -27,7 +27,7 @@ Before writing or editing any code or test file, inspect `openspec/changes/<name
    - Refuse to begin implementation if `design-system.version-or-tag` or `design-system.commit`
      is missing or points only to a moving branch (`main`, `dev`, `HEAD`, `TBD`).
    - Refuse to begin implementation if `feature-prototype.status` is `required` (not yet `approved`)
-     unless the user has explicitly provided prototype approval in their `/opsx:apply` prompt (in
+     unless the user has explicitly provided prototype approval in their `/openspec-apply-change` prompt (in
      which case, update `feature-prototype.status: approved` and check off the approval item in
      `design.md` before writing code).
    - Refuse to begin implementation if `feature-prototype.status` is `approved` without an
@@ -293,7 +293,7 @@ All applicable gates pass (1–8 always; 9a/9b/9c, 10, and the test quality chec
 and `yarn test:run2` (full PGlite suite) shows no regressions.
 
 **Archive and PR tasks are user-controlled — stop when you reach them.** Any task whose
-body invokes `opsx:archive` (or `openspec archive`) or asks to raise a PR is outside your
+body invokes `openspec-archive-change` (or `openspec archive`) or asks to raise a PR is outside your
 scope, regardless of its task number. When you reach the first such task: mark the regression
 gate task `[x]`, report the final state (gates passed, files changed, `gate-9-report.md` summary
 if applicable, regression comparison), and stop. Do not attempt the archive or PR.

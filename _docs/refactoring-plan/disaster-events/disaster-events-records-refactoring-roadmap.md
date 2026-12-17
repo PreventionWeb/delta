@@ -9,7 +9,7 @@ boundary (cost rollup, cross-aggregate approval rules, record linking), so they 
 
 **Pass 1 (2026-11-30):** phase-level plan, provisional intent list, and a coverage table that maps every
 user operation, security gap, register row and aggregate to a phase. Pass 2 adds the per-intent breakdown
-(branch, `/opsx:propose` text, files touched, test tier). Planning only — no execution until approved.
+(branch, `/openspec-propose` text, files touched, test tier). Planning only — no execution until approved.
 
 **Pass 2, round 1 (2026-11-30):** full intent detail for Phase 0-early, Phase 1 (incl. 1b) and the early security
 track (3b, 3c, 3e, 5b, 5b-2, 6a-1, 6b-1, 6a-2, 6b-2). Every other intent is still a one-liner (🧱) and
@@ -40,12 +40,12 @@ request context, i18n, `domains/shared/attachments/`, `domains/shared/audit-log/
 
 ## Reading this document
 
-| Symbol                   | Meaning                                                                                 |
-| ------------------------ | --------------------------------------------------------------------------------------- |
-| 🔷 **OpenSpec Intent**   | Invoke `/opsx:propose "<text>"` to generate spec artifacts; implement via `/opsx:apply` |
-| ⬜ **Non-OpenSpec task** | Mechanical / unambiguous; create files, write tests, or run commands directly           |
-| 🏁 **Phase gate**        | Explicit "done" criteria before the next phase begins                                   |
-| 🧱 **Stubbed**           | Not yet detailed — Pass 2 fills it in                                                   |
+| Symbol                   | Meaning                                                                                                |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ |
+| 🔷 **OpenSpec Intent**   | Invoke `/openspec-propose "<text>"` to generate spec artifacts; implement via `/openspec-apply-change` |
+| ⬜ **Non-OpenSpec task** | Mechanical / unambiguous; create files, write tests, or run commands directly                          |
+| 🏁 **Phase gate**        | Explicit "done" criteria before the next phase begins                                                  |
+| 🧱 **Stubbed**           | Not yet detailed — Pass 2 fills it in                                                                  |
 
 Each OpenSpec intent has its own branch and PR to `dev`, small enough for one reviewer (HE lesson: 6d-1
 was too big). Branch naming: `feature/ca-de-<intent-slug>`.
@@ -431,7 +431,7 @@ Layer-phased (decision 1). Provisional intents:
 
 **Branch:** `feature/ca-de-disaster-record-entity`
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Create the DisasterRecord aggregate root in
@@ -479,7 +479,7 @@ it over the full role × status table.
 **Consequence:** the API's status-only lock (decision 8) is no longer a special case. Web and API use
 the same domain rule, and the "actor" union from the earlier draft is dropped.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Add the parent-record checks every DisasterRecord child use case runs before reading or writing.
@@ -532,7 +532,7 @@ OWASP API1:2023 Broken Object Level Authorization (owasp.org/API-Security/editio
 **Not on the 6a-1 / 6b-1 path:** the sector-relation delete never recalculates (DEF-071, preserved) and
 CSV export / lists are reads. Needed by 6a-2 and 6b-2.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Add application/ports/IEventCostProjection.ts with one method,
@@ -558,7 +558,7 @@ Number() line is left for 9b. Use cases call the port inside the same transactio
 
 **Depends on:** 1, 0a/0b merged.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Create the DisasterEvent aggregate root in app/domains/disaster-events/domain/DisasterEvent.ts,
@@ -595,7 +595,7 @@ through this port, not by the entity.
 
 **Depends on:** 3a, 3b, 3c.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Bring the cross-aggregate approval rules into one place each. Today each rule exists in two or
@@ -811,7 +811,7 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 
 **Depends on:** 1, 3b, 3c.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Implement the early-track infrastructure for app/domains/disaster-events/.
@@ -843,7 +843,7 @@ other-tenant miss (null), missing id (null), approval status read per tenant.
 
 **Depends on:** 3e, 5b.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Add infrastructure/LegacyEventCostProjectionAdapter.server.ts implementing IEventCostProjection by
@@ -958,7 +958,7 @@ See decision 7. The slices follow the normal phase order.
 
 **Depends on:** 0-early, 1b, 3c, 5b.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Replace the server side of app/routes/$lang+/disaster-record+/edit-sec.$disRecId+/delete.ts with a
@@ -1008,7 +1008,7 @@ file cleanup.
 
 **Depends on:** 0-early, 1b, 3c, 5b.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Replace the read side of the three per-sector breakdown tables (damages, losses, disruption) with
@@ -1040,7 +1040,7 @@ rows absent from export and list; CSV header and row format byte-identical for s
 
 **Security closed:** §10.2, §10.3 (lists). **Preserved:** API list behaviour, CSV format.
 
-**Pattern check before `/opsx:propose`:** the separate `IBreakdownReadModel` port above has no HE
+**Pattern check before `/openspec-propose`:** the separate `IBreakdownReadModel` port above has no HE
 precedent. HE puts list and export queries on the aggregate's own repository and returns DTO rows
 (`IHazardousEventRepository` → `HazardousEventExportRow`). Default to HE's shape: `IDamagesRepository`
 / `ILossesRepository` / `IDisruptionRepository` with read methods only here, extended with writes by
@@ -1057,7 +1057,7 @@ record it in `design.md`.
 
 **Depends on:** 6a-1, 5b-2.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Add the SectorRelation entity (sectorId, disasterRecordId, withDamage, damageCost +
@@ -1097,7 +1097,7 @@ and the API docs.
 
 **Depends on:** 6b-1, 5b-2.
 
-**Intent for `/opsx:propose`:**
+**Intent for `/openspec-propose`:**
 
 ```
 Add the Damages entity (pd*/td* fields, asset, sector, recordId, attachments JSONB, divisions and
