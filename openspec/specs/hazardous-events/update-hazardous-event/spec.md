@@ -14,14 +14,7 @@ bundled spatial reading against the same event in the same submission.
 `command.id`/`command.tenantId`. The resolved result's `workflowStatus` SHALL be `null` in this
 case, and the rest of the update (merge, persist, causal-link revalidation, bundled spatial
 observation) SHALL proceed exactly as it would for an event whose `WorkflowInstance` is in an
-unlocked status. This resolves `DEF-031` for this use case: an event created before this
-refactor has no `WorkflowInstance` row unless a migration created one, and Phase 6 does not depend on
-Phase M. A missing `WorkflowInstance` is treated as not edit-locked (see "A workflow-locked event is
-refused for every caller, before any side effect").
-
-This requirement was not previously documented in this spec even though the superseded behavior
-(throwing `NotFoundError`) was already implemented and tested — a pre-existing spec/test gap, not
-introduced by this change.
+unlocked status.
 
 #### Scenario: An existing event with no WorkflowInstance can still be updated
 
@@ -31,6 +24,19 @@ introduced by this change.
 - **THEN** `execute()` SHALL NOT throw
 - **AND** the update SHALL be persisted
 - **AND** the resolved result's `workflowStatus` SHALL be `null`
+
+#### Scenario: A missing WorkflowInstance is not edit-locked
+
+- **GIVEN** an existing `HazardousEvent` within `command.tenantId` that has no associated
+  `WorkflowInstance`
+- **WHEN** `execute(command)` is called
+- **THEN** the missing `WorkflowInstance` is treated as not edit-locked (see "A workflow-locked
+  event is refused for every caller, before any side effect")
+- **AND** this resolves `DEF-031` for this use case: an event created before this refactor has no
+  `WorkflowInstance` row unless a migration created one, and Phase 6 does not depend on Phase M
+- **AND**, as background only, this requirement was not previously documented in this spec even
+  though the superseded behavior (throwing `NotFoundError`) was already implemented and tested — a
+  pre-existing spec/test gap, not introduced by this change
 
 #### Scenario: An existing event with a WorkflowInstance is unaffected
 
@@ -46,18 +52,26 @@ introduced by this change.
 by `command.id` within `command.tenantId`, apply only the fields present in `command` (a field
 absent from `command`, i.e. `undefined`, MUST leave the existing entity's stored value for that
 field unchanged), re-validate the resulting merged entity, persist it, and resolve a result
-reflecting the merged, persisted state — including a `workflowStatus` that is `null` when the
-existing event has no associated `WorkflowInstance` (see "A missing WorkflowInstance on the
-existing event degrades gracefully" above), rather than always a definite `Status` value.
+reflecting the merged, persisted state.
 
-An explicit `null` on a nullable field (`hazardousEventStatus`, `specificHazardLocalName`,
-`specificHazardNationalName`) MUST set that field to `null`, distinct from the field being absent
-from `command` entirely.
+#### Scenario: The resolved result's workflowStatus can be null
 
-A present collection field (`hazardDriverIds`, `attachments`, `fieldValues`,
-`customFieldValues`) MUST fully replace the existing entity's stored collection for that field —
-not merge per-element against it. A collection field absent from `command` MUST leave the
-existing entity's stored collection for that field entirely unchanged.
+- **WHEN** `execute()` resolves a result
+- **THEN** the result SHALL include a `workflowStatus` that is `null` when the existing event has
+  no associated `WorkflowInstance` (see "A missing WorkflowInstance on the existing event degrades
+  gracefully" above), rather than always a definite `Status` value
+
+#### Scenario: Nullable fields and collection fields
+
+- **WHEN** `execute()` is called with any command
+- **THEN** an explicit `null` on a nullable field (`hazardousEventStatus`, `specificHazardLocalName`,
+  `specificHazardNationalName`) MUST set that field to `null`, distinct from the field being absent
+  from `command` entirely
+- **AND** a present collection field (`hazardDriverIds`, `attachments`, `fieldValues`,
+  `customFieldValues`) MUST fully replace the existing entity's stored collection for that field —
+  not merge per-element against it
+- **AND** a collection field absent from `command` MUST leave the existing entity's stored
+  collection for that field entirely unchanged
 
 #### Scenario: A present scalar field replaces the existing value
 
@@ -207,10 +221,7 @@ cause to this event.
 When `command.spatialObservation` is present, `execute()` SHALL record it against the
 just-updated event by delegating to `RecordSpatialObservationUseCase`, supplying `tenantId`,
 `hazardousEventId`, and this call's own transaction handle (see "The full write sequence runs as
-one atomic transaction" below) from the already-validated update itself (never from
-caller-supplied values inside `command.spatialObservation` — `UpdateHazardousEventCommand.
-spatialObservation`'s type excludes `tenantId`, `hazardousEventId`, and `tx` for this reason).
-Any error the delegated call raises SHALL propagate to `execute()`'s own caller unmodified.
+one atomic transaction" below) from the already-validated update itself. Any error the delegated call raises SHALL propagate to `execute()`'s own caller unmodified.
 
 #### Scenario: A bundled spatial reading is recorded against the updated event
 
@@ -219,6 +230,9 @@ Any error the delegated call raises SHALL propagate to `execute()`'s own caller 
 - **THEN** a spatial observation SHALL be recorded against `command.id` under `command.tenantId`
 - **AND** the recorded observation's `hazardousEventId`/`tenantId` SHALL match `command.id`/
   `command.tenantId` regardless of any value present inside `command.spatialObservation`
+- **AND** these values SHALL never come from caller-supplied values inside
+  `command.spatialObservation` — `UpdateHazardousEventCommand.spatialObservation`'s type excludes
+  `tenantId`, `hazardousEventId`, and `tx` for this reason
 
 #### Scenario: No spatialObservation means no spatial-reading call at all
 
@@ -265,8 +279,7 @@ snapshot it read.
 `existingEvent.updatedAt` is the value read earlier in the same `execute()` call via
 `findById`, before any merge or re-validation. `execute()` SHALL NOT catch
 `ConcurrentModificationError` thrown by `update()` — it SHALL propagate unmodified to
-`execute()`'s own caller, matching `5j`'s identical "propagate unmodified, no retry loop"
-precedent for `ProcessWorkflowActionUseCase` (design.md Decision 6 there).
+`execute()`'s own caller.
 
 #### Scenario: update() is called with the previously-read updatedAt, not a freshly-computed one
 
@@ -285,6 +298,8 @@ precedent for `ProcessWorkflowActionUseCase` (design.md Decision 6 there).
 - **THEN** the call SHALL reject with that same `ConcurrentModificationError`, unmodified
 - **AND** `IHazardousEventRepository.update` SHALL have been called exactly once — no
   retry of any kind SHALL be attempted
+- **AND** this matches `5j`'s identical "propagate unmodified, no retry loop" precedent for
+  `ProcessWorkflowActionUseCase` (design.md Decision 6 there)
 
 #### Scenario: Concurrent callers updating the same event, each reading before either writes — the losing call is rejected
 
@@ -301,16 +316,23 @@ precedent for `ProcessWorkflowActionUseCase` (design.md Decision 6 there).
 
 ### Requirement: The full write sequence runs as one atomic transaction, including the delegated spatial-observation call
 
-`execute()`'s writes — `IHazardousEventRepository.update`, the causal-link change (when present,
-via `ICausalChainRepository.replaceCauseEdge`), and the delegated
-`RecordSpatialObservationUseCase.execute()` call (when `command.spatialObservation` is present) —
-SHALL run inside a single transaction, with the resulting transaction handle passed to every one
-of those calls. A rejection from any of them SHALL roll back every write already made earlier in
-that same `execute()` call. The structured log event on success SHALL be emitted only after the
-transaction has resolved successfully; it SHALL NOT be emitted when the transaction rolls back.
-This does not change `execute()`'s own write order (unchanged from today) or its
-`ConcurrentModificationError` propagation contract (unchanged — see "A stale read is rejected via
-optimistic locking, not silently overwritten," unaffected by this change).
+`execute()`'s writes (listed in "The writes in the one transaction, and the success log") SHALL
+run inside a single transaction, with the resulting transaction handle passed to every one of those
+calls. A rejection from any of them SHALL roll back every write
+already made earlier in that same `execute()` call. This does not change `execute()`'s own write
+order (unchanged from today) or its `ConcurrentModificationError` propagation contract.
+
+#### Scenario: The writes in the one transaction, and the success log
+
+- **WHEN** `execute()` runs
+- **THEN** the writes that SHALL share the transaction are `IHazardousEventRepository.update`, the
+  causal-link change (when present, via `ICausalChainRepository.replaceCauseEdge`), and the
+  delegated `RecordSpatialObservationUseCase.execute()` call (when `command.spatialObservation` is
+  present)
+- **AND** the structured log event on success SHALL be emitted only after the transaction has
+  resolved successfully; it SHALL NOT be emitted when the transaction rolls back
+- **AND** the `ConcurrentModificationError` propagation contract stays unchanged — see "A stale
+  read is rejected via optimistic locking, not silently overwritten," unaffected by this change
 
 #### Scenario: A successful call with a causal-link change and a bundled spatial reading commits all three writes and logs exactly once
 
@@ -336,13 +358,19 @@ optimistic locking, not silently overwritten," unaffected by this change).
 ### Requirement: The event's legacy HIP columns are re-stamped on every update, unconditionally, inside the same transaction
 
 `UpdateHazardousEventUseCase.execute()` SHALL call
-`IHipCrosswalkPort.resolve(updatedEvent.specificHazardId)` — the merged, final `specificHazardId`
-(the command's new value when provided, otherwise the existing event's own) — and, inside the same
+`IHipCrosswalkPort.resolve(updatedEvent.specificHazardId)` and, inside the same
 `transactionRunner.run()` block, call `IHipCrosswalkPort.stamp(saved.id, command.tenantId, <the
 resolved ids>, tx)` immediately after `IHazardousEventRepository.update()` succeeds. This SHALL run
 on every successful update, regardless of whether `command.specificHazardId` was present or
-different from the existing value — the HIP crosswalk is always re-derived fresh from whatever
-`specificHazardId` the event holds after this update, never left stale.
+different from the existing value.
+
+#### Scenario: The re-stamp uses the merged, final specificHazardId
+
+- **WHEN** any update succeeds
+- **THEN** `updatedEvent.specificHazardId` SHALL be the merged, final `specificHazardId` (the
+  command's new value when provided, otherwise the existing event's own)
+- **AND** the HIP crosswalk is always re-derived fresh from whatever `specificHazardId` the event
+  holds after this update, never left stale
 
 #### Scenario: An update that does not change specificHazardId still re-stamps
 
@@ -401,10 +429,7 @@ Because `attachments` is a full-replace collection field (see "Update an existin
 via a partial-patch command"), any existing `File`-type attachment whose `file_key` is not
 present in the new `command.attachments` collection SHALL have its on-disk file deleted via the
 shared attachments port. Without a caller `tx` this happens as part of the same write, as its
-last step. With a caller `tx` the use case does not delete the file. It returns the key in
-`fileKeysToDelete`, and the caller deletes it after its own commit (see "An optional caller
-transaction lets a batch caller own the commit"). `Link`-type attachments removed this way
-require no file-storage call.
+last step.
 
 #### Scenario: Removing a File-type attachment deletes its on-disk file
 
@@ -422,6 +447,9 @@ require no file-storage call.
   containing K
 - **THEN** the attachment row is removed within `tx`
 - **AND** no file-storage delete operation is invoked, and the result's `fileKeysToDelete` is `[K]`
+- **AND** with any caller `tx` the use case does not delete the file; it returns the key in
+  `fileKeysToDelete`, and the caller deletes it after its own commit (see "An optional caller
+  transaction lets a batch caller own the commit")
 
 #### Scenario: Removing a Link-type attachment requires no file-storage call
 
@@ -430,6 +458,7 @@ require no file-storage call.
   that attachment
 - **THEN** the attachment row is removed
 - **AND** no file-storage delete operation is invoked
+- **AND** `Link`-type attachments removed this way require no file-storage call
 
 #### Scenario: An absent attachments field leaves existing files untouched
 
@@ -465,28 +494,34 @@ after it.
 ### Requirement: An optional caller transaction lets a batch caller own the commit
 
 `UpdateHazardousEventCommand` SHALL accept an optional `tx?: Tx`. When `tx` is given,
-`UpdateHazardousEventUseCase.execute` MUST:
-
-- run every pre-write read on `tx` (NOD-12): the existing event `findById`, the workflow lookup
-  (`GetWorkflowInstanceByEntityUseCase` with `tx`), the taxonomy valid-id reads,
-  `hipCrosswalkPort.resolve`, and the cause `findById` and `findReachableEdgesFrom`. That way an
-  event written earlier in the same caller transaction is visible, and no second connection is
-  needed;
-- run its write sequence through `ITransactionRunner.run(fn, tx)`;
-- still log `hazardous_event.updated` (and `spatial_observation.recorded`) once, as without `tx`
-  (user decision, 2026-11-25), at savepoint release, before the caller commits;
-- **not** delete the on-disk files of File-type attachments that this update removes. It MUST
-  return their file keys in the result as `fileKeysToDelete`, so the caller deletes them only
-  after its own transaction commits (roadmap 6d-2, NOD-7). Deleting them inside the savepoint
-  would remove the files before the caller commits, so a later rollback would leave rows that
-  point at deleted files.
-
-Without `tx`, behaviour and logging are unchanged: removed files are deleted as the last step of
-the use case's own transaction, and `fileKeysToDelete` is empty.
+`UpdateHazardousEventUseCase.execute` MUST behave as given in "What a caller `tx` changes".
 
 Optimistic locking, the audit row, the HIP re-stamp and the attachment promotion rules still
 apply. A rejection still throws. It never returns an `ok: false` value that a caller could commit
 past (the DEF-047 confirmation).
+
+#### Scenario: What a caller `tx` changes
+
+- **WHEN** `UpdateHazardousEventUseCase.execute` is called with `tx`
+- **THEN** it MUST run every pre-write read on `tx` (NOD-12): the existing event `findById`, the
+  workflow lookup (`GetWorkflowInstanceByEntityUseCase` with `tx`), the taxonomy valid-id reads,
+  `hipCrosswalkPort.resolve`, and the cause `findById` and `findReachableEdgesFrom`; that way an
+  event written earlier in the same caller transaction is visible, and no second connection is
+  needed
+- **AND** it MUST run its write sequence through `ITransactionRunner.run(fn, tx)`
+- **AND** it MUST still log `hazardous_event.updated` (and `spatial_observation.recorded`) once, as
+  without `tx` (user decision, 2026-11-25), at savepoint release, before the caller commits
+- **AND** it MUST **not** delete the on-disk files of File-type attachments that this update
+  removes; it MUST return their file keys in the result as `fileKeysToDelete`, so the caller
+  deletes them only after its own transaction commits (roadmap 6d-2, NOD-7)
+- **AND** deleting them inside the savepoint would remove the files before the caller commits, so
+  a later rollback would leave rows that point at deleted files
+
+#### Scenario: Without a caller `tx`, behaviour is unchanged
+
+- **WHEN** `UpdateHazardousEventUseCase.execute` is called without `tx`
+- **THEN** behaviour and logging are unchanged: removed files are deleted as the last step of the
+  use case's own transaction, and `fileKeysToDelete` is empty
 
 #### Scenario: An update inside a caller transaction is undone by the caller's rollback
 
@@ -551,43 +586,48 @@ leaves stored attachments untouched and is not checked, so existing rows still r
 `updatedAt` the caller based its change on. When it is given and differs from the stored
 `updatedAt` (to the millisecond, `null` included), `execute` MUST reject with
 `ConcurrentModificationError` before any write. Without it, the existing optimistic lock against
-the use case's own read is unchanged. The CSV import passes the export projection's `updatedAt`,
-so two overlapping imports cannot both commit a change to one event.
+the use case's own read is unchanged.
 
 #### Scenario: A change based on an older read is rejected
 
 - **GIVEN** an event E whose `updatedAt` is T2
 - **WHEN** `execute` is called for E with `expectedUpdatedAt` T1 (earlier than T2)
 - **THEN** it rejects with `ConcurrentModificationError` and nothing is written
+- **AND** the CSV import passes the export projection's `updatedAt`, so two overlapping imports
+  cannot both commit a change to one event
 
 ### Requirement: A workflow-locked event is refused for every caller, before any side effect
 
 `UpdateHazardousEventUseCase.execute(command)` SHALL refuse to update an event whose workflow status
 is locked by the validation-workflow edit lock (`isEditLocked`: `SUBMITTED`, `APPROVED` or
-`PUBLISHED`).
-
-- It SHALL reject with an `AuthorizationError` (code `FORBIDDEN`, status hint 403). The message is
-  "Record cannot be edited in its current workflow status", the same message HE's edit-route guard
-  uses. The error's `context` SHALL be
-  `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`: the reason discriminator, the event id, and the workflow status that locked
-  it. `RecordSpatialObservationUseCase` refuses a locked event with the same message and context
-  shape.
-- The refusal SHALL apply to every caller: the `he-preview` edit route, the CSV import and the REST
-  API's `PUT /:id`. The command SHALL carry no role field, and no second status check SHALL depend on
-  one.
-- A refused call SHALL have no side effects:
-  - no `HazardousEvent` row update;
-  - no audit-log entry;
-  - no HIP crosswalk stamp;
-  - no causal-link change;
-  - no spatial observation;
-  - no attachment file promoted or deleted;
-  - no `hazardous_event.updated` success log.
-- One exception: when only the nested spatial read sees the lock, the refusal comes after attachment
-  promotion. Every database write rolls back, but a newly promoted file may stay behind (design.md D4).
+`PUBLISHED`). It SHALL reject with an `AuthorizationError` (code `FORBIDDEN`, status hint 403). The
+refusal SHALL apply to every caller.
 
 An event with status `DRAFT`, `REVISION_REQUESTED`, `REJECTED`, or no workflow instance SHALL be
 updated exactly as before this change.
+
+#### Scenario: The lock refusal's error, for any caller
+
+- **WHEN** any caller's call is refused because the event is locked
+- **THEN** the message is "Record cannot be edited in its current workflow status", the same
+  message HE's edit-route guard uses
+- **AND** the error's `context` SHALL be `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`:
+  the reason discriminator, the event id, and the workflow status that locked it
+- **AND** `RecordSpatialObservationUseCase` refuses a locked event with the same message and
+  context shape
+- **AND** the refusal SHALL apply to every caller: the `he-preview` edit route, the CSV import and
+  the REST API's `PUT /:id`
+- **AND** the command SHALL carry no role field, and no second status check SHALL depend on one
+
+#### Scenario: A refused call has no side effects, with one exception
+
+- **WHEN** any call is refused because the event is locked
+- **THEN** it SHALL have no side effects: no `HazardousEvent` row update; no audit-log entry; no
+  HIP crosswalk stamp; no causal-link change; no spatial observation; no attachment file promoted
+  or deleted; no `hazardous_event.updated` success log
+- **AND** one exception: when only the nested spatial read sees the lock, the refusal comes after
+  attachment promotion; every database write rolls back, but a newly promoted file may stay behind
+  (design.md D4)
 
 #### Scenario: A submitted event is refused
 
@@ -646,8 +686,11 @@ read before this call's first write or attachment promotion. An earlier read mad
 before its transaction opens, SHALL NOT be enough to let the update proceed. The result's
 `workflowStatus` SHALL be the status read inside the transaction.
 
-When the use case checks the lock before its transaction opens, a locked status there SHALL refuse
-the call early. An unlocked status there SHALL still be re-checked inside the transaction.
+#### Scenario: A lock check made before the transaction opens
+
+- **WHEN** the use case checks the lock before its transaction opens
+- **THEN** a locked status there SHALL refuse the call early
+- **AND** an unlocked status there SHALL still be re-checked inside the transaction
 
 #### Scenario: A status that becomes locked before the transaction reads it refuses the update
 
@@ -686,7 +729,13 @@ the call early. An unlocked status there SHALL still be re-checked inside the tr
 
 ### Requirement: Tenant scoping and command validation are reported before the lock; the lock before field validation
 
-On a locked event, `execute(command)` SHALL report errors in this order:
+On a locked event, `execute(command)` SHALL report errors in the order given in "The error order on
+a locked event".
+
+#### Scenario: The error order on a locked event
+
+- **WHEN** `execute(command)` is called on a locked event
+- **THEN** it SHALL report errors in this order:
 
 1. Command-shape errors come first, unchanged: a `ValidationError` for an empty `tenantId`, `id` or
    `actingUserId`, or for disallowed attachment inputs.

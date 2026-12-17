@@ -13,16 +13,8 @@ prior flat field-list structure and adding its audit-log history section (`DEF-0
 `HazardousEventDetailPage` SHALL render its content as six independent sections, in this order:
 Basic information, Hazard details, Location, Attachments, Linked events, Audit log history. The
 page SHALL NOT render an "Edit" link or an "Add hazardous event caused by this event" link, for
-any role or `workflowStatus`, matching legacy's real current `HazardousEventView` component
-(`app/frontend/events/hazardeventform.tsx:679-721`), which has neither affordance on this page
-(`hideEditButton={true}` at line 693, honored unconditionally by
-`app/frontend/components/data-collection/View.tsx:624`; its `extraInfo`/`extraActions` slots carry
-only the "Back to Hazardous events" link). Edit remains reachable from the Hazardous events list
-page's own row actions; "Add hazardous event caused by this event" has no other entry point on
-this page's redesign. The back-link to the Hazardous events list MUST render with the visible text
-"Back to Hazardous events" (not the page's own title text), presented as a bordered, button-styled
-control with a leading arrow icon — matching legacy's own real current rendering of this control —
-and visually separated from the Basic information Card below it, not flush against it.
+any role or `workflowStatus`. The back-link to the Hazardous events list MUST render with the
+visible text "Back to Hazardous events", as the two back-link scenarios below specify.
 
 #### Scenario: Section order on a fully-populated record
 
@@ -46,6 +38,13 @@ and visually separated from the Basic information Card below it, not flush again
   the two scenarios below for its required text, appearance, and spacing)
 - **AND** no link to `he-preview/edit/{id}` MUST render
 - **AND** no link to `he-preview/new?parent={id}` MUST render
+- **AND** this matches legacy's real current `HazardousEventView` component
+  (`app/frontend/events/hazardeventform.tsx:679-721`), which has neither affordance on this page
+  (`hideEditButton={true}` at line 693, honored unconditionally by
+  `app/frontend/components/data-collection/View.tsx:624`; its `extraInfo`/`extraActions` slots
+  carry only the "Back to Hazardous events" link)
+- **AND** Edit remains reachable from the Hazardous events list page's own row actions; "Add
+  hazardous event caused by this event" has no other entry point on this page's redesign
 
 #### Scenario: The back-link renders as a button with an arrow icon and the corrected label text
 
@@ -55,6 +54,7 @@ and visually separated from the Basic information Card below it, not flush again
 - **AND** it MUST be visually presented as a bordered, padded, button-like control, not as a plain
   inline text link
 - **AND** it MUST render a leading arrow icon before the text
+- **AND** it MUST match legacy's own real current rendering of this control
 
 #### Scenario: The back-link is visually separated from the Basic information Card below it
 
@@ -147,16 +147,13 @@ name resolved at all).
   resolved
 
 ### Requirement: Each Card section renders a header icon matching legacy's own icon set, sized and
+
     spaced to match its own legacy group
 
 `HazardousEventDetailPage`, `HazardousEventAttachmentsCard`, `HazardousEventLinkedEventsCard`, and
 `HazardousEventAuditLogCard` SHALL each render a leading icon in their Card's header, reproducing
 legacy's own current icon for that section, alongside the section's title text. Each Card's title
-text SHALL render at the size legacy uses for that Card's own group (Basic information and Hazard
-details form one group; Location, Attachments, Linked events, and Audit log history form the
-other), with the icon vertically centered against that title rather than against an unrelated,
-taller line-box. Each Card's header row SHALL be visually separated from its own content by the
-same gap legacy uses for that Card's group.
+text SHALL render at the size legacy uses for that Card's own group.
 
 #### Scenario: Each of the six Cards renders its matching icon
 
@@ -178,6 +175,8 @@ same gap legacy uses for that Card's group.
 
 - **WHEN** any Card header renders its icon alongside its title
 - **THEN** the icon and the title text MUST appear vertically centered against each other
+- **AND** the icon SHALL be vertically centered against that title rather than against an
+  unrelated, taller line-box
 - **AND** the title MUST NOT render inside a line-box so tall that the icon reads as misaligned
   against it
 
@@ -188,6 +187,7 @@ same gap legacy uses for that Card's group.
   the other four Cards' title size
 
 #### Scenario: Location, Attachments, Linked events, and Audit log history render their titles at
+
     legacy's other size
 
 - **WHEN** the Location, Attachments, Linked events, or Audit log history Card renders its header
@@ -199,6 +199,9 @@ same gap legacy uses for that Card's group.
 - **WHEN** any of the six Cards renders its header above its content
 - **THEN** the header row MUST be visually separated from the content below it by a gap, not render
   flush against it
+- **AND** that gap SHALL be the same gap legacy uses for that Card's group
+- **AND** Basic information and Hazard details form one group; Location, Attachments, Linked
+  events, and Audit log history form the other, for this gap and for the title size
 
 ### Requirement: Basic information and Hazard details field grids match legacy's spacing
 
@@ -295,6 +298,7 @@ The Attachments section SHALL continue to render from CA's existing attachment D
   with layout-only styling that reads as plain, unstyled text
 
 #### Scenario: Attachments table cells use the same comfortable padding convention as the Audit
+
     log history table
 
 - **WHEN** the Attachments table renders
@@ -427,6 +431,7 @@ legacy's own Card depth, rather than appearing perfectly flat against the page b
 - **THEN** it MUST render with a visible drop-shadow/elevation effect, not with no shadow at all
 
 ### Requirement: Hazard details' standalone content blocks render with even, legacy-matching
+
     spacing
 
 The Hazard details Card SHALL space its two field grids and its standalone fields (National
@@ -472,14 +477,9 @@ padding values, not a single uniform padding value applied equally on all four s
 ### Requirement: The Location Card renders the current observation's divisionIds, not only its geometries
 
 `HazardousEventDetailPage`'s Location Card SHALL render `currentSpatialObservation.divisionIds`
-whenever it is a non-empty array, independent of whether `geometries` is empty — closing the gap
-where a division-only observation (no hand-drawn shape) was recorded correctly but never visible
-anywhere on this page (design.md Decision 10, `ca-he-spatial-footprint-picker`). It is
-display-only, under a visible "Divisions" label: each division is shown by its breadcrumb path
-(e.g. "Abyan Governorate / Zinjibar" — the same label the form's rows use), resolved client-side
-from the cached division tree; never as a raw id. Until the tree arrives it shows a loading status;
-a division missing from the tree (or a failed fetch) shows the form's "Unknown division (id)"
-label. It does **not** copy a division's boundary into `geometries` or alter the existing
+whenever it is a non-empty array, independent of whether `geometries` is empty. It is
+display-only, under a visible "Divisions" label: each division is shown by its breadcrumb path,
+resolved client-side from the cached division tree; never as a raw id. It does **not** copy a division's boundary into `geometries` or alter the existing
 `HazardousEventLocationMap` rendering.
 
 #### Scenario: A division-only observation now shows its divisionIds
@@ -489,6 +489,18 @@ label. It does **not** copy a division's boundary into `geometries` or alter the
 - **THEN** the Location Card renders those divisions by breadcrumb path, not raw id
 - **AND** the Location Card does NOT render the page's "no observation" empty state (it is
   non-null, so that state never applied here — see design.md Decision 10's own correction)
+- **AND** this closes the gap where a division-only observation (no hand-drawn shape) was recorded
+  correctly but never visible anywhere on this page (design.md Decision 10,
+  `ca-he-spatial-footprint-picker`)
+
+#### Scenario: How each division is labelled, while loading and when unknown
+
+- **WHEN** the Location Card renders the divisions in `divisionIds`
+- **THEN** each breadcrumb path is the same label the form's rows use (e.g. "Abyan Governorate /
+  Zinjibar")
+- **AND** until the tree arrives it shows a loading status
+- **AND** a division missing from the tree (or a failed fetch) shows the form's "Unknown division
+  (id)" label
 
 #### Scenario: An observation with both geometries and divisionIds renders both
 
@@ -537,11 +549,7 @@ content):
   `SUBMITTED`;
 - a primary "Return" button when `canReview` is `true` and `workflowStatus` is `APPROVED` or
   `PUBLISHED`;
-- neither button in every other case: `canReview` `false`; status `DRAFT`, `REVISION_REQUESTED`,
-  `REJECTED`; or no workflow status (`null`, including a corrupt workflow row).
-
-No Publish button is added for an `APPROVED` record (legacy has none on this page), and the page
-still renders no Edit link.
+- neither button in every other case.
 
 #### Scenario: A reviewer sees "Validate or Return" on a submitted record
 
@@ -562,26 +570,37 @@ still renders no Edit link.
 - **WHEN** the page renders
 - **THEN** neither a "Validate or Return" nor a "Return" button SHALL render
 - **AND** the page's sections SHALL render unchanged
+- **AND** "every other case" SHALL be: `canReview` `false`; status `DRAFT`, `REVISION_REQUESTED`,
+  `REJECTED`; or no workflow status (`null`, including a corrupt workflow row)
+
+#### Scenario: No Publish button and no Edit link, for any status
+
+- **WHEN** the page renders, for any `canReview` and `workflowStatus`
+- **THEN** no Publish button is added for an `APPROVED` record (legacy has none on this page)
+- **AND** the page still renders no Edit link
 
 ### Requirement: The "Validate or Return" dialog matches legacy's choices and rules
 
 Activating "Validate or Return" SHALL open a modal dialog titled "Validate or Return", with
-legacy's instruction text and two options, as radio choices:
+legacy's instruction text and the two options, as radio choices, and the submit-button label given
+in "The dialog's options and submit label". The submit button SHALL be disabled while a request is
+in flight, and while "Return with comments" is selected with a blank comment. Submitting SHALL post
+`submit-validate`, `submit-publish` or `submit-reject` (with the comment) to the detail route.
 
-1. "Validate", selected by default, with the description "This indicates that the event has been
-   checked for accuracy." and, under it, a "Publish to UNDRR instance" checkbox (unchecked by
-   default) described "Data from this event will be made publicly available.";
-2. "Return with comments", described "This event will be returned to the submitter to make changes
-   and re-submit for approval.", with a comment box (placeholder "Provide comments for changes
-   needed to this record", at most 500 characters) that is disabled unless this option is
-   selected, and a live counter that reads "{n}/500characters", with no space as in legacy
-   (design.md O1), and turns red above 450 characters.
+#### Scenario: The dialog's options and submit label
 
-The submit button's label SHALL follow the choice: "Validate record", "Validate and publish
-record" (Validate with the checkbox checked) or "Return record". It SHALL be disabled while a
-request is in flight, and while "Return with comments" is selected with a blank comment.
-Submitting SHALL post `submit-validate`, `submit-publish` or `submit-reject` (with the comment) to
-the detail route.
+- **WHEN** the "Validate or Return" dialog is open
+- **THEN** its first option SHALL be "Validate", selected by default, with the description "This
+  indicates that the event has been checked for accuracy." and, under it, a "Publish to UNDRR
+  instance" checkbox (unchecked by default) described "Data from this event will be made publicly
+  available."
+- **AND** its second option SHALL be "Return with comments", described "This event will be returned
+  to the submitter to make changes and re-submit for approval.", with a comment box (placeholder
+  "Provide comments for changes needed to this record", at most 500 characters) that is disabled
+  unless this option is selected, and a live counter that reads "{n}/500characters", with no space
+  as in legacy (design.md O1), and turns red above 450 characters
+- **AND** the submit button's label SHALL follow the choice: "Validate record", "Validate and
+  publish record" (Validate with the checkbox checked) or "Return record"
 
 #### Scenario: Validate is the default and posts submit-validate
 
@@ -611,17 +630,25 @@ the detail route.
 ### Requirement: The "Return" dialog requires a comment and at least one user to notify
 
 Activating "Return" SHALL open a modal dialog titled "Return" with one pre-selected "Return with
-comments" option described "This will be returned with a comment to make changes and re-submit for
-approval.", a required comment box (same placeholder, 500-character limit and counter as above),
-and a "Notify" multi-select listing `returnAssignees` by name (legacy's "Select users" placeholder
-is an accepted deviation, design.md "Accepted deviations"). As in legacy, opening the multi-select
-(a click, typing or ArrowDown) SHALL list every user not yet picked, without typing; after a pick,
-focus SHALL stay on the multi-select; Escape SHALL close an open list without closing the dialog.
-When `returnAssignees` is empty the multi-select SHALL be disabled and the hint "No users are
-available for assignment." SHALL show. The "Return record" submit button SHALL be disabled while a
-request is in flight, while the comment is blank, and while no user is selected. Submitting SHALL
-post `action=submit-return`, the comment and the selected ids as comma-separated
+comments" option, a required comment box, and a "Notify" multi-select listing `returnAssignees` by
+name. The "Return record" submit button SHALL be disabled while a request is in flight, while the comment is blank, and while no user is selected.
+Submitting SHALL post `action=submit-return`, the comment and the selected ids as comma-separated
 `assignedToUserIds`.
+
+#### Scenario: The Return dialog's contents
+
+- **WHEN** the "Return" dialog is open
+- **THEN** its "Return with comments" option SHALL be described "This will be returned with a
+  comment to make changes and re-submit for approval."
+- **AND** its required comment box SHALL have the same placeholder, 500-character limit and counter
+  as the "Validate or Return" dialog's comment box
+- **AND** legacy's "Select users" placeholder for the "Notify" multi-select is an accepted
+  deviation, design.md "Accepted deviations"
+- **AND** as in legacy, opening the multi-select (a click, typing or ArrowDown) SHALL list every
+  user not yet picked, without typing; after a pick, focus SHALL stay on the multi-select; Escape
+  SHALL close an open list without closing the dialog
+- **AND** when `returnAssignees` is empty the multi-select SHALL be disabled and the hint "No users
+  are available for assignment." SHALL show
 
 #### Scenario: Return needs both a comment and a user
 
@@ -649,28 +676,44 @@ post `action=submit-return`, the comment and the selected ids as comma-separated
 
 ### Requirement: A completed reviewer action shows legacy's confirmation; a failed one shows an error toast
 
-When the route action responds `{ ok: true }`, the open dialog SHALL close and a confirmation
-dialog SHALL open:
-
-- for `submit-validate` and `submit-publish`: header "Successfully validated", text "The event
-  below has been validated and is ready to be published" (legacy copy, kept for both);
-- for `submit-reject` and `submit-return`: header "Returned with comments", text "The event below
-  has been returned to the submitter for changes". Legacy shows the validated copy after
-  `submit-return`; this change shows the return copy for both returns (open decision, design.md).
-
-The confirmation SHALL show the record's status line ("Status:", the status indicator and its
-label) for the status after the action, and two buttons: "View this event", which closes the
-dialog, and "View all events", which goes to the he-preview list. The page data SHALL refresh, so
-the reviewer buttons follow the new status.
+When the route action responds `{ ok: true }`, the open dialog SHALL close, a confirmation dialog
+SHALL open, and the page data SHALL refresh, so the reviewer buttons follow the new status.
 
 When the action responds `{ ok: false, messageKey }`, the page SHALL show an error toast whose
 first line is legacy's summary "Error", followed by that key's translated message (or "Something
-went wrong." for an unknown key). For `workflow_actions.errors.status_changed` the open dialog SHALL
-close, because it no longer matches the record; for any other key the dialog SHALL stay open with
-what the reviewer entered. A network failure or an unexpected server error is not a
-response with a message key: it renders the route's error boundary, as legacy's fetcher and the 6l
-delete route do. When the refreshed page no longer offers a picked user, the Return dialog drops
-that user, as legacy does.
+went wrong." for an unknown key).
+
+#### Scenario: The confirmation dialog's contents
+
+- **WHEN** the route action responds `{ ok: true }`
+- **THEN** for `submit-validate` and `submit-publish` the confirmation SHALL have header
+  "Successfully validated", text "The event below has been validated and is ready to be
+  published" (legacy copy, kept for both)
+- **AND** for `submit-reject` and `submit-return` it SHALL have header "Returned with comments",
+  text "The event below has been returned to the submitter for changes"
+- **AND** legacy shows the validated copy after `submit-return`; this change shows the return copy
+  for both returns (open decision, design.md)
+- **AND** the confirmation SHALL show the record's status line ("Status:", the status indicator
+  and its label) for the status after the action, and two buttons: "View this event", which
+  closes the dialog, and "View all events", which goes to the he-preview list
+
+#### Scenario: Which failed responses close the dialog
+
+- **WHEN** the action responds `{ ok: false, messageKey }`
+- **THEN** for `workflow_actions.errors.status_changed` the open dialog SHALL close, because it no
+  longer matches the record
+- **AND** for any other key the dialog SHALL stay open with what the reviewer entered
+
+#### Scenario: A network or unexpected server error renders the error boundary
+
+- **WHEN** a network failure or an unexpected server error occurs, which is not a response with a
+  message key
+- **THEN** it renders the route's error boundary, as legacy's fetcher and the 6l delete route do
+
+#### Scenario: A picked user the refreshed page no longer offers is dropped
+
+- **WHEN** the refreshed page no longer offers a picked user
+- **THEN** the Return dialog drops that user, as legacy does
 
 #### Scenario: Validating shows the validated confirmation and the new status
 

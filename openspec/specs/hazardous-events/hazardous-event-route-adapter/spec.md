@@ -92,13 +92,18 @@ taxonomyOptions, role }`, where `taxonomyOptions` is that same `HazardTaxonomyOp
 Each loader SHALL throw `Response.json(errorResponse, { status: err.statusHint })` when its
 resolved use case's `execute()` rejects with an instance of `DomainError`, where `errorResponse`
 follows the ADR-003 envelope: `{ success: false, error: { code, message, details?, traceId,
-timestamp } }`. `details` MUST be present only when `err` is a `ValidationError` whose `context`
-has a string `field` property, and MUST then equal exactly `{ field }`; for every other
-`DomainError`, and for a `ValidationError` without a string `field`, `details` MUST be absent, and
-no `context` property other than `field` MAY be copied into the body. `message` is the error's own
-message and is not affected by this requirement. `traceId` MUST be
-`getRequestContext()?.traceId` when a request-context store is active, or a freshly generated UUID
-otherwise.
+timestamp } }`. `message` is the error's own message and is not affected by this requirement.
+
+#### Scenario: The envelope's `details` and `traceId`
+
+- **WHEN** either loader maps any `DomainError` to the envelope
+- **THEN** `details` MUST be present only when `err` is a `ValidationError` whose `context` has a
+  string `field` property, and MUST then equal exactly `{ field }`
+- **AND** for every other `DomainError`, and for a `ValidationError` without a string `field`,
+  `details` MUST be absent, and no `context` property other than `field` MAY be copied into the
+  body
+- **AND** `traceId` MUST be `getRequestContext()?.traceId` when a request-context store is active,
+  or a freshly generated UUID otherwise
 
 #### Scenario: Detail loader — unknown or cross-tenant id
 
@@ -258,11 +263,9 @@ tenant half of this guarantee.
 
 Each loader SHALL call `requireUser()` and verify the resulting session has the `ViewData`
 permission before calling its resolved use case. This check MUST be performed by the loader
-itself, not assumed to have already been performed by the parent `_authenticated+` layout (React
-Router's matched-route loaders run in parallel; the layout's own `requireUser` call does not gate
-a child loader's execution). A session without `ViewData` SHALL be rejected with a structured
-`ErrorResponse` whose `error.code` is `"FORBIDDEN"` and status is `403`, following the same
-`DomainError` → `ErrorResponse` mapping used for every other error case.
+itself, not assumed to have already been performed by the parent `_authenticated+` layout. A
+session without `ViewData` SHALL be rejected with a structured `ErrorResponse` whose `error.code`
+is `"FORBIDDEN"` and status is `403`.
 
 #### Scenario: Authenticated session without ViewData permission
 
@@ -272,6 +275,10 @@ a child loader's execution). A session without `ViewData` SHALL be rejected with
 - **AND** the thrown response body's `error.code` MUST equal `"FORBIDDEN"`
 - **AND** the resolved use case (`ListHazardousEventsUseCase`/`GetHazardousEventByIdUseCase`)
   MUST NOT be called
+- **AND** the rejection SHALL follow the same `DomainError` → `ErrorResponse` mapping used for
+  every other error case
+- **AND** the loader checks this itself because React Router's matched-route loaders run in
+  parallel; the layout's own `requireUser` call does not gate a child loader's execution
 
 #### Scenario: Authenticated session with ViewData permission
 
@@ -324,19 +331,22 @@ The server SHALL register API routes before React Router catch-all routes.
 The `loader` exported from `app/routes/$lang+/_authenticated+/he-preview+/$id.tsx` SHALL continue
 to call `requireViewDataPermission({ request })` for its authorization side-effect (a real
 `ViewData` gate, shared with the list loader). It SHALL NOT include the raw `role` in its return
-value. It SHALL instead add two fields alongside the event, with no envelope:
+value. It SHALL instead add two fields alongside the event, with no envelope: `canReview` and
+`returnAssignees`, as given in "The two fields the detail loader adds".
 
-- `canReview: boolean`: `true` only when the resolved role may run the reviewer actions
-  (`data-validator` or `admin`, the same predicate `ProcessWorkflowActionUseCase` enforces);
-- `returnAssignees: { id: string; name: string }[]`: the tenant's return assignees (verified,
-  non-viewer users of the session tenant, excluding the acting user, ordered by first then last
-  name, `name` being `` `${firstName} ${lastName}`.trim() ``). The list MUST be loaded only when
-  `canReview` is `true` and the event's `workflowStatus` is `APPROVED` or `PUBLISHED` (the only
-  case where the Return dialog shows), and MUST be `[]` otherwise. Legacy sent this list to every
-  signed-in user; limiting it is a data-exposure fix. Email addresses MUST NOT be included.
+#### Scenario: The two fields the detail loader adds
 
-The title is kept from the superseded requirement for delta continuity; the loader still does not
-return the raw role.
+- **WHEN** the detail loader returns an event
+- **THEN** `canReview: boolean` SHALL be `true` only when the resolved role may run the reviewer
+  actions (`data-validator` or `admin`, the same predicate `ProcessWorkflowActionUseCase` enforces)
+- **AND** `returnAssignees: { id: string; name: string }[]` SHALL be the tenant's return assignees
+  (verified, non-viewer users of the session tenant, excluding the acting user, ordered by first
+  then last name, `name` being `` `${firstName} ${lastName}`.trim() ``)
+- **AND** the list MUST be loaded only when `canReview` is `true` and the event's `workflowStatus`
+  is `APPROVED` or `PUBLISHED` (the only case where the Return dialog shows), and MUST be `[]`
+  otherwise
+- **AND** email addresses MUST NOT be included
+- **AND** legacy sent this list to every signed-in user; limiting it is a data-exposure fix
 
 #### Scenario: Detail loader returns the resolved role alongside the event
 
@@ -346,6 +356,8 @@ return the raw role.
   role (its 403-on-missing-permission behavior is unchanged)
 - **AND** the loader's return value SHALL NOT include a `role` field alongside the event
 - **AND** it SHALL include `canReview: false` and `returnAssignees: []`
+- **AND**, as background only, the requirement's title is kept from the superseded requirement
+  for delta continuity; the loader still does not return the raw role
 
 #### Scenario: A reviewer on a published event receives the assignee list
 
@@ -371,12 +383,7 @@ return the raw role.
 
 `HazardousEventDetailPage` SHALL NOT render a link to `he-preview/edit/{id}`, for any role or
 `workflowStatus`. This reverses the Requirement of the same name added by
-`2026-11-04-ca-he-route-adapter-write` (design.md Decision 16): a fresh manual review against
-legacy's real current detail page (`app/frontend/events/hazardeventform.tsx`'s
-`HazardousEventView`, `hideEditButton={true}` at line 693, honored unconditionally by
-`app/frontend/components/data-collection/View.tsx:624`) found legacy has no Edit link on this page
-at all — Edit remains reachable from the Hazardous events list page's own row actions instead.
-Every scenario below (titles retained from the superseded requirement for delta continuity) now
+`2026-11-04-ca-he-route-adapter-write` (design.md Decision 16). Every scenario below (titles retained from the superseded requirement for delta continuity) now
 asserts the link is absent in the case it used to assert the link was present.
 
 #### Scenario: A role with EditData sees the Edit link for an editable status (DRAFT)
@@ -385,6 +392,11 @@ asserts the link is absent in the case it used to assert the link was present.
   and `data.workflowStatus: "DRAFT"`
 - **WHEN** the page renders
 - **THEN** no link to `he-preview/edit/{id}` SHALL be present
+- **AND** the reversal followed a fresh manual review against legacy's real current detail page
+  (`app/frontend/events/hazardeventform.tsx`'s `HazardousEventView`, `hideEditButton={true}` at
+  line 693, honored unconditionally by `app/frontend/components/data-collection/View.tsx:624`),
+  which found legacy has no Edit link on this page at all — Edit remains reachable from the
+  Hazardous events list page's own row actions instead
 
 #### Scenario: A role with EditData sees the Edit link for REVISION_REQUESTED
 
@@ -416,12 +428,9 @@ asserts the link is absent in the case it used to assert the link was present.
 
 `HazardousEventDetailPage` SHALL NOT render a link to `he-preview/new?parent={id}`, for any role.
 This reverses the Requirement of the same name added by `2026-11-04-ca-he-route-adapter-write`
-(design.md Decision 16): a fresh manual review against legacy's real current detail page found no
-equivalent entry point for this link anywhere on the page's redesign. The route at
-`he-preview/new.tsx` and its `?parent=` query-param handling are unchanged and still function if
-reached directly by URL — only the in-app link to it from this page is removed. Both scenarios
-below (titles retained from the superseded requirement for delta continuity) now assert the link
-is absent in the case that used to assert it was present.
+(design.md Decision 16). The route at `he-preview/new.tsx` and its `?parent=` query-param handling
+are unchanged and still function if reached directly by URL — only the in-app link to it from this
+page is removed.
 
 #### Scenario: A role with EditData sees the add-cause link
 
@@ -429,21 +438,26 @@ is absent in the case that used to assert it was present.
   event id `"evt-1"`
 - **WHEN** the page renders
 - **THEN** no link to `he-preview/new?parent=evt-1` SHALL be present
+- **AND** the reversal followed a fresh manual review against legacy's real current detail page,
+  which found no equivalent entry point for this link anywhere on the page's redesign
+- **AND** this scenario's title is retained from the superseded requirement for delta continuity;
+  it now asserts the link is absent in the case that used to assert it was present
 
 #### Scenario: data-viewer never sees the add-cause link
 
 - **GIVEN** a detail page rendered with `role: "data-viewer"`
 - **WHEN** the page renders
 - **THEN** no link to `he-preview/new?parent={id}` SHALL be present
+- **AND** this scenario's title is retained from the superseded requirement for delta continuity;
+  it now asserts the link is absent in the case that used to assert it was present
 
 ### Requirement: HE detail page renders attachments as a Title/Tags/File-URL table
 
 `HazardousEventDetailPage` SHALL render a non-empty `data.attachments` collection as a table with
 exactly three columns, in this order: Title, Tags, File/URL — built from the design-system
 `Table`/`TableColumn`/`TableRow`/`TableCell` components, matching legacy's own equivalent
-read-only view (`app/frontend/attachmentsView.tsx`) with the deviations stated below. This
-replaces the previous title-only `<ul>`/`<li>` rendering. The existing empty-state branch
-(`data.attachments.length === 0` renders `t("detail.attachments_none")`) SHALL be unchanged.
+read-only view (`app/frontend/attachmentsView.tsx`) with the deviations stated below. The existing
+empty-state branch SHALL be unchanged.
 
 #### Scenario: A non-empty attachments collection renders as a table, not a list
 
@@ -452,6 +466,7 @@ replaces the previous title-only `<ul>`/`<li>` rendering. The existing empty-sta
 - **THEN** the attachments SHALL render inside a table with column headers for Title, Tags, and
   File/URL
 - **AND** no bare `<ul>`/`<li>` attachments markup SHALL be present
+- **AND** this replaces the previous title-only `<ul>`/`<li>` rendering
 
 #### Scenario: The empty-attachments state is unchanged
 
@@ -459,6 +474,8 @@ replaces the previous title-only `<ul>`/`<li>` rendering. The existing empty-sta
 - **WHEN** the page renders
 - **THEN** the translated string for `detail.attachments_none` SHALL be present
 - **AND** no attachments table SHALL be rendered
+- **AND** this is the existing empty-state branch (`data.attachments.length === 0` renders
+  `t("detail.attachments_none")`), which SHALL be unchanged
 
 ### Requirement: An attachment's tags render joined by name, with a dash fallback
 
@@ -516,10 +533,20 @@ When a he-preview loader or action (list, detail, create, edit, picker, and the 
 unexpected-error path) handles a failure that is not an instance of `DomainError` and not a thrown
 `Response`, it SHALL log the failure at `error` level with the error and the request URL, and
 SHALL then throw an HTTP 500 response whose body is the ADR-003 envelope
-`{ success: false, error: { code: "INTERNAL_ERROR", message, traceId, timestamp } }`. `message`
-SHALL be a fixed generic text that contains nothing from the original error. `details` SHALL be
-absent. `traceId` SHALL be the active request context's `traceId` when one exists, or a freshly
-generated UUID otherwise. A thrown `Response` (for example a redirect) SHALL propagate unchanged.
+`{ success: false, error: { code: "INTERNAL_ERROR", message, traceId, timestamp } }`.
+
+#### Scenario: Any thrown Response propagates unchanged
+
+- **WHEN** one of these loaders or actions handles a thrown `Response`
+- **THEN** a thrown `Response` (for example a redirect) SHALL propagate unchanged
+
+#### Scenario: The 500 envelope's fields
+
+- **WHEN** one of these loaders or actions converts such a failure
+- **THEN** `message` SHALL be a fixed generic text that contains nothing from the original error
+- **AND** `details` SHALL be absent
+- **AND** `traceId` SHALL be the active request context's `traceId` when one exists, or a freshly
+  generated UUID otherwise
 
 #### Scenario: Use case throws a plain Error
 
@@ -577,7 +604,13 @@ rendered for that request is fully translated.
 The `action` exported from `app/routes/$lang+/_authenticated+/he-preview+/$id.tsx` SHALL accept a
 POST with legacy's form fields: `action` (`submit-validate`, `submit-publish`, `submit-reject` or
 `submit-return`), `rejection-comments`, and `assignedToUserIds` (comma-separated user ids). It
-MUST:
+MUST process and answer the POST as given in "How a reviewer action is processed" and "How the
+action responds".
+
+#### Scenario: How a reviewer action is processed
+
+- **WHEN** the action receives a POST
+- **THEN** it MUST:
 
 1. require an authenticated session and a resolvable tenant (their redirects propagate);
 2. refuse a role that may not review, before any read;
@@ -590,9 +623,13 @@ MUST:
    `submit-reject` to `return` with no assignees (the submitter is emailed), and `submit-return` to
    `return` with the kept assignee ids (only they are emailed).
 
-On success it MUST respond `200` with `{ ok: true, action }`, where `action` is the posted action
-name. An expected failure MUST be returned, not thrown, as `{ ok: false, messageKey }` with the
-error's HTTP status, so the page can toast it without its error boundary replacing the page:
+#### Scenario: How the action responds
+
+- **WHEN** the action handles any POST
+- **THEN** on success it MUST respond `200` with `{ ok: true, action }`, where `action` is the
+  posted action name
+- **AND** an expected failure MUST be returned, not thrown, as `{ ok: false, messageKey }` with the
+  error's HTTP status, so the page can toast it without its error boundary replacing the page:
 
 | Failure                                                                                                             | Status | `messageKey`                              |
 | ------------------------------------------------------------------------------------------------------------------- | ------ | ----------------------------------------- |
@@ -602,9 +639,9 @@ error's HTTP status, so the page can toast it without its error boundary replaci
 | Unknown action, empty or over-long comment, no valid assignee (`ValidationError`)                                   | 422    | `workflow_actions.errors.invalid_request` |
 | A body that is not form data (`request.formData()` fails), checked before the `try`                                 | 400    | `workflow_actions.errors.invalid_request` |
 
-Any other error (including a corrupt workflow instance) MUST go through
-`throwHazardousEventLoaderError`, which logs it once. The response body MUST NOT echo the
-event id, user ids or the comment.
+- **AND** any other error (including a corrupt workflow instance) MUST go through
+  `throwHazardousEventLoaderError`, which logs it once
+- **AND** the response body MUST NOT echo the event id, user ids or the comment
 
 #### Scenario: A data-validator validates a submitted event
 

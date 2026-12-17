@@ -11,14 +11,9 @@ corrupt-workflow refusal. The rest of the use case's behaviour is specified by `
 ### Requirement: A locked event's attachments cannot be added, whoever asks
 
 `AddHazardousEventAttachmentUseCase.execute(command)` SHALL refuse the call when the event's workflow
-status is edit-locked (`isEditLocked`: `SUBMITTED`, `APPROVED` or `PUBLISHED`). It SHALL reject with
-the `AuthorizationError` that `UpdateHazardousEventUseCase` uses: the message "Record cannot be edited
-in its current workflow status" and the context
-`{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`. The command carries no role, and no
-command field or missing dependency SHALL let a caller skip the check.
-
-A refused call SHALL make none of these calls: the sector (tag) lookup, `storeAttachmentFile`, `deleteAttachmentFile`, the
-attachment insert and the audit record.
+status is edit-locked (`isEditLocked`: `SUBMITTED`, `APPROVED` or `PUBLISHED`), with the error and
+without the calls given in "A locked event is refused". The command carries no role, and no command
+field or missing dependency SHALL let a caller skip the check.
 
 An event with status `DRAFT`, `REVISION_REQUESTED` or `REJECTED`, or with no workflow instance, SHALL
 be handled as before.
@@ -27,7 +22,11 @@ be handled as before.
 
 - **GIVEN** an event in `command.tenantId` whose status is `SUBMITTED`, `APPROVED` or `PUBLISHED`
 - **WHEN** `execute(command)` is called, with no role anywhere in the command
-- **THEN** it MUST reject with that `AuthorizationError`
+- **THEN** it MUST reject with the `AuthorizationError` that `UpdateHazardousEventUseCase` uses,
+  which SHALL carry the message "Record cannot be edited in its current workflow status" and the
+  context `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`
+- **AND** it SHALL make none of these calls: the sector (tag) lookup, `storeAttachmentFile`,
+  `deleteAttachmentFile`, the attachment insert and the audit record
 - **AND** the event's attachment rows, its stored files and its audit log MUST be unchanged
 
 #### Scenario: Unlocked statuses work as before

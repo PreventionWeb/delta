@@ -13,12 +13,7 @@ a scoped read of edges reachable from one node, and a single-edge write. No whol
 records reachable by following `causeId -> effectId` edges forward, starting from `nodeId`, MUST
 NOT load or return edges outside that reachable set, and MUST resolve an empty array (never throw,
 never resolve `null`) when `nodeId` has no existing edges. The resolved set MUST be complete — an
-implementation MUST NOT resolve a truncated partial set under its own internal query bound; if its
-bound would be exceeded before the reachable set is fully determined, it MUST reject rather than
-resolve a partial result (design.md Decision 2's "fail closed, not truncate" note). An
-implementation MUST terminate against pre-existing cyclic stored data (data inserted outside this
-port, since `hazardous_event_causality`'s own CHECK constraint only blocks the trivial 1-length
-self-reference) rather than looping forever.
+implementation MUST NOT resolve a truncated partial set under its own internal query bound.
 
 #### Scenario: A node with no existing edges resolves an empty array
 
@@ -46,6 +41,9 @@ self-reference) rather than looping forever.
 - **WHEN** `findReachableEdgesFrom(nodeId)` is called
 - **THEN** it SHALL reject with a `ValidationError`
 - **AND** it MUST NOT resolve a partial or truncated edge list
+- **AND** whenever its bound would be exceeded before the reachable set is fully determined, it MUST
+  reject rather than resolve a partial result (design.md Decision 2's "fail closed, not truncate"
+  note)
 
 #### Scenario: Pre-existing cyclic stored data does not cause an infinite loop
 
@@ -54,6 +52,9 @@ self-reference) rather than looping forever.
 - **WHEN** `findReachableEdgesFrom("A")` is called
 - **THEN** it SHALL terminate and resolve a set including both `A -> B` and `B -> A`
 - **AND** it MUST NOT loop forever or exceed the configured row bound while doing so
+- **AND** an implementation MUST terminate against any such pre-existing cyclic stored data (data
+  inserted outside this port, since `hazardous_event_causality`'s own CHECK constraint only blocks
+  the trivial 1-length self-reference) rather than looping forever
 
 ### Requirement: saveEdge persists exactly one cause-effect edge
 
@@ -61,14 +62,17 @@ self-reference) rather than looping forever.
 into `hazardous_event_causality` with `causeHazardousEventId: edge.causeId`,
 `effectHazardousEventId: edge.effectId`, and `causalityExplanation`. It relies on the table's own
 FK and CHECK constraints as the authoritative guard against a dangling or self-referencing edge —
-it MUST NOT re-implement that validation itself. When two concurrent calls would jointly close a
-cycle between the same two nodes, at most one of them MUST succeed — the other MUST reject
-rather than silently persist an edge that closes the cycle. When an optional `tx` is supplied,
-every statement this method issues (the advisory lock acquisition, the cycle recheck, and the
-insert itself) MUST execute against that same `tx` — if `tx` is itself already inside an open
-transaction, this method's own internal transaction MUST nest as a `SAVEPOINT`, not open a new
-one, and `pg_advisory_xact_lock`'s own lifetime then extends to that outer transaction, not just
-this method's own call (design.md Risks).
+it MUST NOT re-implement that validation itself.
+
+#### Scenario: saveEdge runs every statement against a supplied tx
+
+- **WHEN** `saveEdge` is called with an optional `tx` supplied
+- **THEN** every statement this method issues (the advisory lock acquisition, the cycle recheck,
+  and the insert itself) MUST execute against that same `tx`
+- **AND** if `tx` is itself already inside an open transaction, this method's own internal
+  transaction MUST nest as a `SAVEPOINT`, not open a new one, and `pg_advisory_xact_lock`'s own
+  lifetime then extends to that outer transaction, not just this method's own call (design.md
+  Risks)
 
 #### Scenario: A single edge is persisted with its explanation
 
@@ -94,11 +98,15 @@ this method's own call (design.md Risks).
 #### Scenario: Two concurrent saveEdge calls that would jointly close a two-node cycle do not both succeed
 
 - **GIVEN** no edge currently exists between nodes `"A"` and `"B"`
-- **WHEN** two concurrent calls are made before either resolves: `saveEdge({ causeId: "A",
-  effectId: "B" }, null)` and `saveEdge({ causeId: "B", effectId: "A" }, null)`
+- **WHEN** two concurrent calls are made before either resolves:
+  `saveEdge({ causeId: "A", effectId: "B" }, null)` and
+  `saveEdge({ causeId: "B", effectId: "A" }, null)`
 - **THEN** at most one of the two calls SHALL succeed
 - **AND** the other SHALL reject with a `ConflictError` identifying a cycle, rather than silently
   persisting a second edge that closes a two-node cycle
+- **AND** whenever two concurrent calls would jointly close a cycle between the same two nodes, at
+  most one of them MUST succeed — the other MUST reject rather than silently persist an edge that
+  closes the cycle
 
 #### Scenario: Called with a tx already inside an open outer transaction, the write is visible to that same outer transaction before it commits
 
@@ -115,13 +123,22 @@ operation, remove every existing row in `hazardous_event_causality` whose `effec
 equals `effectId`, then — if `newCause` is not `null` — insert exactly one new row with
 `causeHazardousEventId: newCause.causeId`, `effectHazardousEventId: effectId`, and
 `causalityExplanation: newCause.causalityExplanation`. A `null` `newCause` MUST leave `effectId`
-with no cause edge (the "clear" case). The operation MUST be atomic with respect to any other
-concurrent `replaceCauseEdge` (or `saveEdge`) call touching the same `effectId` or the same
-`causeId`: when two concurrent calls target the same `effectId` with different causes, the
-effect MUST end up with exactly one cause edge afterward, never two, and when a concurrent call
-would close a cycle against the result, it MUST reject rather than silently persist it. When an
-optional `tx` is supplied, the same nested-transaction and lock-lifetime behavior described for
-`saveEdge` applies.
+with no cause edge (the "clear" case).
+
+#### Scenario: replaceCauseEdge is atomic against concurrent calls on the same effect or cause
+
+- **WHEN** any other concurrent `replaceCauseEdge` (or `saveEdge`) call touches the same `effectId`
+  or the same `causeId`
+- **THEN** the operation MUST be atomic with respect to that call
+- **AND** when two concurrent calls target the same `effectId` with different causes, the effect
+  MUST end up with exactly one cause edge afterward, never two
+- **AND** when a concurrent call would close a cycle against the result, it MUST reject rather than
+  silently persist it
+
+#### Scenario: replaceCauseEdge with a supplied tx
+
+- **WHEN** `replaceCauseEdge` is called with an optional `tx` supplied
+- **THEN** the same nested-transaction and lock-lifetime behavior described for `saveEdge` applies
 
 #### Scenario: An existing cause edge is atomically swapped for a new one
 
@@ -149,9 +166,9 @@ optional `tx` is supplied, the same nested-transaction and lock-lifetime behavio
 #### Scenario: Two concurrent replaceCauseEdge calls for the same effect leave exactly one cause edge, never two
 
 - **GIVEN** no edge currently exists for `effectId: "event-A"`
-- **WHEN** two concurrent calls are made before either resolves: `replaceCauseEdge("event-A", {
-  causeId: "cause-X", causalityExplanation: null })` and `replaceCauseEdge("event-A", { causeId:
-  "cause-Y", causalityExplanation: null })`
+- **WHEN** two concurrent calls are made before either resolves:
+  `replaceCauseEdge("event-A", { causeId: "cause-X", causalityExplanation: null })` and
+  `replaceCauseEdge("event-A", { causeId: "cause-Y", causalityExplanation: null })`
 - **THEN** after both resolve, exactly one edge SHALL exist with `effectId: "event-A"`
 - **AND** no state SHALL exist in which both `cause-X` and `cause-Y` are simultaneously
   persisted as causes of `event-A`
@@ -250,6 +267,7 @@ resolves the single direct parent of a given effect node.
   of anything
 
 #### Scenario: Called under a caller-supplied tx, the result reflects that transaction's own
+
 uncommitted writes
 
 - **GIVEN** an edge inserted inside an open transaction, not yet committed

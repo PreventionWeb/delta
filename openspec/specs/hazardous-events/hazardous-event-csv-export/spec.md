@@ -36,18 +36,9 @@ caller's role. This is legacy behaviour (design.md W1, OD-9). Rows with a null o
 
 ### Requirement: The export keeps the legacy header and appends three columns
 
-The header SHALL be the legacy export header in its legacy order (design.md E1 of 6d-1):
-
-`updatedAt`, `createdAt`, `approvalStatus`, `createdByUserId`, `updatedByUserId`,
-`submittedByUserId`, `submittedAt`, `validatedByUserId`, `validatedAt`, `publishedByUserId`,
-`publishedAt`, `apiImportId`, `hipHazardId`, `hipClusterId`, `hipTypeId`, `id`,
-`countryAccountsId`, `specificHazardId`, `status`, `nationalSpecification`, `startDate`,
-`endDate`, `description`, `chainsExplanation`, `magnitude`, `recordOriginator`,
-`hazardousEventStatus`, `dataSource`, `specificHazardLocalName`, `specificHazardNationalName`.
-
-It SHALL be followed by exactly three appended columns, in this order: `parent`,
-`spatialFootprint`, `attachments` (NOD-10). Legacy never exported `spatialFootprint` or
-`attachments`; roadmap 6d-2 appends them.
+The header SHALL be the legacy export header in its legacy order (design.md E1 of 6d-1). It SHALL
+be followed by exactly three appended columns, in this order: `parent`, `spatialFootprint`,
+`attachments` (NOD-10).
 
 Rows SHALL be ordered by `id` ascending. Dates SHALL be written as stored. Timestamps SHALL be
 UTC ISO 8601 with `Z` (ADR-002). An empty tenant SHALL produce a header-only file at 200.
@@ -57,6 +48,14 @@ UTC ISO 8601 with `Z` (ADR-002). An empty tenant SHALL produce a header-only fil
 - **WHEN** any export is downloaded
 - **THEN** its first line is exactly the legacy export header followed by
   `,parent,spatialFootprint,attachments`
+- **AND** the legacy export header SHALL be, in this order: `updatedAt`, `createdAt`,
+  `approvalStatus`, `createdByUserId`, `updatedByUserId`, `submittedByUserId`, `submittedAt`,
+  `validatedByUserId`, `validatedAt`, `publishedByUserId`, `publishedAt`, `apiImportId`,
+  `hipHazardId`, `hipClusterId`, `hipTypeId`, `id`, `countryAccountsId`, `specificHazardId`,
+  `status`, `nationalSpecification`, `startDate`, `endDate`, `description`, `chainsExplanation`,
+  `magnitude`, `recordOriginator`, `hazardousEventStatus`, `dataSource`,
+  `specificHazardLocalName`, `specificHazardNationalName`
+- **AND** legacy never exported `spatialFootprint` or `attachments`; roadmap 6d-2 appends them
 
 #### Scenario: Empty tenant
 
@@ -67,19 +66,24 @@ UTC ISO 8601 with `Z` (ADR-002). An empty tenant SHALL produce a header-only fil
 ### Requirement: Values are taken from the CA model, falling back to legacy data for unmigrated rows
 
 Export SHALL read through `IHazardousEventRepository.findExportRows` (no entity rehydration), and
-SHALL write each value as follows (design.md D9):
+SHALL write each value as given in "How each value is written" (design.md D9).
 
-- `approvalStatus` is mapped back from the WorkflowInstance status: DRAFT→`draft`,
+#### Scenario: How each value is written
+
+- **WHEN** any event is exported
+- **THEN** `approvalStatus` SHALL be mapped back from the WorkflowInstance status: DRAFT→`draft`,
   SUBMITTED→`waiting-for-validation`, REVISION_REQUESTED→`needs-revision`,
-  APPROVED→`validated`, PUBLISHED→`published`, REJECTED→empty. Without a WorkflowInstance, the
-  stored legacy value is used.
-- The submitted, validated and published attribution comes from the WorkflowInstance when
-  present, otherwise from the legacy columns.
-- `hipHazardId`, `hipClusterId` and `hipTypeId` are the taxonomy `source_ref_id` values of the
-  event's specific hazard. When `specific_hazard_id` is null, the stored `hip_*` values are used.
-- `parent` is the CA cause (the lowest cause id when migrated data holds several, so each
-  event is still one row). Only an unmigrated row (null `specific_hazard_id`) falls back to the
-  legacy `event_relationship` parent (NOD-9); on a migrated row, no CA cause writes an empty cell.
+  APPROVED→`validated`, PUBLISHED→`published`, REJECTED→empty; without a WorkflowInstance, the
+  stored legacy value SHALL be used
+- **AND** the submitted, validated and published attribution SHALL come from the WorkflowInstance
+  when present, otherwise from the legacy columns
+- **AND** `hipHazardId`, `hipClusterId` and `hipTypeId` SHALL be the taxonomy `source_ref_id`
+  values of the event's specific hazard; when `specific_hazard_id` is null, the stored `hip_*`
+  values SHALL be used
+- **AND** `parent` SHALL be the CA cause (the lowest cause id when migrated data holds several, so
+  each event is still one row); only an unmigrated row (null `specific_hazard_id`) SHALL fall back
+  to the legacy `event_relationship` parent (NOD-9); on a migrated row with no CA cause, an empty
+  cell SHALL be written
 
 #### Scenario: A pre-Phase-M row is exported in full
 
@@ -105,13 +109,18 @@ SHALL write each value as follows (design.md D9):
 
 ### Requirement: The file is RFC 4180 CSV in UTF-8
 
-The response SHALL be `200`, with `Content-Type: text/csv; charset=utf-8; header=present`,
-`Content-Disposition: attachment; filename="hazardous-event.csv"` (legacy name) and
-`Cache-Control: no-store`. The body SHALL be UTF-8 without a BOM, and records SHALL end with
-CRLF. A field containing a comma, double quote, CR or LF, or starting or ending with
-whitespace, SHALL be quoted, with inner quotes doubled (RFC 4180 §2), so the trimming import
-parser keeps the value exactly. User text SHALL be exported as stored (ADR-008), apart from the formula
-guard.
+The response SHALL be `200`, with the headers given in "Response headers". The body SHALL be
+UTF-8 without a BOM, and records SHALL end with CRLF. A field containing a comma, double quote, CR
+or LF, or starting or ending with whitespace, SHALL be quoted, with inner quotes doubled (RFC 4180
+§2), so the trimming import parser keeps the value exactly. User text SHALL be exported as stored
+(ADR-008), apart from the formula guard.
+
+#### Scenario: Response headers
+
+- **WHEN** any export is downloaded
+- **THEN** the response SHALL have `Content-Type: text/csv; charset=utf-8; header=present`,
+  `Content-Disposition: attachment; filename="hazardous-event.csv"` (legacy name) and
+  `Cache-Control: no-store`
 
 #### Scenario: Comma, quote and newline survive a round trip
 
@@ -182,31 +191,37 @@ envelope via `throwHazardousEventLoaderError`.
 ### Requirement: Footprint and attachment cells use the legacy JSON formats, from CA data with legacy fallbacks
 
 `ExportHazardousEventsCsvUseCase` SHALL write `spatialFootprint` and `attachments` as JSON arrays
-that the CA import accepts unchanged.
-
-`spatialFootprint`:
-
-- It SHALL come from the event's current CA spatial observation (latest by observation time).
-- It SHALL contain one item `{"map_option":"Map coordinates","geojson":{"type":"Feature","geometry":<g>,"properties":{}}}`
-  per geometry.
-- It SHALL contain one item `{"map_option":"Geographic level","division_id":<d>,"geojson":{"type":"Feature","geometry":null,"properties":{"division_id":<d>}}}`
-  per division. The item MUST NOT embed the division's boundary geometry.
-- A current observation that is empty SHALL write `[]`.
-- Only when the event has no CA observation at all SHALL the legacy footprint rows be used
-  instead, in the same format (design.md OD-6).
-
-`attachments`:
-
-- It SHALL come from the event's CA attachment rows: Link items
-  `{"title","tag","file_option":"Link","url"}`, and File items
-  `{"title","tag","file_option":"File","file":{"name":"/uploads/tenant-<tenant>/hazardous-event/<event>/<fileKey>","content_type":<type>}}`.
-- Only an unmigrated row (null `specific_hazard_id`) SHALL fall back to the legacy `attachments`
-  jsonb, projected to the same item shape (design.md OD-6).
-- No item SHALL carry `tenantPath`.
+that the CA import accepts unchanged, built as given in "How the `spatialFootprint` cell is built"
+and "How the `attachments` cell is built".
 
 An event with no data of a kind SHALL write `[]`. Items SHALL be in a deterministic order, so
 two exports of unchanged data are byte-identical; attachment items that tie on
 `(file_option, title, url or file name)` are ordered by their full content.
+
+#### Scenario: How the `spatialFootprint` cell is built
+
+- **WHEN** any event is exported
+- **THEN** its `spatialFootprint` SHALL come from the event's current CA spatial observation
+  (latest by observation time)
+- **AND** it SHALL contain one item
+  `{"map_option":"Map coordinates","geojson":{"type":"Feature","geometry":<g>,"properties":{}}}`
+  per geometry
+- **AND** it SHALL contain one item
+  `{"map_option":"Geographic level","division_id":<d>,"geojson":{"type":"Feature","geometry":null,"properties":{"division_id":<d>}}}`
+  per division; the item MUST NOT embed the division's boundary geometry
+- **AND** a current observation that is empty SHALL write `[]`
+- **AND** only when the event has no CA observation at all SHALL the legacy footprint rows be
+  used instead, in the same format (design.md OD-6)
+
+#### Scenario: How the `attachments` cell is built
+
+- **WHEN** any event is exported
+- **THEN** its `attachments` SHALL come from the event's CA attachment rows: Link items
+  `{"title","tag","file_option":"Link","url"}`, and File items
+  `{"title","tag","file_option":"File","file":{"name":"/uploads/tenant-<tenant>/hazardous-event/<event>/<fileKey>","content_type":<type>}}`
+- **AND** only an unmigrated row (null `specific_hazard_id`) SHALL fall back to the legacy
+  `attachments` jsonb, projected to the same item shape (design.md OD-6)
+- **AND** no item SHALL carry `tenantPath`
 
 #### Scenario: A CA footprint and link export in the legacy format
 
