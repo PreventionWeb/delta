@@ -1,4 +1,13 @@
-## ADDED Requirements
+# i18n-ssr-middleware Specification
+
+## Purpose
+
+Defines the server-side i18next middleware in `app/middleware/i18next.server.ts`: loading namespace
+files from disk, registration in `app/root.tsx` alongside `requestContextMiddleware`, the `findLocale`
+resolution chain, client hydration in `app/entry.client.tsx` from server-serialized bundles, and leaving
+the existing `t({code, msg})` translation system unaffected.
+
+## Requirements
 
 ### Requirement: Server-side i18next instance reads locale files from disk
 
@@ -38,12 +47,23 @@ removed or reordered such that its `userId`/`tenantId` population is skipped for
 The `findLocale` callback used by the i18next middleware's `detection` option SHALL implement, in order:
 (1) URL path segment against the existing `VALID_LANGUAGES` allow-list, (2) `user.preferredLocale` if
 available, (3) the tenant's default locale (`instanceSystemSettingsTable.language`, read via the existing
-`getCountrySettingsFromSession(request)` accessor) if available, (4) fall back to `"en"`. Step 2 SHALL be
-implemented as an explicit hook point that returns no value, since the underlying `user.preferredLocale`
-column does not exist — it MUST NOT throw, and MUST NOT be silently skipped from the function without a
-comment explaining why. Step 3 SHALL be a real, working lookup — not a hook point — since its backing
-column and accessor both already exist; it MUST also fail null-safely (not throw) when the current request
-has no session or no cached tenant settings (e.g. an anonymous or pre-login request).
+`getCountrySettingsFromSession(request)` accessor) if available, (4) fall back to `"en"`.
+
+#### Scenario: Step 2 is an explicit hook point with no data source
+
+- **WHEN** `findLocale` reaches step 2 (`user.preferredLocale`) for any request
+- **THEN** step 2 SHALL be implemented as an explicit hook point that returns no value
+- **AND** it MUST NOT throw
+- **AND** it MUST NOT be silently skipped from the function without a comment explaining why
+- **AND** note: this is because the underlying `user.preferredLocale` column does not exist
+
+#### Scenario: Step 3 is a real lookup that fails null-safely
+
+- **WHEN** `findLocale` reaches step 3 (the tenant's default locale) for any request
+- **THEN** step 3 SHALL be a real, working lookup — not a hook point
+- **AND** note: this is because its backing column and accessor both already exist
+- **AND** it MUST fail null-safely (not throw) when the current request has no session or no cached tenant
+  settings (e.g. an anonymous or pre-login request)
 
 #### Scenario: Valid URL language segment wins
 

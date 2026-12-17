@@ -1,4 +1,13 @@
-## ADDED Requirements
+# hazardous-event-list-page Specification
+
+## Purpose
+
+Defines the loader-data contract of `HazardousEventListPage` (`app/frontend/events/hazardeventlist.tsx`):
+the component receives its data through a typed `data` prop instead of calling `useLoaderData()`, the
+public index and picker routes pass that data in, and the component renders in a unit test without a
+React Router context.
+
+## Requirements
 
 ### Requirement: HazardousEventListPage accepts typed loader data as a prop
 
@@ -7,9 +16,13 @@ SHALL accept a `data: HazardousEventListLoaderData` prop. The component MUST NOT
 call `useLoaderData()` internally. All data the component needs for rendering SHALL
 be sourced exclusively from the `data` prop.
 
-`HazardousEventListLoaderData` SHALL be a type alias derived as
-`Awaited<ReturnType<typeof hazardousEventsLoader>>` and exported from the same
-module, so the type is always consistent with the server handler.
+#### Scenario: Loader data type is derived from the server handler
+
+- **GIVEN** the `app/frontend/events/hazardeventlist.tsx` module
+- **WHEN** its exported types are inspected
+- **THEN** `HazardousEventListLoaderData` SHALL be a type alias derived as
+  `Awaited<ReturnType<typeof hazardousEventsLoader>>` and exported from the same
+  module, so the type is always consistent with the server handler
 
 #### Scenario: Component renders item rows from injected data
 

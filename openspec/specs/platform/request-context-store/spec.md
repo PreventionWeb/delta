@@ -1,6 +1,7 @@
 # request-context-store Specification
 
 ## Purpose
+
 Defines the contract for the request-scoped `AsyncLocalStorage` store in
 `app/utils/requestContext.server.ts`. The store is created once per request via
 `withRequestContext()` and exposes a live mutable reference through `getRequestContext()`.
@@ -9,7 +10,9 @@ DB lookup for the duration of a request. The store type (`RequestContextStore`) 
 `traceId`, `tenantId`, and `userId` as live fields populated by the `request-context-middleware`
 capability, which seeds `traceId` at store creation and resolves `tenantId`/`userId` from the
 request's session before any route loader or action runs.
+
 ## Requirements
+
 ### Requirement: withRequestContext creates an isolated per-call store
 
 `withRequestContext(fn, seed?)` in `app/utils/requestContext.server.ts` SHALL create a fresh,
@@ -17,9 +20,7 @@ isolated `RequestContextStore` for each invocation and run `fn` inside that stor
 context. The store MUST NOT be shared between concurrent or sequential calls to
 `withRequestContext`. The store MUST include `traceId: string`, `tenantId: string | null`, and
 `userId: string | null` in addition to the pre-existing `sessionCache` and `sessionCachePromise`
-fields. When `seed?.traceId` is provided, the store's `traceId` MUST equal that value; when
-omitted, `traceId` MUST be generated via `crypto.randomUUID()`. `tenantId` and `userId` MUST be
-initialised to `null` regardless of `seed`.
+fields.
 
 #### Scenario: fn receives its own isolated store
 
@@ -37,6 +38,8 @@ initialised to `null` regardless of `seed`.
   `traceId === "abc-123"`
 - **AND** this value MUST be present from the very first statement executed inside `fn` (no
   window during which `traceId` is unset within the scope)
+- **AND** when `seed?.traceId` is provided, the store's `traceId` MUST equal that value
+- **AND** `tenantId` and `userId` MUST be initialised to `null` regardless of `seed`
 
 #### Scenario: omitted seed generates a traceId automatically
 
@@ -45,6 +48,7 @@ initialised to `null` regardless of `seed`.
 - **THEN** the call MUST continue to compile and run without modification
 - **AND** `getRequestContext()` inside `fn` MUST return a store with a `traceId` that is a
   non-empty string generated via `crypto.randomUUID()`
+- **AND** when `seed?.traceId` is omitted, `traceId` MUST be generated via `crypto.randomUUID()`
 
 #### Scenario: stores from separate withRequestContext calls do not bleed
 
@@ -112,4 +116,3 @@ of `traceId`, `tenantId`, or `userId` on the same store.
 - **AND** both callers MUST receive the same resolved `UserSession | undefined` value
 - **AND** this behaviour MUST be identical regardless of whether `context.tenantId` /
   `context.userId` are set concurrently by another part of the same scope
-

@@ -15,10 +15,7 @@ The file `app/domains/event-causality/application/ports/IEventCausalityRepositor
 export an interface named `IEventCausalityRepository`. It MUST declare exactly the one method
 described below with the exact signature shown. The file MUST NOT import from any Drizzle,
 NestJS, or Remix module, **except** `app/db.server.ts`'s exported `Tx` type, imported as
-`import type { Tx } from "~/db.server"` — a type-only import, erased at compile time, so this
-file never loads `db.server.ts`'s runtime `dr` connection or pool. `Tx` carries no table-shape
-information, unlike a Drizzle `$inferSelect`/`$inferInsert` row type — the distinction this
-exception exists to preserve (design.md Decision 3).
+`import type { Tx } from "~/db.server"`.
 
 #### Scenario: TypeScript compilation succeeds
 
@@ -27,6 +24,15 @@ exception exists to preserve (design.md Decision 3).
 - **WHEN** `yarn tsc` is run
 - **THEN** it MUST exit with code 0 and zero type errors referencing this file
 
+#### Scenario: The only permitted infrastructure import is the type-only Tx import
+
+- **GIVEN** `IEventCausalityRepository.ts` imports `Tx` as `import type { Tx } from "~/db.server"`
+- **WHEN** the file is compiled
+- **THEN** that import is a type-only import, erased at compile time, so this file never loads
+  `db.server.ts`'s runtime `dr` connection or pool
+- **AND** `Tx` carries no table-shape information, unlike a Drizzle `$inferSelect`/`$inferInsert`
+  row type — the distinction this exception exists to preserve (design.md Decision 3)
+
 ### Requirement: countReferences counts event_causality rows referencing a hazardous event, split into same-tenant and cross-tenant counts
 
 `countReferences(hazardousEventId: string, tenantId: string, tx?: Tx):
@@ -34,12 +40,7 @@ Promise<EventCausalityReferenceCounts>` MUST be declared on the interface, where
 `EventCausalityReferenceCounts` is `{ sameTenantCount: number; crossTenantCount: number }`. It
 MUST resolve counts of `event_causality` rows where `hazardousEventId` equals either the
 `triggeringHazardousEventId` column or the `triggeredHazardousEventId` column, regardless of
-direction. `sameTenantCount` MUST count only rows whose own other side (the entity on whichever
-side `hazardousEventId` does not occupy) belongs to `tenantId`; `crossTenantCount` MUST count
-the remaining matching rows, whose own other side belongs to a different tenant. When `tx` is
-supplied, the count query MUST execute against that same `tx`, not a separate connection, so a
-caller nesting this call inside its own open transaction observes that transaction's own
-uncommitted writes.
+direction, split by the tenant of each row's other side.
 
 #### Scenario: Method signature is present with correct arity
 
@@ -47,6 +48,16 @@ uncommitted writes.
 - **WHEN** a TypeScript class declares `implements IEventCausalityRepository` and omits
   `tenantId` from `countReferences`
 - **THEN** `yarn tsc` MUST report a type error
+
+#### Scenario: Each matching row is split by the tenant of its own other side
+
+- **GIVEN** an implementation of `IEventCausalityRepository` and `event_causality` rows matching
+  a given `hazardousEventId`
+- **WHEN** `countReferences(hazardousEventId, tenantId)` is called
+- **THEN** `sameTenantCount` MUST count only rows whose own other side (the entity on whichever
+  side `hazardousEventId` does not occupy) belongs to `tenantId`
+- **AND** `crossTenantCount` MUST count the remaining matching rows, whose own other side belongs
+  to a different tenant
 
 #### Scenario: A hazardous event with no event_causality rows resolves zero for both counts
 
@@ -94,6 +105,9 @@ uncommitted writes.
 - **WHEN** `countReferences(hazardousEventId, tenantId, tx)` is called
 - **THEN** it MUST resolve counts that include that uncommitted row — this method MUST NOT use
   a separate connection when `tx` is supplied
+- **AND** when `tx` is supplied, the count query MUST execute against that same `tx`, not a
+  separate connection, so a caller nesting this call inside its own open transaction observes
+  that transaction's own uncommitted writes
 
 ### Requirement: No method on IEventCausalityRepository accepts a raw Drizzle or infrastructure type
 
@@ -116,19 +130,23 @@ specifically, not about an opaque connection or transaction handle. The optional
 
 `DrizzleEventCausalityRepository`, the first adapter fulfilling `IEventCausalityRepository`,
 MUST resolve `countReferences(hazardousEventId, tenantId, tx?)` against the real, pre-existing
-`event_causality` table. For each matching row, the row's *other side* (the side that is not
-`hazardousEventId`) MUST be classified by its own tenant — read via a join to
-`hazardousEventTable` when that side's `entity_type` is `'HE'`, or `disasterEventTable` when
-`'DE'` — compared against the given `tenantId`. A row matching `hazardousEventId` on both its
-triggering and triggered side simultaneously MUST still contribute exactly one count, not two.
-When `tx` is supplied, the adapter MUST execute its select (including both joins) against `tx`
-directly — it MUST NOT fall back to the module-level connection when `tx` is present.
+`event_causality` table. For each matching row, the row's _other side_ (the side that is not
+`hazardousEventId`) MUST be classified by its own tenant, read via a join, compared against the
+given `tenantId`.
 
 #### Scenario: Zero rows resolves zero for both counts
 
 - **GIVEN** no `event_causality` row references `hazardousEventId`
 - **WHEN** `countReferences(hazardousEventId, tenantId)` is called
 - **THEN** it resolves `{ sameTenantCount: 0, crossTenantCount: 0 }`
+
+#### Scenario: The other side's tenant is read via a join chosen by its entity type
+
+- **GIVEN** an `event_causality` row referencing `hazardousEventId`
+- **WHEN** `countReferences(hazardousEventId, tenantId)` classifies that row's other side
+- **THEN** that side's tenant MUST be read via a join to `hazardousEventTable` when that side's
+  `entity_type` is `'HE'`, or `disasterEventTable` when `'DE'`, and compared against the given
+  `tenantId`
 
 #### Scenario: A same-tenant reference with the hazardous event as the triggering side
 
@@ -168,6 +186,8 @@ directly — it MUST NOT fall back to the module-level connection when `tx` is p
 - **THEN** that row contributes exactly one count total, classified the same way any other row
   is classified — by comparing its "other side" (here, `hazardousEventId` itself) to `tenantId`
   — never zero counts and never two
+- **AND** a row matching `hazardousEventId` on both its triggering and triggered side
+  simultaneously MUST still contribute exactly one count, not two
 
 #### Scenario: A row whose other side has no recorded tenant is still counted, never silently dropped
 
@@ -194,6 +214,9 @@ directly — it MUST NOT fall back to the module-level connection when `tx` is p
 - **WHEN** `countReferences(hazardousEventId, tenantId, tx)` is called, still within that same
   `tx`, before commit
 - **THEN** the resolved counts MUST include that uncommitted row
+- **AND** when `tx` is supplied, the adapter MUST execute its select (including both joins)
+  against `tx` directly — it MUST NOT fall back to the module-level connection when `tx` is
+  present
 
 ### Requirement: EventCausalityModule exposes the repository port directly, without a use case in front of it
 

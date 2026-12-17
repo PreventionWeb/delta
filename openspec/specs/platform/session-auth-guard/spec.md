@@ -2,7 +2,10 @@
 
 ## Purpose
 
-TBD - created by archiving change notices-rest-controller. Update Purpose after archive.
+Defines `SessionAuthGuard` (`app/infrastructure/guards/SessionAuthGuard.server.ts`), a NestJS
+`CanActivate` guard that resolves `tenantId` and `userId` from the existing `__session` cookie via the
+existing session helpers, writes them onto the request and the request-context store, and rejects
+requests without a valid session with `UnauthorizedException`.
 
 ## Requirements
 
@@ -47,10 +50,7 @@ SHALL set `request.tenantId` and `request.userId` and allow the request to proce
 `SessionAuthGuard` SHALL, in addition to setting `request.tenantId`/`request.userId`, write the
 same values into the active `getRequestContext()` store (`app/utils/requestContext.server.ts`)
 when one is present, mirroring the "resolve then mutate the live store" pattern the root
-`requestContextMiddleware` already uses. `PinoLogger`'s `contextMixin()` reads exclusively from
-this store to attribute `tenantId`/`userId` on every log line per ADR-004 — without this, every
-log line emitted while handling a Notices API request carries `tenantId: null, userId: null`
-regardless of what `request.tenantId` holds.
+`requestContextMiddleware` already uses.
 
 #### Scenario: A successful canActivate() populates the request-context store
 
@@ -64,6 +64,10 @@ regardless of what `request.tenantId` holds.
   calls `ILogger.info()`
 - **THEN** the resulting log line's `tenantId` and `userId` fields match the request's
   authenticated session — neither is `null`
+- **AND** this depends on the store write, because `PinoLogger`'s `contextMixin()` reads
+  exclusively from this store to attribute `tenantId`/`userId` on every log line per ADR-004 —
+  without this, every log line emitted while handling a Notices API request carries
+  `tenantId: null, userId: null` regardless of what `request.tenantId` holds
 
 ### Requirement: SessionAuthGuard reuses existing session helpers rather than re-parsing cookies
 

@@ -1,6 +1,7 @@
 # request-context-middleware Specification
 
 ## Purpose
+
 Defines the contract for `requestContextMiddleware`
 (`app/middleware/requestContext.server.ts`), the root-level middleware that opens the
 per-request `RequestContextStore` (see `request-context-store`) for every request, seeds it
@@ -10,6 +11,7 @@ session before any route loader or action executes. It is exported from `app/roo
 application, it runs for every request without any per-route opt-in.
 
 ## Requirements
+
 ### Requirement: requestContextMiddleware seeds traceId for every request
 
 `requestContextMiddleware` (`app/middleware/requestContext.server.ts`) SHALL open exactly one
@@ -38,10 +40,7 @@ any route loader or action in the matched route tree executes. It MUST be export
 `requestContextMiddleware` SHALL resolve `tenantId` (via `getCountryAccountsIdFromSession`) and
 `userId` (via `getUserFromSession`) from the request's session cookie and write them onto the
 active `RequestContextStore` before calling `next()`, without throwing if session resolution
-fails or the request is unauthenticated. When either lookup's settled `Promise` is rejected,
-the middleware SHALL log that rejection via `getPinoLogger().error(...)`
-(`app/infrastructure/logging/PinoLogger.server.ts`) rather than via `console.error`, passing the
-rejection reason as structured data.
+fails or the request is unauthenticated.
 
 #### Scenario: authenticated request with a selected tenant
 
@@ -69,6 +68,9 @@ rejection reason as structured data.
 - **AND** the affected field(s) (`userId` and/or `tenantId`) MUST fall back to `null`
 - **AND** the request MUST continue to be handled by the matched route's own loader/action as if
   the affected field were simply unresolved
+- **AND** when either lookup's settled `Promise` is rejected, the middleware SHALL log that
+  rejection via `getPinoLogger().error(...)` (`app/infrastructure/logging/PinoLogger.server.ts`)
+  rather than via `console.error`, passing the rejection reason as structured data
 
 #### Scenario: getUserFromSession rejection is logged via getPinoLogger, not console.error
 

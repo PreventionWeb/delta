@@ -10,8 +10,7 @@ exceptions and unknown errors to HTTP responses in the shared error envelope.
 ### Requirement: DomainErrorFilter maps each DomainError subtype to the correct HTTP status code
 
 `DomainErrorFilter` in `app/infrastructure/DomainErrorFilter.server.ts` SHALL be a NestJS
-`ExceptionFilter` decorated with `@Catch()` (catch-all, not `@Catch(DomainError)`) so it
-intercepts both `DomainError` subtypes and unknown exceptions from a single filter. When a
+`ExceptionFilter` decorated with `@Catch()` (catch-all, not `@Catch(DomainError)`). When a
 `DomainError` is thrown by a controller or its dependencies, the filter MUST write an HTTP
 response with the status code equal to `err.statusHint` and the `ErrorResponse` body shape
 defined in ADR-003. The filter MUST NOT re-throw the exception after writing the response.
@@ -43,6 +42,12 @@ defined in ADR-003. The filter MUST NOT re-throw the exception after writing the
 - **WHEN** the HTTP request is processed by the NestJS HTTP app
 - **THEN** the response status SHALL be 409
 - **AND** the response body SHALL match `{ success: false, error: { code: "CONFLICT", message: "Notice already exists", traceId: <string>, timestamp: <iso8601> } }`
+
+#### Scenario: One catch-all filter intercepts both DomainErrors and unknown exceptions
+
+- **GIVEN** `DomainErrorFilter` is decorated with `@Catch()` (catch-all, not `@Catch(DomainError)`)
+- **WHEN** a controller throws either a `DomainError` subtype or an unknown exception
+- **THEN** the filter intercepts both `DomainError` subtypes and unknown exceptions from a single filter
 
 ### Requirement: DomainErrorFilter response includes traceId and timestamp on every error
 
@@ -90,10 +95,15 @@ When an exception that is NOT a `DomainError` subtype reaches the filter's catch
 is a safe generic string. Internal error details and stack traces MUST NOT be included in
 the response body.
 
-Note: `DomainErrorFilter` is decorated with `@Catch()` (catch-all) and internally discriminates
-between `DomainError` subtypes and all other exception types. If it were decorated with
-`@Catch(DomainError)` instead, unknown exceptions would fall through to NestJS's built-in
-`DefaultExceptionFilter`, which returns a response shape that violates the ADR-003 contract.
+#### Scenario: Catch-all decoration keeps unknown exceptions inside the ADR-003 contract
+
+- **GIVEN** `DomainErrorFilter` is decorated with `@Catch()` (catch-all) and internally discriminates
+  between `DomainError` subtypes and all other exception types
+- **WHEN** an exception that is NOT a `DomainError` subtype is thrown
+- **THEN** it reaches `DomainErrorFilter` rather than NestJS's built-in `DefaultExceptionFilter`
+- **AND** if the filter were decorated with `@Catch(DomainError)` instead, unknown exceptions would
+  fall through to NestJS's built-in `DefaultExceptionFilter`, which returns a response shape that
+  violates the ADR-003 contract
 
 #### Scenario: Unknown exception returns 500 with generic message
 
@@ -163,9 +173,7 @@ When the thrown `DomainError` is a `ValidationError` whose `context` has a strin
 property, the filter MUST set `error.details` to exactly `{ field }`. For every other
 `DomainError`, including a `ValidationError` without a string `field`, the `details` field MUST be
 omitted from the response body (not set to `null`), and no `context` value MAY be copied into the
-body as data (in particular no id). The filter MAY still use `context` server-side as translation
-interpolation arguments, so a translated `message` may name the entity type. Non-DomainError branches (`HttpException` structured payloads, `InvalidLocaleTagError`)
-are not affected by this requirement.
+body as data (in particular no id).
 
 #### Scenario: NotFoundError omits details
 
@@ -174,6 +182,8 @@ are not affected by this requirement.
 - **THEN** the response status SHALL be 404
 - **AND** the response body SHALL NOT contain an `error.details` field
 - **AND** the response body SHALL NOT contain `abc-123`
+- **AND** the filter MAY still use `context` server-side as translation interpolation arguments, so
+  a translated `message` may name the entity type
 
 #### Scenario: ValidationError with a field includes only that field
 
@@ -195,6 +205,8 @@ are not affected by this requirement.
   `UnprocessableEntityException` with a structured `details` payload
 - **WHEN** the HTTP request is processed
 - **THEN** `error.details` SHALL contain that structured payload exactly as before
+- **AND** non-DomainError branches (`HttpException` structured payloads, `InvalidLocaleTagError`)
+  are not affected by this requirement
 
 #### Scenario: Concurrent requests do not share details
 

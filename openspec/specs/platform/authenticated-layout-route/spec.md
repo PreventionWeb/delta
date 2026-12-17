@@ -1,4 +1,12 @@
-## ADDED Requirements
+# authenticated-layout-route Specification
+
+## Purpose
+
+Defines the `app/routes/$lang+/_authenticated.tsx` layout route: its loader redirects unauthenticated
+or TOTP-incomplete requests and returns `{ userSession }`, its component renders only `<Outlet />`, and
+it sets how migrated child routes authenticate without `authLoaderWithPerm`.
+
+## Requirements
 
 ### Requirement: Unauthenticated request is redirected to login
 
@@ -49,27 +57,32 @@ additional wrapper elements, headings, or navigation chrome. Global chrome is re
 
 Routes migrated under `_authenticated.tsx` (e.g. `hazardous-event/new`, and others in future
 migrations) MUST remove their own `authLoaderWithPerm` wrapper. Each migrated route's loader
-SHALL be a plain `async` function that accepts standard `LoaderFunctionArgs`.
+SHALL be a plain `async` function that accepts standard `LoaderFunctionArgs`. Routes with
+**a permission check** MUST call `await requireUser(...)` at the top of their own loader before
+the permission check.
 
-React Router v7 runs all matched route loaders concurrently (`Promise.all`). The parent layout
-loader does NOT complete before the child loader starts, and does NOT inject `userSession` into
-child `LoaderFunctionArgs`. Therefore:
+#### Scenario: Parent layout loader neither gates nor feeds child loaders
 
-- Routes with **no permission check** may rely on the layout's redirect for unauthenticated
-  requests; their loaders need not call `requireUser` themselves.
-- Routes with **a permission check** MUST call `await requireUser(...)` at the top of their own
-  loader before the permission check. Without it, an unauthenticated request bypasses the layout
-  redirect, reaches the permission check, and receives a 403 instead of the expected login
-  redirect.
+- **GIVEN** React Router v7 runs all matched route loaders concurrently (`Promise.all`)
+- **WHEN** a request reaches a migrated route nested under `_authenticated.tsx`
+- **THEN** the parent layout loader does NOT complete before the child loader starts, and does
+  NOT inject `userSession` into child `LoaderFunctionArgs`
+- **AND** `userSession` is available to the **component tree** of migrated routes via
+  `useRouteLoaderData("routes/$lang+/_authenticated")` — not via loader args
 
-`userSession` is available to the **component tree** of migrated routes via
-`useRouteLoaderData("routes/$lang+/_authenticated")` — not via loader args.
+#### Scenario: Migrated route without permission check relies on the layout redirect
+
+- **WHEN** an unauthenticated request reaches a migrated route with **no permission check**
+- **THEN** the route may rely on the layout's redirect for unauthenticated requests
+- **AND** its loader need not call `requireUser` itself
 
 #### Scenario: Migrated route with permission check calls requireUser explicitly
 
 - **WHEN** an unauthenticated request reaches a migrated route that performs a permission check
 - **THEN** the route's own loader MUST call `requireUser` before the permission check
 - **AND** the request MUST be redirected to `/:lang/user/login` (not return a 403)
+- **AND** without that call, an unauthenticated request bypasses the layout redirect, reaches the
+  permission check, and receives a 403 instead of the expected login redirect
 
 #### Scenario: Migrated route loader runs without authLoaderWithPerm wrapper
 

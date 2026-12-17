@@ -13,14 +13,8 @@ tenant-filtered set instead of an empty or unverified one.
 `IDivisionRepository.findValidDivisionIds(ids, tenantId, tx?)` MUST resolve a `ReadonlySet<string>`
 containing exactly the `ids` entries present in `division` under `tenantId`, and MUST resolve
 (never reject) for a non-existent id or an empty `ids` array. It MUST accept an optional trailing
-`tx?: Tx` parameter (`Tx` from `app/db.server.ts`), matching the convention established for every
-other port in this codebase. When `tx` is supplied, the lookup MUST execute against that same `tx`,
-not a separate connection, so a caller invoking this method from inside its own already-open
-transaction (e.g. `RecordSpatialObservationUseCase`, when itself nested inside
-`UpdateHazardousEventUseCase`'s open transaction) observes that transaction's own uncommitted
-writes rather than a stale view from a different connection. When `tx` is omitted, behavior is
-unchanged from before this parameter existed — the lookup executes against the module-level
-connection.
+`tx?: Tx` parameter (`Tx` from `app/db.server.ts`). When `tx` is supplied, the lookup MUST execute
+against that same `tx`, not a separate connection; when `tx` is omitted, behavior is unchanged.
 
 #### Scenario: Includes only same-tenant division ids
 
@@ -45,6 +39,12 @@ connection.
 - **WHEN** `findValidDivisionIds([thatDivisionId], tenantId, tx)` is called
 - **THEN** the resolved set MUST include that id — a read via a separate connection would not see
   it; this method MUST NOT use a separate connection when `tx` is supplied
+- **AND** a caller invoking this method from inside its own already-open transaction (e.g.
+  `RecordSpatialObservationUseCase`, when itself nested inside `UpdateHazardousEventUseCase`'s open
+  transaction) therefore observes that transaction's own uncommitted writes rather than a stale
+  view from a different connection
+- **AND** the optional trailing `tx?: Tx` parameter matches the convention established for every
+  other port in this codebase
 
 #### Scenario: Omitting tx leaves existing behavior unchanged
 

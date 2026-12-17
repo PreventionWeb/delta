@@ -86,9 +86,7 @@ perform directory-wide cleanup that removes files it was not explicitly asked to
 `IAttachmentStoragePort.stage()` SHALL write an uploaded file to a temporary, tenant-scoped
 location and return a reference usable by a later `promote()` call. `IAttachmentStoragePort
 .retrieve()` SHALL return the file content for a given `fileKey`. Both are implemented by the
-adapter and covered by this capability's own tests; no production route calls either in this
-change (Hazardous Events' existing upload/view routes remain legacy and unchanged) — a future
-CA-native upload/view route, or a future domain adopting this port, is the first real caller.
+adapter and covered by this capability's own tests.
 
 #### Scenario: A staged file can be promoted using the reference `stage()` returned
 
@@ -100,3 +98,11 @@ CA-native upload/view route, or a future domain adopting this port, is the first
 
 - **WHEN** `retrieve()` is called with the `fileKey` returned by a prior `promote()` call
 - **THEN** the returned content is byte-identical to the file that was promoted
+
+#### Scenario: No production route calls stage() or retrieve() yet
+
+- **GIVEN** Hazardous Events' existing upload/view routes remain legacy and unchanged
+- **WHEN** the production callers of `stage()` and `retrieve()` are inspected
+- **THEN** no production route calls either in this change
+- **AND** a future CA-native upload/view route, or a future domain adopting this port, is the first
+  real caller

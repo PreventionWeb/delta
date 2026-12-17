@@ -1,4 +1,11 @@
-## ADDED Requirements
+# logging-barrel Specification
+
+## Purpose
+
+Defines the `app/shared/logging/index.ts` barrel, which re-exports `ILogger` and `NoOpLogger` by name
+using explicit named exports only.
+
+## Requirements
 
 ### Requirement: ILogger importable from barrel
 

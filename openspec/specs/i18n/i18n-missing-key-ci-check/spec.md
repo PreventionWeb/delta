@@ -1,4 +1,12 @@
-## ADDED Requirements
+# i18n-missing-key-ci-check Specification
+
+## Purpose
+
+Defines `scripts/check-i18n-missing-keys.ts`, a non-blocking report of keys missing from
+`locales/<lang>/<domain>.json` namespace files relative to a reference locale, and the `i18n-key-check`
+GitHub Actions workflow that runs it on pull requests targeting `main` and `dev`.
+
+## Requirements
 
 ### Requirement: Non-blocking missing-key report for namespace locale files
 

@@ -193,11 +193,9 @@ Every `.ts`/`.tsx` file under `app/design-system/components/` SHALL use `lucide-
 ### Requirement: Button primitive renders visual variants matching legacy's button styling
 
 The `Button` component SHALL render as a real, native-button-backed React Aria `Button`,
-supporting a `primary` (filled) variant and an `outline` variant whose resting, hover, and
-focus-visible appearance match legacy's `.mg-button-primary`/`.mg-button-outline` styling
-(design.md Decision 12's token table), a `system` variant reusing legacy's
-`mg-button mg-button-system` classes, a `system-primary` variant reusing
-`mg-button mg-button-primary`, a chrome-less `icon` variant, and `accent`/
+supporting a `primary` (filled) variant and an `outline` variant matching legacy's
+`.mg-button-primary`/`.mg-button-outline` styling, `system` and `system-primary` variants reusing
+legacy's `mg-button` classes, a chrome-less `icon` variant, and `accent`/
 `accent-outline`/`muted-outline` variants for legacy's item-dialog buttons, and SHALL expose the
 standard `disabled` DOM property when disabled.
 
@@ -206,12 +204,16 @@ standard `disabled` DOM property when disabled.
 - **WHEN** `Button` is rendered with `variant="primary"`
 - **THEN** the rendered element is a `<button>` styled with a filled background, matching legacy's
   `.mg-button-primary`
+- **AND** its resting, hover, and focus-visible appearance match legacy's `.mg-button-primary`
+  styling (design.md Decision 12's token table)
 
 #### Scenario: Outline variant renders as a bordered, unfilled button
 
 - **WHEN** `Button` is rendered with `variant="outline"`
 - **THEN** the rendered element is a `<button>` styled with a border and no filled background,
   matching legacy's `.mg-button-outline`
+- **AND** its resting, hover, and focus-visible appearance match legacy's `.mg-button-outline`
+  styling (design.md Decision 12's token table)
 
 #### Scenario: System variant reuses legacy's mg-button-system classes
 
@@ -281,14 +283,16 @@ The `Dialog` component SHALL accept an optional `variant` prop (`"default"` | `"
 `"fullscreen"`). Omitting
 it MUST keep the existing chrome unchanged. `variant="item"` MUST render legacy ContentRepeater's
 "Add new item" dialog look using Tailwind utility classes only (no PrimeReact components or theme
-classes): a viewport-relative fixed width that narrows at smaller breakpoints, a bold title with a
-round close-icon button, and a footer right-aligned below a divider (design.md Decision 14).
+classes), with a viewport-relative fixed width that narrows at smaller breakpoints.
 
 #### Scenario: Item variant keeps a fixed width regardless of content
 
 - **WHEN** `Dialog` is rendered with `variant="item"`
 - **THEN** its panel width comes from viewport-relative width classes, not from its content
 - **AND** the close-icon button's accessible name is the supplied `closeLabel`
+- **AND** the item look has a viewport-relative fixed width that narrows at smaller breakpoints, a
+  bold title with a round close-icon button, and a footer right-aligned below a divider
+  (design.md Decision 14)
 
 ### Requirement: Dialog supports a `variant="fullscreen"` for legacy's whole-viewport Mapper
 
@@ -327,12 +331,9 @@ outside-click dismissal. Omitting the prop (every other caller) keeps today's be
 
 The `Section` component SHALL render a `title`, `children`, and `actions` (e.g. one or more
 `Button`s), inside a grey-background bordered card matching legacy's own `ContentRepeater` section
-chrome (`.content-repeater`/`.content-repeater-caption`, design.md Decision 13) — without depending
-on `ContentRepeater` or any of its per-item-list behavior. The `actions` slot renders **below**
-`children`, in its own row — matching `.content-repeater-actions`' own position as a separate
-block below the table, never beside the caption in the header row. `Section` SHALL have no
-knowledge of what its `children`/`actions` represent; the caller decides the row-table/empty
-content and which action buttons to show.
+chrome — without depending on `ContentRepeater` or any of its per-item-list behavior. The `actions`
+slot renders **below** `children`, in its own row. `Section` SHALL have no knowledge of what its
+`children`/`actions` represent.
 
 #### Scenario: Section renders its title, children, and actions, with actions after children
 
@@ -340,7 +341,10 @@ content and which action buttons to show.
 - **THEN** the title text, the children content, and the actions element are all present in the
   rendered output
 - **AND** the actions element renders after the children content, in a row below it, not beside
-  the title in the header row
+  the title in the header row — matching `.content-repeater-actions`' own position as a separate
+  block below the table, never beside the caption in the header row
+- **AND** `Section` does not choose the row-table/empty content or which action buttons to show;
+  the caller decides them
 
 #### Scenario: Section's background and border match legacy's own section chrome
 
@@ -348,6 +352,8 @@ content and which action buttons to show.
 - **THEN** its container, caption, and actions row carry legacy's own `.content-repeater`,
   `.content-repeater-caption`, and `.content-repeater-actions` classes directly (design.md
   Decision 13), not a re-ported copy of their values
+- **AND** the card is the grey-background bordered chrome of legacy's `ContentRepeater` section
+  (`.content-repeater`/`.content-repeater-caption`, design.md Decision 13)
 
 ### Requirement: MultiSelectCombobox primitive supports filtering, multiple selection, and removable chips
 
@@ -357,20 +363,7 @@ currently-selected option as its own chip with a control to remove it — matchi
 `MultiSelect` (`filter`, `display="chip"`) behavior it replaces (design.md Decision 12).
 
 Its input SHALL be a `combobox` with an open/closed option list, as legacy's `MultiSelect` opens
-a panel:
-
-- A click, typing or ArrowDown SHALL open the list, showing every option not yet selected; typing
-  narrows it. A second ArrowDown SHALL move focus into the list. A disabled component SHALL never
-  open.
-- `aria-expanded` SHALL be true, and `aria-controls` SHALL name the list, only while the list shows.
-- After a pick, focus SHALL return to the input and the list SHALL stay open with the remaining
-  options.
-- Escape SHALL close a showing list only, return focus to the input, and not reach an enclosing
-  handler (such as a dialog); with no list showing, Escape SHALL pass through.
-- Tab, or a click outside the component once it completes, SHALL close the list. The list SHALL
-  NOT close on blur, so content below it never moves between mouse-down and mouse-up.
-- A pick within 500 ms of the click that opened the list SHALL be ignored, so a double-click cannot
-  pick an option; typing clears this guard.
+a panel.
 
 #### Scenario: Typing filters the option list case-insensitively
 
@@ -394,12 +387,25 @@ a panel:
 
 - **WHEN** the user clicks the input
 - **THEN** every unselected option MUST be listed and `aria-expanded` MUST be `"true"`
+- **AND** a click, typing or ArrowDown SHALL open the list, showing every option not yet selected;
+  typing narrows it
+- **AND** `aria-expanded` SHALL be true, and `aria-controls` SHALL name the list, only while the
+  list shows
+
+#### Scenario: A disabled component never opens its list
+
+- **GIVEN** `MultiSelectCombobox` is disabled
+- **WHEN** the user clicks the input, types, or presses ArrowDown
+- **THEN** the list SHALL NOT open — a disabled component SHALL never open
 
 #### Scenario: A keyboard pick keeps focus on the input
 
 - **WHEN** the user presses ArrowDown twice and then Enter
 - **THEN** the first option MUST be selected, focus MUST be on the input, and the remaining
   options MUST still be listed
+- **AND** a second ArrowDown SHALL move focus into the list
+- **AND** after a pick, focus SHALL return to the input and the list SHALL stay open with the
+  remaining options
 
 #### Scenario: Escape closes only a showing list
 
@@ -408,17 +414,24 @@ a panel:
 - **THEN** the list MUST close, focus MUST be on the input, and the outer handler MUST NOT receive
   the key
 - **AND** a second Escape, with no list showing, MUST reach the outer handler
+- **AND** Escape SHALL close a showing list only, return focus to the input, and not reach an
+  enclosing handler (such as a dialog); with no list showing, Escape SHALL pass through
 
 #### Scenario: Tab or a completed outside click closes the list
 
 - **WHEN** the user presses Tab with the list showing
 - **THEN** the list MUST close and focus MUST move to the next control, not into the list
 - **AND** a mouse press outside MUST leave the list in place until the press is released
+- **AND** Tab, or a click outside the component once it completes, SHALL close the list
+- **AND** the list SHALL NOT close on blur, so content below it never moves between mouse-down and
+  mouse-up
 
 #### Scenario: A double-click on the input picks nothing
 
 - **WHEN** the user clicks the input and clicks an option within 500 ms
 - **THEN** no option MUST be selected
+- **AND** a pick within 500 ms of the click that opened the list SHALL be ignored, so a
+  double-click cannot pick an option; typing clears this guard
 
 ### Requirement: DELTA Design System v0.7.2 React Aria UI primitives use semantic tokens only
 

@@ -1,4 +1,11 @@
-## ADDED Requirements
+# ilogger-port Specification
+
+## Purpose
+
+Defines the `ILogger` logging port in `app/shared/logging/ILogger.ts`: exactly four methods (`info`,
+`warn`, `error`, `debug`), each taking a single `Record<string, unknown>` argument and returning `void`.
+
+## Requirements
 
 ### Requirement: ILogger interface shape
 
