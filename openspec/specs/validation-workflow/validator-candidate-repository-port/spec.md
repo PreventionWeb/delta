@@ -15,10 +15,15 @@ review, DIP finding — the fallback business rule does not belong in the infras
 
 `IValidatorCandidateRepository.findByRole(tenantId, role, excludingUserId)` SHALL resolve the set of
 users holding `role` (`"data-validator"` or `"admin"`) for `tenantId`, excluding the user identified
-by `excludingUserId`, mirroring legacy's `getUserCountryAccountsWithValidatorRole` /
-`getUserCountryAccountsWithAdminRole` calls and their own exclusion of the current user (`new.tsx`
-lines 67-84). `findByRole` SHALL NOT apply any fallback between roles — it resolves exactly the
+by `excludingUserId`. `findByRole` SHALL NOT apply any fallback between roles — it resolves exactly the
 role it is called with, nothing else.
+
+#### Scenario: findByRole mirrors legacy's role lookups
+
+- **WHEN** `findByRole(tenantId, role, excludingUserId)` is called
+- **THEN** it mirrors legacy's `getUserCountryAccountsWithValidatorRole` /
+  `getUserCountryAccountsWithAdminRole` calls and their own exclusion of the current user
+  (`new.tsx` lines 67-84)
 
 #### Scenario: Validators for the tenant are returned, excluding the acting user
 
@@ -57,13 +62,19 @@ role it is called with, nothing else.
 ### Requirement: findReturnAssignees returns the tenant's non-viewer users, excluding the acting user
 
 `IValidatorCandidateRepository.findReturnAssignees(tenantId, excludingUserId)` SHALL resolve the
-users who can be picked in the Return dialog's "Notify" list, matching legacy
-`getReturnAssigneeUsers` (`app/db/queries/userCountryAccountsRepository.ts`). A user MUST be
-included only when they have a `user_country_accounts` row for `tenantId` whose role is not
-`data-viewer` (a row with a null role is excluded, as by SQL `<>`), and their email is verified.
-The user whose id equals `excludingUserId` MUST be excluded. Results MUST be ordered by first name,
-then last name, and each MUST carry `id`, `firstName`, `lastName` and `email`. A user who belongs
-to another tenant only MUST NOT appear.
+users who can be picked in the Return dialog's "Notify" list. A user MUST be
+included only when they have a `user_country_accounts` row for `tenantId` whose role is set and is
+not `data-viewer` (a null role is excluded, as by SQL `<>`), and their email is verified.
+The user whose id equals `excludingUserId` MUST be excluded.
+
+#### Scenario: Return assignees are tenant-only, ordered by name, with their contact fields
+
+- **WHEN** `findReturnAssignees(tenantId, excludingUserId)` resolves
+- **THEN** results MUST be ordered by first name, then last name, and each MUST carry `id`,
+  `firstName`, `lastName` and `email`
+- **AND** a user who belongs to another tenant only MUST NOT appear
+- **AND** the result matches legacy `getReturnAssigneeUsers`
+  (`app/db/queries/userCountryAccountsRepository.ts`)
 
 #### Scenario: Collectors, validators and admins of the tenant are returned, viewers are not
 

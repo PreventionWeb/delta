@@ -30,24 +30,43 @@ NestJS, or Remix module — only from
 `INotificationPort.notify(notification: WorkflowActionNotification): Promise<void>` MUST
 be declared on the interface. `WorkflowActionNotification` is a discriminated union on
 `action` (`'submit-validation' | 'validate' | 'publish' | 'return'`), mirroring
-`ProcessWorkflowActionCommand`'s own shape — refined to this shape during gate 5's SOLID
-review (ISP finding), superseding this requirement's earlier flat-interface-with-optional-fields
-framing; see design.md Decision 1's update note. Every branch MUST carry the base fields
-`instanceId`, `entityId`, `entityType`, `action`, `fromStatus`, `toStatus`, `actingUserId`,
-`occurredAt`, and `submittedByUserId` (`string | null`, always present — sourced from the
-saved `WorkflowInstance`'s own `submittedByUserId`, never reloaded from an entity-type-specific
-table). The `"submit-validation"` branch MUST additionally carry `validatorUserIds`,
-`recordDisplayName`, `recordDate` (all required on that branch). The `"return"` branch MUST
-additionally carry `rejectionComments` (required) and MAY carry `assigneeUserIds` (optional).
-The `"validate"` and `"publish"` branches carry no additional fields — accessing any of the
-five action-specific fields on either of those branches, or `rejectionComments`/`assigneeUserIds`
-on `"submit-validation"`, or `validatorUserIds`/`recordDisplayName`/`recordDate` on `"return"`,
-MUST be a compile error, not merely an `undefined` runtime value. The type MUST NOT include a
-pre-resolved recipient object, name, or email address (e.g. no `recipientEmail`/`notifiedUserName`
-field) — resolving a user id to a deliverable email/name stays an adapter's responsibility. An
-id list (`validatorUserIds`/`assigneeUserIds`) is not itself a resolved recipient: it is the
-same caller-supplied identifier list the legacy services this port replaces receive as request
-form data, with no persisted source anywhere in this bounded context.
+`ProcessWorkflowActionCommand`'s own shape. Every branch MUST carry the base fields, plus only its
+own action-specific fields. The type MUST NOT include a pre-resolved recipient object, name, or
+email address.
+
+#### Scenario: Every branch carries the base fields
+
+- **WHEN** any branch of `WorkflowActionNotification` is constructed
+- **THEN** it MUST carry the base fields `instanceId`, `entityId`, `entityType`, `action`,
+  `fromStatus`, `toStatus`, `actingUserId`, `occurredAt`, and `submittedByUserId`
+  (`string | null`, always present — sourced from the saved `WorkflowInstance`'s own
+  `submittedByUserId`, never reloaded from an entity-type-specific table)
+
+#### Scenario: Each branch carries exactly its own action-specific fields
+
+- **WHEN** a `WorkflowActionNotification` value is type-checked
+- **THEN** the `"submit-validation"` branch MUST additionally carry `validatorUserIds`,
+  `recordDisplayName`, `recordDate` (all required on that branch)
+- **AND** the `"return"` branch MUST additionally carry `rejectionComments` (required) and MAY
+  carry `assigneeUserIds` (optional)
+- **AND** the `"validate"` and `"publish"` branches carry no additional fields — accessing any of
+  the five action-specific fields on either of those branches, or
+  `rejectionComments`/`assigneeUserIds` on `"submit-validation"`, or
+  `validatorUserIds`/`recordDisplayName`/`recordDate` on `"return"`, MUST be a compile error, not
+  merely an `undefined` runtime value
+- **AND** this discriminated-union shape was refined during gate 5's SOLID review (ISP finding),
+  superseding this requirement's earlier flat-interface-with-optional-fields framing; see
+  design.md Decision 1's update note
+
+#### Scenario: The payload carries user ids, never a resolved recipient
+
+- **WHEN** the `WorkflowActionNotification` type is inspected
+- **THEN** it MUST NOT include a pre-resolved recipient object, name, or email address (e.g. no
+  `recipientEmail`/`notifiedUserName` field) — resolving a user id to a deliverable email/name
+  stays an adapter's responsibility
+- **AND** an id list (`validatorUserIds`/`assigneeUserIds`) is not itself a resolved recipient: it
+  is the same caller-supplied identifier list the legacy services this port replaces receive as
+  request form data, with no persisted source anywhere in this bounded context
 
 #### Scenario: TypeScript compilation succeeds
 

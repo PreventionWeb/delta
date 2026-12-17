@@ -116,14 +116,7 @@ the same singletons `WORKFLOW_REPOSITORY`/`NOTIFICATION_PORT` resolve to.
 `GetWorkflowInstanceByEntityUseCase`, `ListWorkflowInstancesByEntityIdsUseCase`,
 `FindValidatorCandidatesUseCase`, `ApplyImportedWorkflowStatusUseCase` and
 `FindReturnAssigneesUseCase`. Neither `WORKFLOW_REPOSITORY` nor `NOTIFICATION_PORT` MUST appear in
-`exports` — every cross-domain consumer depends on one of these eight use cases, never on either
-adapter directly. (The list was already seven in code before this change; this brings the
-requirement up to date and adds `FindReturnAssigneesUseCase`.) (This widens the exported-use-case list from the original Decision
-4 above, which named only `ProcessWorkflowActionUseCase`; the "neither token is
-exported" half of that decision is otherwise unchanged. An earlier version of
-`ca-hazardous-events-module` exported `WORKFLOW_REPOSITORY` directly for
-`HazardousEventsModule`'s own use — that export was reverted; see
-`hazardous-events-module-wiring`'s own spec for why.)
+`exports`.
 
 #### Scenario: Importing module cannot resolve WORKFLOW_REPOSITORY directly
 
@@ -151,6 +144,15 @@ exported" half of that decision is otherwise unchanged. An earlier version of
   `FindValidatorCandidatesUseCase`, `ApplyImportedWorkflowStatusUseCase` and
   `FindReturnAssigneesUseCase` (eight entries; the scenario title is kept for delta continuity)
 - **AND** `exports` does not contain `WORKFLOW_REPOSITORY` or `NOTIFICATION_PORT`
+- **AND** every cross-domain consumer depends on one of these eight use cases, never on either
+  adapter directly
+- **AND** the list was already seven in code before this change; this brings the requirement up to
+  date and adds `FindReturnAssigneesUseCase`
+- **AND** this widens the exported-use-case list from the original Decision 4 above, which named
+  only `ProcessWorkflowActionUseCase`; the "neither token is exported" half of that decision is
+  otherwise unchanged. An earlier version of `ca-hazardous-events-module` exported
+  `WORKFLOW_REPOSITORY` directly for `HazardousEventsModule`'s own use — that export was reverted;
+  see `hazardous-events-module-wiring`'s own spec for why
 
 ### Requirement: InitializeWorkflowInstanceUseCase is resolvable from ValidationWorkflowModule
 

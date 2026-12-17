@@ -1,6 +1,7 @@
 # validation-workflow-schema Specification
 
 ## Purpose
+
 Defines the persisted shape of the generic, cross-entity (HE/DE/DR) validation workflow —
 `workflow_instance`, `workflow_history`, and `workflow_notification` — that later domain and
 use-case layers (Phase 3a/4a) build on. This spec covers schema-level observable behaviour
@@ -11,15 +12,22 @@ only: what a direct insert/query against these tables must accept or reject.
 ### Requirement: `workflow_instance` table shape and constraints
 
 The `workflow_instance` table MUST persist one row per validation-tracked entity, with columns
-`id` (UUID primary key), `entity_id` (UUID, not null, not a foreign key), `entity_type`
-(`'HE'|'DE'|'DR'`, not null), `status`
-(`'DRAFT'|'SUBMITTED'|'REVISION_REQUESTED'|'APPROVED'|'REJECTED'|'PUBLISHED'`, not null), a
-symmetric attribution + timestamp pair for each of the four transitions —
-`submitted_by_user_id`/`submitted_at`, `validated_by_user_id`/`validated_at`,
-`approved_by_user_id`/`approved_at`, `published_by_user_id`/`published_at` (each `*_by_user_id`
-a nullable UUID FK to `user.id`, each `*_at` a nullable TIMESTAMPTZ) — `created_at`
-(TIMESTAMPTZ, not null), `updated_at` (TIMESTAMPTZ, not null). The table MUST NOT carry a
+`id`, `entity_id`, `entity_type`, `status`, a symmetric attribution + timestamp pair for each of
+the four transitions, `created_at` and `updated_at`, each typed and constrained as in the
+"workflow_instance column definitions" scenario. The table MUST NOT carry a
 `country_accounts_id` column.
+
+#### Scenario: workflow_instance column definitions
+
+- **WHEN** the `workflow_instance` table definition is inspected
+- **THEN** its columns MUST be `id` (UUID primary key), `entity_id` (UUID, not null, not a foreign
+  key), `entity_type` (`'HE'|'DE'|'DR'`, not null), `status`
+  (`'DRAFT'|'SUBMITTED'|'REVISION_REQUESTED'|'APPROVED'|'REJECTED'|'PUBLISHED'`, not null), a
+  symmetric attribution + timestamp pair for each of the four transitions —
+  `submitted_by_user_id`/`submitted_at`, `validated_by_user_id`/`validated_at`,
+  `approved_by_user_id`/`approved_at`, `published_by_user_id`/`published_at` (each
+  `*_by_user_id` a nullable UUID FK to `user.id`, each `*_at` a nullable TIMESTAMPTZ) —
+  `created_at` (TIMESTAMPTZ, not null), `updated_at` (TIMESTAMPTZ, not null)
 
 #### Scenario: Insert a valid workflow instance
 
@@ -118,11 +126,18 @@ nullable).
 ### Requirement: `workflow_notification` table shape and constraints
 
 The `workflow_notification` table MUST persist one row per notification associated with a
-workflow instance, with columns `id` (UUID primary key), `instance_id` (UUID, not null, FK to
-`workflow_instance.id`, cascade delete), `notified_user_id` (UUID, not null, FK to `user.id`
-— the recipient), `notified_by_user_id` (UUID, nullable, FK to `user.id` — who or what
-triggered the notification), `notified_at` (TIMESTAMPTZ, nullable, no DB-level default),
-`notification_message` (text, nullable), `channel` (text, nullable, unconstrained value set).
+workflow instance, with columns `id`, `instance_id`, `notified_user_id`, `notified_by_user_id`,
+`notified_at`, `notification_message` and `channel`, each typed and constrained as in the
+"workflow_notification column definitions" scenario.
+
+#### Scenario: workflow_notification column definitions
+
+- **WHEN** the `workflow_notification` table definition is inspected
+- **THEN** its columns MUST be `id` (UUID primary key), `instance_id` (UUID, not null, FK to
+  `workflow_instance.id`, cascade delete), `notified_user_id` (UUID, not null, FK to `user.id`
+  — the recipient), `notified_by_user_id` (UUID, nullable, FK to `user.id` — who or what
+  triggered the notification), `notified_at` (TIMESTAMPTZ, nullable, no DB-level default),
+  `notification_message` (text, nullable), `channel` (text, nullable, unconstrained value set)
 
 #### Scenario: Insert a notification with delivery already recorded
 

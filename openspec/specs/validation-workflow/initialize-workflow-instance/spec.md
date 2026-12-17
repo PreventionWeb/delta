@@ -54,11 +54,8 @@ block gets this write inside the same transaction.
 `workflow_instance` has a unique index on `(entity_id, entity_type)`
 (`ca-validation-workflow-module`, archived). `InitializeWorkflowInstanceUseCase` SHALL
 perform no existence check of its own before inserting — it MUST rely entirely on this
-constraint. Two concurrent `execute()` calls for the *same* `entityId`/`entityType`
-therefore behave exactly as the repository's own insert behaviour, not as a no-op:
-`IWorkflowRepository.insert()`'s own contract ("first-time persistence only — never
-updates an existing row") is exactly the property that makes this scenario deterministic
-without the use case adding any locking of its own.
+constraint. Two concurrent `execute()` calls for the _same_ `entityId`/`entityType`
+therefore behave exactly as the repository's own insert behaviour, not as a no-op.
 
 #### Scenario: Two concurrent calls for the same entity — one commits, the other rejects with the constraint violation
 
@@ -70,6 +67,7 @@ without the use case adding any locking of its own.
 - **AND** the other call's returned promise rejects with the underlying unique-constraint
   violation, surfaced unmodified — never silently swallowed or converted into a successful
   no-op
+- **AND** `IWorkflowRepository.insert()`'s own contract ("first-time persistence only — never updates an existing row") is exactly the property that makes this scenario deterministic without the use case adding any locking of its own
 
 #### Scenario: Two concurrent calls for different entities both succeed independently
 
