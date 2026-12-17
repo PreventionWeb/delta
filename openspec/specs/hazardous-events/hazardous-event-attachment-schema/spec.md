@@ -13,10 +13,10 @@ Non-Goals in design.md).
 
 The `hazardous_event_attachment` table MUST store `id`, `hazardous_event_id`, `title`, `type`
 (`"File"` or `"Link"`), `url`, `tag`, `file_key`, `file_name`, `file_type`, `file_size`,
-`created_at`, and `updated_at` for each attachment row. `title` MUST be not-null (an empty
-string is a valid value). `type` MUST be not-null. `url`, `tag`, `file_key`, `file_name`,
-`file_type`, and `file_size` MUST be nullable — which of them is populated depends on `type`
-(see "Attachment field population matches its type").
+`created_at`, and `updated_at` for each attachment row. `title` MUST be not-null. `type` MUST
+be not-null. `url`, `tag`, `file_key`, `file_name`, `file_type`, and `file_size` MUST be
+nullable — which of them is populated depends on `type` (see "Attachment field population
+matches its type").
 
 #### Scenario: Insert a valid attachment
 
@@ -40,6 +40,11 @@ string is a valid value). `type` MUST be not-null. `url`, `tag`, `file_key`, `fi
 
 - **WHEN** a row is inserted with `tag` set to a JSON array of `{id, name}`-shaped objects
 - **THEN** the insert succeeds and `tag` is readable back as the same array of objects
+
+#### Scenario: An empty title is valid
+
+- **WHEN** a row is inserted with `title = ''` and every other column valid
+- **THEN** the insert MUST succeed, since an empty string is a valid `title` value
 
 #### Scenario: title is required
 

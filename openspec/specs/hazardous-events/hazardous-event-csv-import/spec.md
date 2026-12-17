@@ -50,24 +50,26 @@ from or written to (OD-2). This reverses the three 0e characterization bugs on t
 
 ### Requirement: Existing legacy CSV files and templates are accepted
 
-The header SHALL be validated against the column contract in design.md D3. The import:
+The header SHALL be validated against the column contract in design.md D3, as given in "The
+column contract". Header matching SHALL be exact and case-sensitive, with surrounding whitespace
+trimmed. A duplicated header MUST give `duplicate_column`.
 
-- SHALL accept every legacy `fieldsDefApi` column: `parent`, `hipHazardId`, `hipClusterId`,
-  `hipTypeId`, `approvalStatus`, `nationalSpecification`, `startDate`, `endDate`, `description`,
-  `chainsExplanation`, `magnitude`, `spatialFootprint`, `attachments`, `recordOriginator`,
-  `hazardousEventStatus`, `dataSource`, `apiImportId` and `countryAccountsId`, plus `id` in update
-  mode;
-- SHALL accept the optional columns `specificHazardId`, `specificHazardLocalName` and
-  `specificHazardNationalName`;
-- SHALL accept and report as ignored the read-only columns of the legacy export header
+#### Scenario: The column contract
+
+- **WHEN** any file's header is validated
+- **THEN** the import SHALL accept every legacy `fieldsDefApi` column: `parent`, `hipHazardId`,
+  `hipClusterId`, `hipTypeId`, `approvalStatus`, `nationalSpecification`, `startDate`, `endDate`,
+  `description`, `chainsExplanation`, `magnitude`, `spatialFootprint`, `attachments`,
+  `recordOriginator`, `hazardousEventStatus`, `dataSource`, `apiImportId` and `countryAccountsId`,
+  plus `id` in update mode
+- **AND** it SHALL accept the optional columns `specificHazardId`, `specificHazardLocalName` and
+  `specificHazardNationalName`
+- **AND** it SHALL accept and report as ignored the read-only columns of the legacy export header
   (`updatedAt`, `createdAt`, `createdByUserId`, `updatedByUserId`, `submittedByUserId`,
   `submittedAt`, `validatedByUserId`, `validatedAt`, `publishedByUserId`, `publishedAt`,
-  `status`), as well as `countryAccountsId`, and `id` in upsert mode;
-- MUST reject any other column, and `id` in create mode, with the file-level error
-  `unknown_column` naming the column, before any write.
-
-Header matching SHALL be exact and case-sensitive, with surrounding whitespace trimmed. A
-duplicated header MUST give `duplicate_column`.
+  `status`), as well as `countryAccountsId`, and `id` in upsert mode
+- **AND** it MUST reject any other column, and `id` in create mode, with the file-level error
+  `unknown_column` naming the column, before any write
 
 #### Scenario: A legacy template file imports unchanged
 
@@ -94,17 +96,27 @@ duplicated header MUST give `duplicate_column`.
 
 ### Requirement: Every row is validated before any write, and errors give line and column
 
-The import SHALL map and validate every data row before the first write. That covers the mode
-keys, required cells (design.md D3), the `YYYY`/`YYYY-MM`/`YYYY-MM-DD` date format (ADR-002),
-the enums `hazardousEventStatus` and `approvalStatus`, the UUID format of `id`,
-`specificHazardId` and `parent`, HIP resolution (D13), the role rule for non-draft statuses (D12), and duplicate keys within the file.
+The import SHALL map and validate every data row before the first write, covering the checks
+given in "What row validation covers". If any row fails, nothing SHALL be written, and the result
+SHALL list each failure as `{ line, column?, code, value? }`. The result SHALL carry at most 200
+errors (file errors first, then row errors in line order) and `errorCount`, the total found.
 
-If any row fails, nothing SHALL be written, and the result SHALL list each failure as
-`{ line, column?, code, value? }`. `line` is the 1-based physical line, so the header is line 1.
-`value` is echoed only for user-supplied cells, untranslated (ADR-008), and truncated to 100
-characters. An echoed `column` is also truncated to 100 characters. The result SHALL carry at
-most 200 errors (file errors first, then row errors in line order) and `errorCount`, the total
-found; the page summarises `errorCount` and says how many are not listed (`…and N more`).
+#### Scenario: What row validation covers
+
+- **WHEN** any file's rows are validated
+- **THEN** that validation SHALL cover the mode keys, required cells (design.md D3), the
+  `YYYY`/`YYYY-MM`/`YYYY-MM-DD` date format (ADR-002), the enums `hazardousEventStatus` and
+  `approvalStatus`, the UUID format of `id`, `specificHazardId` and `parent`, HIP resolution (D13),
+  the role rule for non-draft statuses (D12), and duplicate keys within the file
+
+#### Scenario: How each listed failure reads
+
+- **WHEN** the result lists failures
+- **THEN** `line` is the 1-based physical line, so the header is line 1
+- **AND** `value` is echoed only for user-supplied cells, untranslated (ADR-008), and truncated to
+  100 characters
+- **AND** an echoed `column` is also truncated to 100 characters
+- **AND** the page summarises `errorCount` and says how many are not listed (`…and N more`)
 
 #### Scenario: A file with more than 200 errors is bounded
 
@@ -132,17 +144,20 @@ found; the page summarises `errorCount` and says how many are not listed (`…an
 ### Requirement: Legacy HIP ids resolve to the CA taxonomy
 
 `hipHazardId` SHALL resolve to the `specific_hazard` whose `source_ref_id` equals it, through
-`ISpecificHazardTaxonomyRepository.findBySourceRefIds` (design.md D13). The following outcomes
-apply:
+`ISpecificHazardTaxonomyRepository.findBySourceRefIds` (design.md D13). The outcomes given in
+"HIP resolution outcomes" apply.
 
-- An unknown `hipHazardId` MUST give `not_found`.
-- A `hipClusterId` or `hipTypeId` that is not an ancestor of the resolved hazard MUST give
-  `hip_mismatch` (NOD-5).
-- An optional `specificHazardId` SHALL be used directly. When HIP ids are also present they MUST
-  resolve to the same entry, or the row gives `hip_mismatch`.
-- A row with neither, or with only `hipTypeId`/`hipClusterId`, MUST give
-  `specific_hazard_required` on the create path (NOD-6). On update, an absent hazard leaves the
-  hazard unchanged.
+#### Scenario: HIP resolution outcomes
+
+- **WHEN** any row's hazard cells are resolved
+- **THEN** an unknown `hipHazardId` MUST give `not_found`
+- **AND** a `hipClusterId` or `hipTypeId` that is not an ancestor of the resolved hazard MUST give
+  `hip_mismatch` (NOD-5)
+- **AND** an optional `specificHazardId` SHALL be used directly; when HIP ids are also present they
+  MUST resolve to the same entry, or the row gives `hip_mismatch`
+- **AND** a row with neither, or with only `hipTypeId`/`hipClusterId`, MUST give
+  `specific_hazard_required` on the create path (NOD-6); on update, an absent hazard leaves the
+  hazard unchanged
 
 #### Scenario: A HIP hazard id becomes the matching specific hazard
 
@@ -162,21 +177,25 @@ apply:
 
 ### Requirement: Legacy approval status maps to the CA workflow status
 
-On the create path, `approvalStatus` SHALL map as follows. An empty value or `draft` gives DRAFT
-with no transition. Otherwise `ApplyImportedWorkflowStatusUseCase` runs inside the import
-transaction:
+On the create path, `approvalStatus` SHALL map as given in "How `approvalStatus` maps on
+create". A non-draft value from a user who is not an admin MUST give `status_not_permitted` in the
+validation phase (NOD-2). The import MUST NOT send any notification or create any validator
+assignment (NOD-3). The importing user and the import time SHALL be recorded as the actor and time
+of every attribution pair the status requires (NOD-1).
 
-- `waiting-for-validation` gives SUBMITTED;
-- `needs-revision` gives REVISION_REQUESTED;
-- `validated` gives APPROVED;
-- `published` gives PUBLISHED.
+#### Scenario: How `approvalStatus` maps on create
 
-Any other value MUST give `invalid_enum`. A non-draft value from a user who is not an admin MUST
-give `status_not_permitted` in the validation phase (NOD-2). The import MUST NOT send any
-notification or create any validator assignment (NOD-3). The importing user and the import time
-SHALL be recorded as the actor and time of every attribution pair the status requires (NOD-1).
+- **WHEN** any create-path row is mapped
+- **THEN** an empty value or `draft` SHALL give DRAFT with no transition
+- **AND** otherwise `ApplyImportedWorkflowStatusUseCase` SHALL run inside the import transaction,
+  and `waiting-for-validation` SHALL give SUBMITTED; `needs-revision` SHALL give
+  REVISION_REQUESTED; `validated` SHALL give APPROVED; `published` SHALL give PUBLISHED
+- **AND** any other value MUST give `invalid_enum`
 
-On an existing event, the status rules of NOD-4 apply (design.md D12).
+#### Scenario: Status on an existing event
+
+- **WHEN** a row targets an existing event
+- **THEN** the status rules of NOD-4 apply (design.md D12)
 
 #### Scenario: A published source record arrives published
 
@@ -219,38 +238,54 @@ On an existing event, the status rules of NOD-4 apply (design.md D12).
 ### Requirement: Re-importing unchanged data is idempotent
 
 On update and on an upsert match, a row SHALL be skipped and counted as `unchanged` when every
-supplied cell equals the value the `csv-export` route would write for that event today. That
-comparison uses the export projection (`findExportRows`) with the same formatting, so legacy
-fallback values (NOD-9) compare equal too. The read-only columns are left out.
+supplied cell equals the value the `csv-export` route would write for that event today, compared
+as given in "How cells are compared". The check SHALL run **before** the `not_migrated`,
+status-aware, status-permission, HIP, `parent`, footprint and attachment content rules (NOD-4). An
+unchanged row therefore never fails those rules. Nothing SHALL be written for it.
 
-`spatialFootprint` and `attachments` compare by content, not text:
+#### Scenario: How cells are compared
 
-- a footprint compares its geometries as a multiset and its division ids as a set, at PostGIS
-  output precision, with a 2D position padded with Z=0 when another position of the same geometry
-  has Z (as PostGIS stores it);
-- attachments compare as a multiset of `(type, title, url or file key, staged, tag)`, ignoring item ids
-  and order;
-- an empty cell, or an absent column, is not supplied, so it is never a change (design.md OD-2).
+- **WHEN** any update or upsert-match row is checked for a change
+- **THEN** the comparison uses the export projection (`findExportRows`) with the same formatting,
+  so legacy fallback values (NOD-9) compare equal too
+- **AND** the read-only columns are left out
+- **AND** `spatialFootprint` and `attachments` compare by content, not text: a footprint compares
+  its geometries as a multiset and its division ids as a set, at PostGIS output precision, with a
+  2D position padded with Z=0 when another position of the same geometry has Z (as PostGIS stores
+  it); attachments compare as a multiset of `(type, title, url or file key, staged, tag)`,
+  ignoring item ids and order
+- **AND** an empty cell, or an absent column, is not supplied, so it is never a change (design.md
+  OD-2)
+- **AND** valid UUID cells (`id`, `parent`, `specificHazardId`) compare in lower case
+- **AND** an unchanged `parent` is not re-sent, so the stored link and its explanation stay as
+  they are
 
-On a migrated event, the four hazard columns (`hipHazardId`, `hipClusterId`, `hipTypeId`,
-`specificHazardId`) compare as one value: the row's resolved specific hazard against the stored
-one, so empty or partial HIP cells are not a change. A row whose hazard cells fail to resolve is
-a change when a supplied cell differs, so its error is reported. On an unmigrated event the
-supplied hazard cells compare with the exported legacy values. On either, `hipClusterId`/
-`hipTypeId` cells count only when a `hipHazardId` or `specificHazardId` cell is non-empty, since
-they alone never change the hazard. Valid UUID cells (`id`, `parent`, `specificHazardId`)
-compare in lower case. An unchanged `parent` is not re-sent, so the stored link and its
-explanation stay as they are.
+#### Scenario: How the four hazard columns are compared
 
-The check SHALL run **before** the `not_migrated`, status-aware, status-permission, HIP,
-`parent`, footprint and attachment content rules (NOD-4). An unchanged row therefore never fails
-those rules. Nothing SHALL be written for it: no `updated_at` change, no audit row, no new
-spatial observation, no attachment rewrite and no file deletion.
+- **WHEN** any update or upsert-match row is checked for a change
+- **THEN** on a migrated event, the four hazard columns (`hipHazardId`, `hipClusterId`,
+  `hipTypeId`, `specificHazardId`) compare as one value: the row's resolved specific hazard
+  against the stored one, so empty or partial HIP cells are not a change
+- **AND** a row whose hazard cells fail to resolve is a change when a supplied cell differs, so
+  its error is reported
+- **AND** on an unmigrated event the supplied hazard cells compare with the exported legacy values
+- **AND** on either, `hipClusterId`/`hipTypeId` cells count only when a `hipHazardId` or
+  `specificHazardId` cell is non-empty, since they alone never change the hazard
 
-Before any comparison or mapping, one leading `'` SHALL be removed from a cell whose remainder
-starts with zero or more `'` and then a formula-guarded character (`=`, `+`, `-`, `@`, tab, CR,
-LF, or full-width `＝ ＋ － ＠`). This reverses the export guard (NOD-13), which also guards
-cells that start with such a quote run, so the strip always removes exactly one guard.
+#### Scenario: An unchanged row writes nothing
+
+- **WHEN** a row is counted as `unchanged`
+- **THEN** nothing SHALL be written for it: no `updated_at` change, no audit row, no new spatial
+  observation, no attachment rewrite and no file deletion
+
+#### Scenario: One formula guard is stripped from every cell first
+
+- **WHEN** any cell is read, before any comparison or mapping
+- **THEN** one leading `'` SHALL be removed from a cell whose remainder starts with zero or more
+  `'` and then a formula-guarded character (`=`, `+`, `-`, `@`, tab, CR, LF, or full-width
+  `＝ ＋ － ＠`)
+- **AND** this reverses the export guard (NOD-13), which also guards cells that start with such a
+  quote run, so the strip always removes exactly one guard
 
 #### Scenario: Re-running the onboarding file changes nothing
 
@@ -291,10 +326,15 @@ following rules apply:
 - An unknown or other-tenant parent MUST give `not_found`.
 - A cycle, including a self-reference, MUST give `conflict`.
 - A parent that starts after the event MUST give `cause_after_effect`, on create and on update.
-- An empty `parent` on update SHALL clear the link. An absent column leaves the link unchanged.
-- A `parent` that differs from the exported value, on an event with more than one cause link,
-  MUST give `parent_multiple_causes` on column `parent`, and no cause link is changed. An
-  unchanged `parent` on such an event is not an error.
+
+#### Scenario: `parent` on an update: clearing and several causes
+
+- **WHEN** a row updates an existing event
+- **THEN** an empty `parent` on update SHALL clear the link, and an absent column leaves the link
+  unchanged
+- **AND** a `parent` that differs from the exported value, on an event with more than one cause
+  link, MUST give `parent_multiple_causes` on column `parent`, and no cause link is changed
+- **AND** an unchanged `parent` on such an event is not an error
 
 #### Scenario: A parent from the same tenant links the event
 
@@ -330,9 +370,14 @@ The import SHALL support the modes `create`, `update` and `upsert`. Any other va
   absent column leaves the field unchanged. A present but empty optional cell clears the field. A
   present but empty required cell gives `required`. A present `apiImportId` that differs from the
   stored one gives `api_import_id_immutable`.
-- **Upsert:** each row MUST have `apiImportId`. The import looks it up with
-  `IHazardousEventRepository.findIdByApiImportId(apiImportId, tenantId, tx)`. A match is updated;
-  otherwise a new event is created.
+
+#### Scenario: Upsert-mode semantics
+
+- **WHEN** an upsert-mode file is imported
+- **THEN** each row MUST have `apiImportId`
+- **AND** the import looks it up with
+  `IHazardousEventRepository.findIdByApiImportId(apiImportId, tenantId, tx)`; a match is updated,
+  otherwise a new event is created
 
 #### Scenario: Update leaves absent columns unchanged
 
@@ -356,13 +401,17 @@ The import SHALL support the modes `create`, `update` and `upsert`. Any other va
 
 All writes of one import SHALL run inside one transaction opened by
 `ImportHazardousEventsCsvUseCase`, and rows SHALL be processed one after another (OD-4). If any
-row fails, the transaction MUST roll back every earlier row's writes. That includes events,
-`event` supertype rows, workflow instances and their status changes, causal edges, audit rows
-and HIP stamps. The result SHALL report the failing
-line. The one exception is a row skipped before anything is written for it (see "A row that would
-change an event whose workflow is corrupt is skipped"); a skipped row is not a failure.
+row fails, the transaction MUST roll back every earlier row's writes. The result SHALL report the
+failing line. The one exception is a row skipped before anything is written for it (see "A row
+that would change an event whose workflow is corrupt is skipped"); a skipped row is not a failure.
 
-A `DomainError` maps to a row error. Any other error propagates as an ADR-003 500 envelope.
+#### Scenario: What a failing row rolls back, and how its error surfaces
+
+- **WHEN** any row fails
+- **THEN** the rolled-back writes MUST include events, `event` supertype rows, workflow instances
+  and their status changes, causal edges, audit rows and HIP stamps
+- **AND** a `DomainError` maps to a row error; any other error propagates as an ADR-003 500
+  envelope
 
 #### Scenario: One failing row rolls back the rows before it
 
@@ -413,11 +462,15 @@ the other reports `concurrent_modification` and writes nothing.
 
 Before changing any field other than `approvalStatus` on an existing event, the import SHALL
 apply the edit route's rule (`isStatusAwareEditBlocked`, moved to the application layer, OD-7).
-A SUBMITTED, APPROVED or PUBLISHED event MUST give `not_editable` and roll back the file. A row
-that changes only `approvalStatus` is governed by the status rules of "Legacy approval status
-maps to the CA workflow status" instead. An unchanged row is skipped first (see "Re-importing
-unchanged data is idempotent"). An event with no WorkflowInstance SHALL be
-editable. An event with a null `specific_hazard_id` MUST give `not_migrated` (OD-16).
+A row that changes only `approvalStatus` is governed by the status rules of "Legacy approval
+status maps to the CA workflow status" instead. An unchanged row is skipped first (see
+"Re-importing unchanged data is idempotent"). An event with no WorkflowInstance SHALL be editable.
+
+#### Scenario: A locked event gives `not_editable`
+
+- **WHEN** an update or upsert-match row would change a field other than `approvalStatus` on a
+  SUBMITTED, APPROVED or PUBLISHED event
+- **THEN** it MUST give `not_editable` and roll back the file
 
 #### Scenario: A submitted event cannot be changed by CSV
 
@@ -431,19 +484,35 @@ editable. An event with a null `specific_hazard_id` MUST give `not_migrated` (OD
 - **WHEN** an update-mode row changes E
 - **THEN** nothing is written and the result reports `not_migrated`
 
+#### Scenario: Any row changing an unmigrated event gives `not_migrated`
+
+- **WHEN** an update or upsert-match row would change an event with a null `specific_hazard_id`
+- **THEN** it MUST give `not_migrated` (OD-16)
+
 ### Requirement: The upload is limited and decoded strictly
 
 The `csv-import` action SHALL parse multipart data with a single-file limit of 10,000,000 bytes
 (OD-15). A larger file MUST give `file_too_large` before any CSV parsing. The file MUST be
 decoded as UTF-8: a leading BOM SHALL be ignored, and invalid UTF-8 MUST give `invalid_encoding`.
-Records SHALL follow RFC 4180 with CRLF or LF. A ragged row or an unterminated quote MUST give
-`malformed_csv` with the line. A header without data rows MUST give `no_data`. A request that is
-not `multipart/form-data` (matched case-sensitively, as the multipart parser does, so a request never
-falls back to unbounded native form parsing), or whose multipart body is malformed, MUST give
-`missing_file` rather than a server error. The whole request body SHALL be bounded at the file
-limit plus 64 KiB: a declared `Content-Length` above it, or a body that grows past it (for example
-through extra form fields), MUST give `file_too_large`. Fields other than `file` and
-`import_type` are ignored. The file name and its Content-Type are not trusted.
+Records SHALL follow RFC 4180 with CRLF or LF. The whole request body SHALL be bounded at the
+file limit plus 64 KiB.
+
+#### Scenario: File-level CSV errors
+
+- **WHEN** any uploaded file is parsed
+- **THEN** a ragged row or an unterminated quote MUST give `malformed_csv` with the line
+- **AND** a header without data rows MUST give `no_data`
+
+#### Scenario: Request type and body bound
+
+- **WHEN** any request reaches the `csv-import` action
+- **THEN** a request that is not `multipart/form-data` (matched case-sensitively, as the multipart
+  parser does, so a request never falls back to unbounded native form parsing), or whose multipart
+  body is malformed, MUST give `missing_file` rather than a server error
+- **AND** a declared `Content-Length` above the file limit plus 64 KiB, or a body that grows past
+  it (for example through extra form fields), MUST give `file_too_large`
+- **AND** fields other than `file` and `import_type` are ignored
+- **AND** the file name and its Content-Type are not trusted
 
 #### Scenario: An oversized file is rejected without parsing
 
@@ -497,9 +566,14 @@ The `csv-import` loader and action, and the `csv-template` loader, SHALL load th
 `HazardousEventCsvImportPage` SHALL render inside `MainContainer`. On success it SHALL show the
 created, updated and unchanged counts and, only when `skippedCount` is above 0, a summary of how many
 rows were skipped and each listed line with its translated message, inside the same `role="status"`
-region. When `skippedCount` exceeds the listed lines it SHALL say how many are not listed. On failure it SHALL show a summary and each error with
-its line, column and translated message. It SHALL also list any ignored columns. Static copy
-SHALL come from the `csv.*` keys (ADR-001). Echoed values SHALL be rendered as text.
+region. On failure it SHALL show a summary and each error with its line, column and translated
+message. It SHALL also list any ignored columns.
+
+#### Scenario: Static copy and echoed values
+
+- **WHEN** the page shows any result
+- **THEN** static copy SHALL come from the `csv.*` keys (ADR-001)
+- **AND** echoed values SHALL be rendered as text
 
 #### Scenario: French result copy
 
@@ -528,6 +602,8 @@ SHALL come from the `csv.*` keys (ADR-001). Echoed values SHALL be rendered as t
 
 - **WHEN** 250 rows are skipped
 - **THEN** 200 are listed and the page says 50 more are not listed
+- **AND** whenever `skippedCount` exceeds the listed lines the page SHALL say how many are not
+  listed
 
 #### Scenario: A failed import never claims records were imported
 
@@ -538,11 +614,16 @@ SHALL come from the `csv.*` keys (ADR-001). Echoed values SHALL be rendered as t
 
 On success, the import SHALL log exactly one `info` line `hazardous_events.csv_imported` after
 commit. It carries `tenantId`, `mode`, and the `created`, `updated`, `unchanged` and `skipped` counts,
-and no cell values. The per-event `hazardous_event.created`/`.updated` lines of Create and Update are
-still written (user decision, 2026-11-25), before commit, so only `hazardous_events.csv_imported`
-marks a committed file. A rejected import SHALL log at most one line
+and no cell values. A rejected import SHALL log at most one line
 `hazardous_events.csv_import_rejected`, at `info`, or at `error` when the file rolled back on
 `WorkflowInstanceCorruptedError`.
+
+#### Scenario: Per-event lines are still written before commit
+
+- **WHEN** any import runs
+- **THEN** the per-event `hazardous_event.created`/`.updated` lines of Create and Update are still
+  written (user decision, 2026-11-25), before commit, so only `hazardous_events.csv_imported`
+  marks a committed file
 
 #### Scenario: Skipped rows are counted in the success log
 
@@ -572,52 +653,55 @@ example row carries a placeholder `id` that the user replaces. An unknown mode M
 ### Requirement: `spatialFootprint` becomes a tenant-checked CA spatial observation
 
 `ImportHazardousEventsCsvUseCase.execute` SHALL map a non-empty `spatialFootprint` cell, in every
-mode, from the legacy footprint JSON: an array of items. Each item is one of:
+mode, from the legacy footprint JSON: an array of items. The result SHALL be at most one new CA
+spatial observation per row. The import SHALL check every division id against the session
+tenant's divisions before any write. Any input, however malformed or hostile (for example a
+geometry `type` such as `valueOf`), MUST give a row error, never a server error.
 
-- `map_option` `"Map coordinates"`, with `geojson` a GeoJSON Feature, FeatureCollection or bare
-  geometry;
-- `map_option` `"Geographic level"`, with the division id in `geojson.properties.division_id` or
-  `division_id`.
+#### Scenario: Footprint items and how the observation is recorded
 
-The result SHALL be at most one new CA spatial observation per row. It is recorded through the
-CA create or update path, inside the import's transaction, with the observation time equal to
-the import time shared by every row of the file.
+- **WHEN** any non-empty `spatialFootprint` cell is mapped
+- **THEN** each item is one of: `map_option` `"Map coordinates"`, with `geojson` a GeoJSON
+  Feature, FeatureCollection or bare geometry; or `map_option` `"Geographic level"`, with the
+  division id in `geojson.properties.division_id` or `division_id`
+- **AND** the observation is recorded through the CA create or update path, inside the import's
+  transaction, with the observation time equal to the import time shared by every row of the file
+- **AND** the rejection of input legacy dropped silently follows design.md OD-3; a structurally
+  valid but OGC-invalid geometry is stored as given (OD-4); a FeatureCollection becomes one
+  geometry per feature (OD-5); item titles are not kept (OD-7); geometries compare at PostGIS
+  output precision (OD-8)
+- **AND** these were decided by the user on 2026-11-26
 
-The import SHALL check every division id against the session tenant's divisions before any
-write. A non-UUID, unknown or other-tenant division id MUST give row error `invalid_division` on
-column `spatialFootprint`, with that id echoed.
+#### Scenario: Footprint row errors
 
-Each of the following MUST give row error `invalid_spatial_footprint` on column
-`spatialFootprint`:
+- **WHEN** any `spatialFootprint` cell is checked
+- **THEN** a non-UUID, unknown or other-tenant division id MUST give row error `invalid_division`
+  on column `spatialFootprint`, with that id echoed
+- **AND** each of the following MUST give row error `invalid_spatial_footprint` on column
+  `spatialFootprint`: a cell that is not a JSON array; an item that is not an object, or whose
+  `map_option` is missing or unknown; a `Map coordinates` item without a geometry; a
+  `Geographic level` item without a division id; a geometry that breaks the RFC 7946 structure
+  (geometry type, positions of two or more numbers, closed rings of four or more positions); a
+  GeometryCollection nested more than 8 levels deep
 
-- a cell that is not a JSON array;
-- an item that is not an object, or whose `map_option` is missing or unknown;
-- a `Map coordinates` item without a geometry;
-- a `Geographic level` item without a division id;
-- a geometry that breaks the RFC 7946 structure (geometry type, positions of two or more numbers,
-  closed rings of four or more positions);
-- a GeometryCollection nested more than 8 levels deep.
+#### Scenario: When footprint rules are checked, by mode
 
-Any input, however malformed or hostile (for example a geometry `type` such as `valueOf`), MUST
-give a row error, never a server error.
+- **WHEN** any row with a `spatialFootprint` cell is imported
+- **THEN** in create mode every footprint rule SHALL be checked before any write
+- **AND** on update and upsert rows only a cell that is not parseable JSON SHALL be rejected before
+  any write; every other footprint rule SHALL apply only when the row is not unchanged (the 6d-1
+  deferred-error rule), so an unchanged exported row always re-imports
 
-The rejection of input legacy dropped silently follows design.md OD-3; a structurally valid but
-OGC-invalid geometry is stored as given (OD-4); a FeatureCollection becomes one geometry per
-feature (OD-5); item titles are not kept (OD-7); geometries compare at PostGIS output precision
-(OD-8). These were decided by the user on 2026-11-26.
+#### Scenario: When a new observation is recorded
 
-In create mode every footprint rule SHALL be checked before any write. On update and upsert rows
-only a cell that is not parseable JSON SHALL be rejected before any write; every other footprint
-rule SHALL apply only when the row is not unchanged (the 6d-1 deferred-error rule), so an
-unchanged exported row always re-imports.
-
-On update and upsert-match rows, a new observation SHALL be recorded only when the cell's
-geometries (as a multiset) or division ids (as a set) differ from the exported footprint. A cell
-of `[]` on such a row SHALL record an empty observation only when the exported footprint is
-non-empty. A cell of `[]` on the create path SHALL record no observation.
-
-If the event's current observation is dated after the import time, a changed footprint MUST give
-row error `conflict` on column `spatialFootprint` (design.md OD-9).
+- **WHEN** any row with a `spatialFootprint` cell is written
+- **THEN** on update and upsert-match rows, a new observation SHALL be recorded only when the
+  cell's geometries (as a multiset) or division ids (as a set) differ from the exported footprint
+- **AND** a cell of `[]` on such a row SHALL record an empty observation only when the exported
+  footprint is non-empty
+- **AND** a cell of `[]` on the create path SHALL record no observation
+- **AND** if the event's current observation is dated after the import time, a changed footprint
+  MUST give row error `conflict` on column `spatialFootprint` (design.md OD-9)
 
 #### Scenario: A legacy footprint creates an observation
 
@@ -672,33 +756,47 @@ row error `conflict` on column `spatialFootprint` (design.md OD-9).
 
 The import SHALL map a non-empty `attachments` cell, in every mode, from the legacy attachment
 JSON: an array of items `{ title, tag?, file_option, url?, file? }`. Item `id` SHALL be ignored.
+`file.tenantPath`, the directory part of `file.name` and `content_type` MUST NOT influence any
+storage location or decision. A present, non-empty cell SHALL replace the event's whole attachment
+set.
 
-- A `"Link"` item's `url` MUST be an absolute URL whose scheme is `http` or `https`. Otherwise
-  the row error is `invalid_attachment_url` on `attachments`, with the URL echoed unless it is
-  empty.
-- A `"File"` item SHALL be accepted only as a reference to a file the target event already holds
-  in CA, matched by the basename of `file.name`. Any other File item MUST give
-  `file_reference_not_supported` on `attachments` with the basename echoed, and MUST NOT stage,
-  move, promote or create any file or directory. That covers a File item:
-  - on a row that takes the create path;
-  - whose `file.name` names a staged (`temp`) upload;
-  - that names a key the event does not hold.
-- `file.tenantPath`, the directory part of `file.name` and `content_type` MUST NOT influence any
-  storage location or decision.
-- A cell that is not a JSON array, or an item that is not an object, has a non-string `title`, a
-  missing or unknown `file_option`, a File item without `file.name`, or a `tag` list whose
-  elements are not objects with string `id` and `name`, MUST give `invalid_attachments` on
-  `attachments` (design.md OD-3). A `tag` that is not a list is read as `null`.
+#### Scenario: Link and File item rules
 
-In create mode every attachment rule SHALL be checked before any write. On update and upsert rows
-only a cell that is not parseable JSON SHALL be rejected before any write; every other attachment
-rule SHALL apply only when the row is not unchanged, so an unchanged exported row holding, for
-example, a non-http link stored through the form still re-imports.
+- **WHEN** any `attachments` cell is mapped
+- **THEN** a `"Link"` item's `url` MUST be an absolute URL whose scheme is `http` or `https`;
+  otherwise the row error is `invalid_attachment_url` on `attachments`, with the URL echoed unless
+  it is empty
+- **AND** a `"File"` item SHALL be accepted only as a reference to a file the target event already
+  holds in CA, matched by the basename of `file.name`
+- **AND** any other File item MUST give `file_reference_not_supported` on `attachments` with the
+  basename echoed, and MUST NOT stage, move, promote or create any file or directory; that covers
+  a File item on a row that takes the create path, one whose `file.name` names a staged (`temp`)
+  upload, and one that names a key the event does not hold
 
-A present, non-empty cell SHALL replace the event's whole attachment set. On update and
-upsert-match rows, the set SHALL be written only when it differs from the exported set. The two
-sets are compared as multisets of `(type, title, url or file key, staged, tag)`, ignoring item ids and
-order.
+#### Scenario: A malformed attachments cell
+
+- **WHEN** any `attachments` cell is checked
+- **THEN** a cell that is not a JSON array, or an item that is not an object, has a non-string
+  `title`, a missing or unknown `file_option`, a File item without `file.name`, or a `tag` list
+  whose elements are not objects with string `id` and `name`, MUST give `invalid_attachments` on
+  `attachments` (design.md OD-3)
+- **AND** a `tag` that is not a list is read as `null`
+
+#### Scenario: When attachment rules are checked, by mode
+
+- **WHEN** any row with an `attachments` cell is imported
+- **THEN** in create mode every attachment rule SHALL be checked before any write
+- **AND** on update and upsert rows only a cell that is not parseable JSON SHALL be rejected before
+  any write; every other attachment rule SHALL apply only when the row is not unchanged, so an
+  unchanged exported row holding, for example, a non-http link stored through the form still
+  re-imports
+
+#### Scenario: When the attachment set is written
+
+- **WHEN** an update or upsert-match row with an `attachments` cell is imported
+- **THEN** the set SHALL be written only when it differs from the exported set
+- **AND** the two sets are compared as multisets of `(type, title, url or file key, staged, tag)`,
+  ignoring item ids and order
 
 #### Scenario: A legacy file with an https link creates a Link attachment
 
@@ -828,17 +926,13 @@ error, and SHALL delete no file.
 ### Requirement: A lock refusal raised by the write itself is reported as `not_editable`
 
 When a row's write is refused because the event is edit-locked, the import SHALL report the row as
-`not_editable`, with no column, and roll back the file. This is the same code the status-aware edit
-rule reports.
+`not_editable`, with no column, and roll back the file.
 
 This covers the case where `UpdateHazardousEventUseCase`, or the `RecordSpatialObservationUseCase`
 it delegates to, rejects with an `AuthorizationError` whose `context.reason` is `"EDIT_LOCKED"`.
-That can happen even though the row passed the import's own status check, for example when a
-workflow transition committed between the import's status read and the write.
 
 Any other `AuthorizationError` raised by a row's write SHALL keep its current code,
-`status_not_permitted` on column `approvalStatus`. One example is
-`ApplyImportedWorkflowStatusUseCase` refusing a non-draft status for the uploader's role.
+`status_not_permitted` on column `approvalStatus`.
 
 #### Scenario: The event is locked between the import's check and the write
 
@@ -848,6 +942,8 @@ Any other `AuthorizationError` raised by a row's write SHALL keep its current co
 - **WHEN** the row changes E's `description`
 - **THEN** nothing is written, the file is rolled back, and the result reports `not_editable` on E's
   line, with no column
+- **AND** such a refusal can happen even though the row passed the import's own status check, for
+  example when a workflow transition committed between the import's status read and the write
 
 #### Scenario: A write-raised lock refusal maps to `not_editable`
 
@@ -856,6 +952,7 @@ Any other `AuthorizationError` raised by a row's write SHALL keep its current co
   `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`
 - **WHEN** the import turns that error into a row error
 - **THEN** the row error code MUST be `not_editable`, with no column
+- **AND** this is the same code the status-aware edit rule reports
 
 #### Scenario: Any other authorization refusal keeps `status_not_permitted`
 
@@ -863,37 +960,53 @@ Any other `AuthorizationError` raised by a row's write SHALL keep its current co
   different `reason`
 - **WHEN** the import turns that error into a row error
 - **THEN** the row error code MUST be `status_not_permitted`, on column `approvalStatus`, as before
+- **AND** one example is `ApplyImportedWorkflowStatusUseCase` refusing a non-draft status for the
+  uploader's role
 
 ### Requirement: A row that would change an event whose workflow is corrupt is skipped
 
 When an update or upsert-match row differs from its event and the import's own workflow read for
 that event rejects with `WorkflowInstanceCorruptedError`, the import SHALL skip that row and
-continue. This is the only exception to "An import is all or nothing".
+continue. This is the only exception to "An import is all or nothing". Only the import's own read,
+made before any use case is called for the row, SHALL cause a skip. At that point nothing has been
+written for the row.
 
-- Only the import's own read, made before any use case is called for the row, SHALL cause a skip. At
-  that point nothing has been written for the row.
-- A skipped row SHALL write nothing: no event, workflow, causal, audit, observation or attachment
-  change, and no file deletion.
-- The skip SHALL come before the row rules applied after the workflow read (`not_migrated`, deferred
-  errors, `api_import_id_immutable`, `not_editable`, `parent_multiple_causes`,
-  `status_not_permitted`, footprint and attachment rules). The validation phase, `not_found`, the
-  upsert `conflict` check and the unchanged check still come first.
-- If `WorkflowInstanceCorruptedError` is raised by a use case called for the row, the file SHALL roll
-  back with row error `workflow_corrupted`, with no column. It MUST NOT be `validation` or
-  `not_editable`.
-- The successful result SHALL carry `skippedCount` and `skippedRows`, in file order: each
-  `{ line, code: "workflow_corrupted" }`, at most 200. A rejected file reports no skipped rows,
-  because nothing was imported.
-- Each skipped row SHALL log exactly one `warn` line `hazardous_events.csv_row_skipped` with
-  `tenantId`, `mode`, `line`, the event id and the error under `err`, when it is skipped. The lines
-  are not capped, and they remain if the file later rolls back; only `csv_imported` marks a committed
-  file.
-- A file rolled back because of `WorkflowInstanceCorruptedError` SHALL log exactly one line for it:
-  `hazardous_events.csv_import_rejected`, at `error` instead of `info`, with its usual fields plus
-  `line` and the error under `err`.
-- The result MUST NOT contain the error, its cause or an event id.
-- When every row is skipped the result SHALL be `ok: true` with `created`, `updated` and `unchanged`
-  all 0.
+#### Scenario: What a skipped row writes and logs
+
+- **WHEN** a row is skipped
+- **THEN** it SHALL write nothing: no event, workflow, causal, audit, observation or attachment
+  change, and no file deletion
+- **AND** it SHALL log exactly one `warn` line `hazardous_events.csv_row_skipped` with `tenantId`,
+  `mode`, `line`, the event id and the error under `err`, when it is skipped
+- **AND** these lines are not capped, and they remain if the file later rolls back; only
+  `csv_imported` marks a committed file
+
+#### Scenario: Where the skip sits among the row rules
+
+- **WHEN** any update or upsert-match row is checked
+- **THEN** the skip SHALL come before the row rules applied after the workflow read
+  (`not_migrated`, deferred errors, `api_import_id_immutable`, `not_editable`,
+  `parent_multiple_causes`, `status_not_permitted`, footprint and attachment rules)
+- **AND** the validation phase, `not_found`, the upsert `conflict` check and the unchanged check
+  still come first
+
+#### Scenario: A use case raising `WorkflowInstanceCorruptedError` rolls the file back
+
+- **WHEN** `WorkflowInstanceCorruptedError` is raised by a use case called for the row
+- **THEN** the file SHALL roll back with row error `workflow_corrupted`, with no column, and it
+  MUST NOT be `validation` or `not_editable`
+- **AND** the import SHALL log exactly one line for it: `hazardous_events.csv_import_rejected`, at
+  `error` instead of `info`, with its usual fields plus `line` and the error under `err`
+
+#### Scenario: Skipped rows in the result
+
+- **WHEN** any import finishes
+- **THEN** the successful result SHALL carry `skippedCount` and `skippedRows`, in file order: each
+  `{ line, code: "workflow_corrupted" }`, at most 200
+- **AND** a rejected file reports no skipped rows, because nothing was imported
+- **AND** the result MUST NOT contain the error, its cause or an event id
+- **AND** when every row is skipped the result SHALL be `ok: true` with `created`, `updated` and
+  `unchanged` all 0
 
 #### Scenario: A corrupt record's row is skipped and the rest is imported
 

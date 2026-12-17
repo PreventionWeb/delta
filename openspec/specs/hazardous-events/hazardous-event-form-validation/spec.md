@@ -14,12 +14,18 @@ continued responsiveness to user interaction regardless of unrelated edits elsew
 ### Requirement: The "Save or submit" button is disabled whenever the form has an invalid required field
 
 On the hazardous-event create/edit form, the main "Save or submit" button SHALL be disabled whenever
-the form is not currently valid per native HTML5 constraint validation (any required field -- the
-hazard classification, start date, end date, or record originator -- is empty or otherwise invalid),
-and SHALL be enabled whenever the form is valid. This state SHALL be correct immediately on initial
-render, before any user interaction, and SHALL continue to update live as the user fills in or
-clears any field -- not only at the moment of submission. This is a deliberate departure from the
-form's own legacy equivalent, which has no such check.
+the form is not currently valid per native HTML5 constraint validation (any required field is empty
+or otherwise invalid), and SHALL be enabled whenever the form is valid. This state SHALL be correct
+immediately on initial render, before any user interaction, and SHALL continue to update live as the
+user fills in or clears any field -- not only at the moment of submission.
+
+#### Scenario: The form's required fields
+
+- **WHEN** the form's validity is checked, on render or after any edit
+- **THEN** its required fields SHALL be the hazard classification, start date, end date, and record
+  originator
+- **AND** this live check is a deliberate departure from the form's own legacy equivalent, which has
+  no such check
 
 #### Scenario: A brand-new, empty create form renders with the button disabled
 

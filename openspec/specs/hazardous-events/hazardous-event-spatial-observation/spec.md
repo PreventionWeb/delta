@@ -47,8 +47,7 @@ and MUST throw a `ValidationError` when `divisionIds` is not an array. Neither c
 skipped or deferred: `create()` MUST NOT throw a raw, unhandled error for a non-array value, and
 MUST NOT silently treat a non-array iterable (for example, a string) as if it were an array of
 individual elements. The `divisionIds` array-shape check MUST be evaluated before the
-duplicate-value check (`Requirement: SpatialObservation.create() rejects duplicate divisionIds
-within one observation`), since that check assumes `divisionIds` is already an array.
+duplicate-value check.
 
 #### Scenario: A null or undefined geometries value is rejected, not thrown as a raw error
 
@@ -85,6 +84,9 @@ within one observation`), since that check assumes `divisionIds` is already an a
 - **THEN** `create()` throws the `ValidationError` naming `divisionIds` as not an array, not the
   `ValidationError` for a repeated `divisionIds` value — proving the array-shape check is
   evaluated first
+- **AND** the duplicate-value check is the one in
+  `Requirement: SpatialObservation.create() rejects duplicate divisionIds within one observation`,
+  which assumes `divisionIds` is already an array
 
 ### Requirement: `SpatialObservation.create()` rejects duplicate divisionIds within one observation
 
@@ -166,10 +168,9 @@ selected.
 
 `SpatialObservation.assertNoConflictingObservationTime(existingAtSameTime, confirmReplace)` MUST
 throw a `ConflictError` when `existingAtSameTime` is non-`null` and `confirmReplace` is `false`.
-It MUST NOT throw when `existingAtSameTime` is `null` (no existing observation at that time), and
-MUST NOT throw when `existingAtSameTime` is non-`null` and `confirmReplace` is `true` (the caller
-has explicitly opted into replacing it). A second observation at the same `observationTime` MUST
-NOT silently overwrite the first without an explicit `confirmReplace` intent.
+It MUST NOT throw when `existingAtSameTime` is `null` (no existing observation at that time). A
+second observation at the same `observationTime` MUST NOT silently overwrite the first without an
+explicit `confirmReplace` intent.
 
 #### Scenario: No existing observation at that time is not a conflict
 
@@ -188,6 +189,8 @@ NOT silently overwrite the first without an explicit `confirmReplace` intent.
 - **WHEN** `assertNoConflictingObservationTime` is called with a non-`null` `existingAtSameTime`
   and `confirmReplace: true`
 - **THEN** `assertNoConflictingObservationTime` returns normally (no error thrown)
+- **AND** it MUST NOT throw when `existingAtSameTime` is non-`null` and `confirmReplace` is `true`
+  (the caller has explicitly opted into replacing it)
 
 ### Requirement: Concurrent callers racing to record an observation at the same time receive a consistent conflict contract
 
@@ -195,11 +198,17 @@ Two concurrent callers that each independently check for an existing observation
 `hazardousEventId`/`observationTime` before either has persisted (both observing no conflict) and
 then both attempt to persist MUST NOT both succeed in creating two distinct "current" observations
 for that exact time. Exactly one caller's observation MUST persist as the recorded observation for
-that `(hazardousEventId, observationTime)` pair; the other caller MUST receive the same
-`ConflictError` it would have received had it performed its existence check after the first
-caller's write completed, whether its conflict was detected synchronously (via a pre-check) or
-because its write lost a race against a concurrent writer. A caller's error contract MUST NOT
-differ based on which of the two cases occurred.
+that `(hazardousEventId, observationTime)` pair.
+
+#### Scenario: The other caller always gets the same ConflictError
+
+- **WHEN** two callers concurrently record an observation for the same
+  `hazardousEventId`/`observationTime`, and one caller's observation persists
+- **THEN** the other caller MUST receive the same `ConflictError` it would have received had it
+  performed its existence check after the first caller's write completed, whether its conflict was
+  detected synchronously (via a pre-check) or because its write lost a race against a concurrent
+  writer
+- **AND** a caller's error contract MUST NOT differ based on which of the two cases occurred
 
 #### Scenario: A caller that loses a concurrent write race receives the same conflict as a synchronous duplicate check
 

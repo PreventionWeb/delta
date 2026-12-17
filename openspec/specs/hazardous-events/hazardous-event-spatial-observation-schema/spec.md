@@ -1,6 +1,7 @@
 # hazardous-event-spatial-observation-schema Specification
 
 ## Purpose
+
 Defines the persisted shape of the time-series spatial observation model for hazardous events:
 `hazardous_event_spatial_observation` (one dated observation per event), and its two child tables
 `hazardous_event_spatial_observation_division` and `hazardous_event_spatial_observation_geom`.
@@ -15,8 +16,7 @@ The `hazardous_event_spatial_observation` table MUST persist one row per dated s
 observation of a `hazardous_event`, with columns `id` (UUID primary key), `hazardous_event_id`
 (UUID, not null, FK to `hazardous_event.id`, cascade on delete), `observation_time` (timestamptz,
 not null), `note` (text, nullable), `created_at` (timestamptz, not null), and `updated_at`
-(timestamptz, not null). Multiple rows MUST be permitted for the same `hazardous_event_id`. The
-same `(hazardous_event_id, observation_time)` pair MUST NOT be persisted twice.
+(timestamptz, not null). Multiple rows MUST be permitted for the same `hazardous_event_id`.
 
 #### Scenario: Insert an observation under an existing hazardous event
 
@@ -69,6 +69,11 @@ same `(hazardous_event_id, observation_time)` pair MUST NOT be persisted twice.
   a rule the application layer also enforces; this constraint does not by itself satisfy that
   domain-layer rule
 
+#### Scenario: No write may persist the same event and time twice
+
+- **WHEN** any row of `hazardous_event_spatial_observation` is written
+- **THEN** the same `(hazardous_event_id, observation_time)` pair MUST NOT be persisted twice
+
 #### Scenario: Concurrent inserts of different observations under the same event both succeed
 
 - **WHEN** two callers concurrently insert two `hazardous_event_spatial_observation` rows with
@@ -84,8 +89,7 @@ observation, division) association, with columns `id` (UUID primary key),
 `hazardous_event_spatial_observation_id` (UUID, not null, FK to
 `hazardous_event_spatial_observation.id`, cascade on delete), `division_id` (UUID, not null, FK
 to `division.id`, no cascade), `created_at` (timestamptz, not null), and `updated_at`
-(timestamptz, not null). The same `(hazardous_event_spatial_observation_id, division_id)` pair
-MUST NOT be persisted twice.
+(timestamptz, not null).
 
 #### Scenario: Insert an association between an existing observation and an existing division
 
@@ -147,6 +151,12 @@ MUST NOT be persisted twice.
 - **WHEN** a row is inserted with `hazardous_event_spatial_observation_id` and `division_id`
   matching an existing `hazardous_event_spatial_observation_division` row's values exactly
 - **THEN** the insert is rejected by a database-level unique constraint
+
+#### Scenario: No write may persist the same observation and division twice
+
+- **WHEN** any row of `hazardous_event_spatial_observation_division` is written
+- **THEN** the same `(hazardous_event_spatial_observation_id, division_id)` pair MUST NOT be
+  persisted twice
 
 #### Scenario: Concurrent inserts of different division associations both succeed
 
