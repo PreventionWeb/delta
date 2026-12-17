@@ -1,4 +1,13 @@
-## ADDED Requirements
+# drizzle-notice-repository Specification
+
+## Purpose
+
+Defines `DrizzleNoticeRepository`
+(`app/domains/notices/infrastructure/DrizzleNoticeRepository.server.ts`), the Drizzle adapter for
+`INoticeRepository`: tenant-scoped `findById`, paginated `findAll` and idempotent `delete` against the
+`notices` table, an upserting `save`, and an exact row-to-entity field mapping.
+
+## Requirements
 
 ### Requirement: findById returns a Notice entity scoped to the tenant
 
@@ -68,8 +77,7 @@ It MUST NOT return notices belonging to a different tenant.
 a row with the same `id` already exists, it MUST perform an UPDATE (upsert via ON CONFLICT DO
 UPDATE) covering all mutable fields: `titleJson`, `bodyJson`, `isPublished`, `audience`,
 `publishedAt`, and `updatedAt`. The method MUST return the saved row mapped to a `Notice`
-entity. On a unique constraint violation (PostgreSQL error code `"23505"`) it MUST throw
-`ConflictError` (from `~/shared/errors/DomainError`).
+entity. On a unique constraint violation it MUST throw `ConflictError`.
 
 #### Scenario: INSERT — saving a new notice persists all fields
 
@@ -92,6 +100,11 @@ entity. On a unique constraint violation (PostgreSQL error code `"23505"`) it MU
 - **WHEN** two `save(notice)` calls with `id = X` are issued concurrently via `Promise.all`
 - **THEN** exactly one row with `id = X` MUST exist in the DB after both resolve (the upsert
   MUST be idempotent; the second call updates the row created by the first)
+
+#### Scenario: A unique constraint violation is reported as ConflictError
+
+- **WHEN** `save(notice)` hits a unique constraint violation (PostgreSQL error code `"23505"`)
+- **THEN** the method MUST throw `ConflictError` (from `~/shared/errors/DomainError`)
 
 ---
 
@@ -120,23 +133,30 @@ belonging to a different tenant even if `id` matches.
 ### Requirement: Row-to-entity field mapping is exact and complete
 
 `DrizzleNoticeRepository` MUST map every column in `SelectNotice` to the corresponding
-`NoticeProps` field before calling `Notice.create()`. The mapping MUST be:
+`NoticeProps` field before calling `Notice.create()`, as listed in the "Column-to-field mapping"
+scenario.
 
-| DB column | `NoticeProps` field | Notes |
-|---|---|---|
-| `id` | `id` | direct |
-| `country_accounts_id` | `tenantId` | renamed |
-| `title_json` | `titleJson` | cast to `LocaleMap` |
-| `body_json` | `bodyJson` | cast to `LocaleMap \| null` |
-| `is_published` | `isPublished` | direct |
-| `audience` | `audience` | direct (`Audience` union) |
-| `published_at` | `publishedAt` | `Date \| null` |
-| `created_at` | `createdAt` | `Date` |
-| `updated_at` | `updatedAt` | `Date` |
+#### Scenario: Column-to-field mapping
+
+- **GIVEN** a row read from the `notices` table
+- **WHEN** `DrizzleNoticeRepository` maps it before calling `Notice.create()`
+- **THEN** the mapping MUST be:
+
+| DB column             | `NoticeProps` field | Notes                       |
+| --------------------- | ------------------- | --------------------------- |
+| `id`                  | `id`                | direct                      |
+| `country_accounts_id` | `tenantId`          | renamed                     |
+| `title_json`          | `titleJson`         | cast to `LocaleMap`         |
+| `body_json`           | `bodyJson`          | cast to `LocaleMap \| null` |
+| `is_published`        | `isPublished`       | direct                      |
+| `audience`            | `audience`          | direct (`Audience` union)   |
+| `published_at`        | `publishedAt`       | `Date \| null`              |
+| `created_at`          | `createdAt`         | `Date`                      |
+| `updated_at`          | `updatedAt`         | `Date`                      |
 
 #### Scenario: All fields round-trip through save and findById
 
 - **GIVEN** a fully-populated notice entity with all optional fields set (bodyJson, publishedAt)
 - **WHEN** `save(notice)` is called and then `findById(notice.id, notice.tenantId)` is called
 - **THEN** the returned entity MUST have values equal to the original entity's values for every
-  field listed in the mapping table above
+  field listed in the mapping table

@@ -1,4 +1,12 @@
-## ADDED Requirements
+# list-notices Specification
+
+## Purpose
+
+Defines `ListNoticesUseCase` (`app/domains/notices/application/use-cases/ListNotices.ts`), which lists
+a tenant's notices through `INoticeRepository.findAll()` with pagination and maps each to a `NoticeDto`
+via `toNoticeDto()`, logging on success and propagating repository errors unmodified.
+
+## Requirements
 
 ### Requirement: ListNoticesUseCase returns a mapped list of NoticeDto for a tenant
 

@@ -1,8 +1,13 @@
 # notice-entity Specification
 
 ## Purpose
-TBD - created by archiving change notice-entity-and-port. Update Purpose after archive.
+
+Defines the `Notice` domain entity in `app/domains/notices/domain/Notice.ts`: construction only
+through the validating `Notice.create(props)` factory, which throws `ValidationError` on any invariant
+violation, read-only exposure of every `noticesTable` column, and a pure, stateless factory.
+
 ## Requirements
+
 ### Requirement: Notice entity construction via validated factory
 
 The `Notice` domain entity in `app/domains/notices/domain/Notice.ts` SHALL only be
@@ -88,4 +93,3 @@ independently deterministic.
 - **WHEN** both calls complete
 - **THEN** each MUST throw its own `ValidationError` independently
 - **AND** one call's error MUST NOT suppress or alter the other's
-

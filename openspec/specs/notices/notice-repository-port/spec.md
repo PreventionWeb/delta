@@ -1,8 +1,14 @@
 # notice-repository-port Specification
 
 ## Purpose
-TBD - created by archiving change notice-entity-and-port. Update Purpose after archive.
+
+Defines the `INoticeRepository` persistence port in
+`app/domains/notices/application/ports/INoticeRepository.ts`: its four methods (`findById`, `findAll`,
+`save`, `delete`) with their exact signatures, single-tenant scoping, and `findById` throwing
+`NotFoundError` instead of returning null.
+
 ## Requirements
+
 ### Requirement: INoticeRepository interface compiles as a valid TypeScript port
 
 The file `app/domains/notices/application/ports/INoticeRepository.ts` MUST export an
@@ -25,8 +31,7 @@ declared on the interface. The `tenantId` parameter SHALL be the second argument
 REQUIRED — the method signature MUST NOT make it optional. The implementation (Phase 4g)
 MUST use `tenantId` to scope the lookup to a single tenant. When no notice exists for the
 given `id` + `tenantId` pair, the implementation MUST throw `NotFoundError` (from
-`app/shared/errors/`) — it MUST NOT return `null` or `undefined`. Callers catch
-`NotFoundError` rather than checking for a null return value.
+`app/shared/errors/`) — it MUST NOT return `null` or `undefined`.
 
 #### Scenario: Method signature is present with correct arity
 
@@ -42,6 +47,7 @@ given `id` + `tenantId` pair, the implementation MUST throw `NotFoundError` (fro
   the store
 - **THEN** it MUST throw `NotFoundError`
 - **AND** it MUST NOT return `null`, `undefined`, or resolve the `Promise` silently
+- **AND** callers catch `NotFoundError` rather than checking for a null return value
 
 ### Requirement: INoticeRepository.findAll MUST be scoped by tenantId and MUST accept Pagination
 
@@ -87,9 +93,7 @@ return type MUST be `Promise<void>` — callers MUST NOT expect a return value.
 `findById`, `findAll`, and `delete` MUST each accept `tenantId: string` as an explicit
 parameter. No implementation of these three methods MUST assume a global or ambient
 tenant context. `save` is the sole intentional exception: it receives tenant context
-implicitly via `notice.tenantId` on the entity itself, because the entity already carries
-its own tenant identity and adding a redundant parameter would create a mismatch risk if
-the two values diverged. This enforces the project-wide multi-tenancy rule at the type
+implicitly via `notice.tenantId` on the entity itself. This enforces the project-wide multi-tenancy rule at the type
 level for all four methods.
 
 #### Scenario: Read and delete methods carry explicit tenantId
@@ -105,4 +109,5 @@ level for all four methods.
 - **WHEN** `save(notice: Notice)` is inspected
 - **THEN** it MUST NOT have a separate `tenantId` parameter
 - **AND** the implementation MUST derive the tenant from `notice.tenantId`
-
+- **AND** note: this is because the entity already carries its own tenant identity and adding a
+  redundant parameter would create a mismatch risk if the two values diverged
