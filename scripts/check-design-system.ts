@@ -291,7 +291,7 @@ export function validateDesignMdSpec(
 			line: 1,
 			rule: "spec-metadata",
 			message:
-				'feature-prototype.status is still "required". Human prototype approval (status: approved) is mandatory before /opsx:apply.',
+				'feature-prototype.status is still "required". Human prototype approval (status: approved) is mandatory before /openspec-apply-change.',
 		});
 	} else if (fp.status === "approved") {
 		if (

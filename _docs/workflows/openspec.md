@@ -6,14 +6,35 @@ tools and models — the spec, not the chat history, is the source of truth.
 
 ## First-time setup
 
-OpenSpec is a global CLI tool. Install it once per machine:
+OpenSpec is a global CLI tool. Install the pinned version once per machine, and use the `core`
+workflow profile:
 
 ```bash
-npm install -g @fission-ai/openspec@latest
+npm install -g @fission-ai/openspec@2.4.0
+openspec config profile core
 ```
 
 The project is already initialised (`openspec/` directory exists). No `openspec init` needed after
-cloning.
+cloning. The generated skills are committed (`.claude/skills/openspec*`, `.agents/skills/`), so
+nothing else is needed to use them.
+
+**Upgrading** (one person, in a PR): install the new version globally, run `openspec update`, commit
+the regenerated skills (new files under `.claude/` need `git add -f`), and change the version above.
+Pick the release before the latest unless only the latest has a security fix.
+
+**Command names (OpenSpec 2.0+).** The `/opsx:*` commands were replaced by skills:
+
+| Before 2.0      | Now                                                               |
+| --------------- | ----------------------------------------------------------------- |
+| `/opsx:explore` | `/openspec-explore`                                               |
+| `/opsx:propose` | `/openspec-propose`                                               |
+| `/opsx:apply`   | `/openspec-apply-change`                                          |
+| `/opsx:sync`    | `/openspec-sync-specs`                                            |
+| `/opsx:archive` | `/openspec-archive-change`                                        |
+| none            | `/openspec-update-change` (revise an existing change's artifacts) |
+| none            | `/openspec` (starting point when unsure which skill to use)       |
+
+Older roadmaps and archived changes still use the old names.
 
 ## UI Design Governance & Three-Repository Model
 
@@ -72,33 +93,33 @@ Every change follows these steps:
 
 ```mermaid
 flowchart LR
-    E["/opsx:explore"] --> P["/opsx:propose"]
+    E["/openspec-explore"] --> P["/openspec-propose"]
     P --> DS["Design-system reference check"]
     DS --> FP["Feature prototype or justified not-required status"]
     FP --> R1["Human specification and prototype approval"]
-    R1 --> A["/opsx:apply"]
+    R1 --> A["/openspec-apply-change"]
     A --> G18["Gates 1-8"]
     G18 --> G9A["Gate 9a: Design-system and token compliance"]
     G9A --> G9B["Gate 9b: Accessibility and keyboard compliance"]
     G9B --> G9C["Gate 9c: Feature hand-off parity"]
     G9C --> G10["Gate 10: Second-opinion review, if supported"]
     G10 --> R2["Human diff and evidence review"]
-    R2 --> AR["/opsx:archive"]
+    R2 --> AR["/openspec-archive-change"]
 ```
 
 ```
-0. /opsx:explore  →  (optional) clarify a vague intent and identify design-system guidance
-                      and existing feature prototypes before proposing
-1. /opsx:propose  →  spec artifacts generated in openspec/changes/<name>/
-2. Review         →  human reviews proposal.md, specs/, design.md, tasks.md and approves
-                      the feature prototype hand-off (status: required → approved)
-3. /opsx:apply    →  implementation (TDD: Red → Green → Refactor, incl. Gates 1–8,
-                      Gate 9a/9b/9c with verification evidence, and Gate 10 on Claude Code) —
-                      stops before archive
-4. Review         →  human reviews the diff and Gate 9 evidence — the final checkpoint,
-                      after every automated gate and code review has already run
-5. /opsx:archive  →  merges specs, moves the change (and evidence/) to openspec/changes/archive/
-6. Raise PR       →  archived artifacts and evidence report travel on the branch
+0. /openspec-explore         →  (optional) clarify a vague intent and identify design-system guidance
+                                and existing feature prototypes before proposing
+1. /openspec-propose         →  spec artifacts generated in openspec/changes/<name>/
+2. Review                    →  human reviews proposal.md, specs/, design.md, tasks.md and approves
+                                the feature prototype hand-off (status: required → approved)
+3. /openspec-apply-change    →  implementation (TDD: Red → Green → Refactor, incl. Gates 1–8,
+                                Gate 9a/9b/9c with verification evidence, and Gate 10 on Claude Code) —
+                                stops before archive
+4. Review                    →  human reviews the diff and Gate 9 evidence — the final checkpoint,
+                                after every automated gate and code review has already run
+5. /openspec-archive-change  →  merges specs, moves the change (and evidence/) to openspec/changes/archive/
+6. Raise PR                  →  archived artifacts and evidence report travel on the branch
 ```
 
 Never skip a review step. The spec and prototype approval gate are real checkpoints, not
@@ -111,7 +132,7 @@ Use this when the intent is vague, the problem space is ambiguous, or you need t
 approaches or locate design-system/prototype references before committing to a proposal.
 
 ```
-/opsx:explore "I think there's a performance issue in the analytics queries"
+/openspec-explore "I think there's a performance issue in the analytics queries"
 ```
 
 Explore is a thinking-partner mode — it investigateswhether the change affects presentation or
@@ -126,7 +147,7 @@ Skip this step when the intent is already well-understood.
 Describe your intent to your AI assistant and invoke:
 
 ```
-/opsx:propose "fix deleteByIdForStringId to await the select and throw on not-found"
+/openspec-propose "fix deleteByIdForStringId to await the select and throw on not-found"
 ```
 
 The `spec-writer` agent picks this up. It first runs **Phase 0** — reading the actual source files
@@ -168,7 +189,7 @@ consistency with the real schema/codebase first.
 
 ## Step 2 — Human Specification and Prototype Approval Review
 
-Read each artifact before running `/opsx:apply`:
+Read each artifact before running `/openspec-apply-change`:
 
 - `proposal.md` — does the scope make sense? Are all affected files listed?
 - `specs/` — do the scenarios cover both happy path, failure paths, material UI states, and
@@ -178,7 +199,7 @@ Read each artifact before running `/opsx:apply`:
 - `tasks.md` — does the task order follow TDD (failing test first) and include Gate 9a, 9b, and 9c
   for UI changes?
 
-### Human Review Checklist Before `/opsx:apply` (UI Changes)
+### Human Review Checklist Before `/openspec-apply-change` (UI Changes)
 
 - [ ] UI classification (`react-aria`, `legacy-exempt`, or `non-visual`) is correct.
 - [ ] The design-system release/tag and commit SHA are recorded.
@@ -192,12 +213,12 @@ Read each artifact before running `/opsx:apply`:
 
 Amend the files directly if anything is wrong. When approving a required prototype, set
 `feature-prototype.status: approved` in `design.md` (or state approval explicitly when invoking
-`/opsx:apply`).
+`/openspec-apply-change`).
 
 ## Step 3 — Apply
 
 ```
-/opsx:apply
+/openspec-apply-change
 ```
 
 The `sdd-implementer` agent first runs the **Pre-Flight Design & Prototype Approval Gate**
@@ -294,7 +315,7 @@ Once pre-flight passes, `sdd-implementer` runs the full TDD loop:
 
 ## Step 4 — Final Human Review, Archive, and Raise PR
 
-### Human Review Checklist Before `/opsx:archive`
+### Human Review Checklist Before `/openspec-archive-change`
 
 - [ ] Gates 1–8 pass.
 - [ ] Gate 9a passes with static-check evidence (`yarn check:design-system` + `design-system-check`).
@@ -305,10 +326,10 @@ Once pre-flight passes, `sdd-implementer` runs the full TDD loop:
 - [ ] Documentation and specifications reflect the implemented behaviour.
 - [ ] Follow-up migration or remediation issues have owners and target dates.
 
-`opsx:archive` is the last commit on the implementation branch, before the PR is raised:
+`openspec-archive-change` is the last commit on the implementation branch, before the PR is raised:
 
 ```
-/opsx:archive
+/openspec-archive-change
 ```
 
 This merges the change's delta specs into `openspec/specs/`, moves the change folder (including
@@ -382,7 +403,7 @@ yarn mutation -- --mutate "app/domains/hazardous-events/domain/HazardousEvent.ts
 Two hooks in `.claude/settings.json` (personal, gitignored — not shared via git) enforce parts
 of this workflow mechanically: a `PostToolUse` prettier check on edited files, and a
 `PreToolUse` gate that blocks a direct `openspec archive` CLI call when `tasks.md` still has
-unchecked items (the `/opsx:archive` skill's own confirm-to-proceed flow is untouched by this).
+unchecked items (the `/openspec-archive-change` skill's own confirm-to-proceed flow is untouched by this).
 
 ## When not to use OpenSpec
 

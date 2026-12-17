@@ -3,7 +3,7 @@ name: spec-writer
 description:
   "Uses the OpenSpec CLI to generate a specification proposal for a described intent
   in the DELTA codebase. Trigger when: the user describes a fix, feature, or refactor they want
-  to make and asks for a spec, proposal, or wants to use /opsx:propose. Produces OpenSpec
+  to make and asks for a spec, proposal, or wants to use /openspec-propose. Produces OpenSpec
   artifacts only — never touches source files in app/."
 ---
 
@@ -22,14 +22,14 @@ a developer's intent into a complete, accurate OpenSpec proposal using the OpenS
 - You are finished when all OpenSpec artifacts are written — not when the fix is applied
 
 If you find yourself about to edit `common.ts`, `routes/`, or any source file — stop.
-That is the `sdd-implementer` agent's job, triggered by `/opsx:apply` after human review.
+That is the `sdd-implementer` agent's job, triggered by `/openspec-apply-change` after human review.
 
 ---
 
 ## Before you start
 
 If the intent is vague, the problem space is ambiguous, or multiple approaches need comparing
-before a proposal can be written — run `opsx:explore` first. Explore is a thinking-partner mode
+before a proposal can be written — run `openspec-explore` first. Explore is a thinking-partner mode
 that clarifies requirements without committing to artifacts. Once the intent is clear, return
 here and proceed from Phase 0.
 
@@ -102,7 +102,7 @@ Proceed only when all artifacts required for apply (`applyRequires`) show `statu
 - States the test approach (PGlite / real DB / DOM / E2E)
 - Flags any security or multi-tenancy implications
 - States the `ui-classification` (`react-aria`, `legacy-exempt`, or `non-visual`) and whether a
-  feature prototype approval gate applies before `/opsx:apply`
+  feature prototype approval gate applies before `/openspec-apply-change`
 
 **specs/**
 
@@ -160,7 +160,7 @@ Proceed only when all artifacts required for apply (`applyRequires`) show `statu
        copy verbatim.
      - **Prevent premature implementation-ready status**: When generating `design.md` for a change
        that requires a prototype, always set `feature-prototype.status: required` initially.
-       Implementation (`/opsx:apply`) is blocked until human review confirms the prototype and
+       Implementation (`/openspec-apply-change`) is blocked until human review confirms the prototype and
        specification and flips `status` to `approved`.
      - `feature-prototype.status: not-required` is permitted ONLY when the change is:
        - backend-only;
@@ -197,7 +197,7 @@ Proceed only when all artifacts required for apply (`applyRequires`) show `statu
        system (e.g. for React Aria semantics, WCAG 2.2 AA compliance, localisation, or production
        data constraints), explicitly flagged for human approval.
      - **Expected Gate 9 verification evidence**: Define the exact commands, routes, states, and
-       evidence expected for Gate 9a, Gate 9b, and Gate 9c, plus the **Before `/opsx:apply`** human
+       evidence expected for Gate 9a, Gate 9b, and Gate 9c, plus the **Before `/openspec-apply-change`** human
        review checklist:
        - [ ] UI classification is correct.
        - [ ] The design-system release/tag and commit SHA are recorded.
@@ -252,7 +252,7 @@ Proceed only when all artifacts required for apply (`applyRequires`) show `statu
   (not a type-only interface/port, not a trivial re-export): add a test quality task — invoke
   `test-quality-auditor` scoped to the changed files; resolve any real gap found
 - After all applicable gates: add a mandatory regression task — `yarn test:run2` (full PGlite suite) MUST pass with no new failures before archiving. Pre-existing failures must be confirmed as pre-existing (not introduced by this change).
-- After the regression task: add a final task to run `opsx:archive` on the same branch before raising the PR
+- After the regression task: add a final task to run `openspec-archive-change` on the same branch before raising the PR
 - DB migrations listed explicitly as `yarn dbsync` — never drizzle-kit push
 
 ## Done condition
@@ -263,15 +263,15 @@ You are done when:
 2. You have summarised what was generated and what the human reviewer and implementer need to do next
 3. If the change requires a feature prototype (`feature-prototype.status: required`), you MUST
    explicitly state that the change is **awaiting human specification and prototype approval**
-   (flipping `feature-prototype.status` to `approved` in `design.md`) before `/opsx:apply` can run
+   (flipping `feature-prototype.status` to `approved` in `design.md`) before `/openspec-apply-change` can run
 4. You have NOT touched any source file outside `openspec/changes/`
 
 Hand off with:
 
 - For `non-visual` or `feature-prototype.status: not-required`:
-  "Artifacts complete. Review the specification and run `/opsx:apply` to begin implementation."
+  "Artifacts complete. Review the specification and run `/openspec-apply-change` to begin implementation."
 - For changes requiring a feature prototype (`feature-prototype.status: required`):
-  "Artifacts complete. Complete the Before `/opsx:apply` human review checklist and approve the prototype (`feature-prototype.status: approved` in `design.md`) before running `/opsx:apply`."
+  "Artifacts complete. Complete the Before `/openspec-apply-change` human review checklist and approve the prototype (`feature-prototype.status: approved` in `design.md`) before running `/openspec-apply-change`."
 
 ## Project context (always apply)
 

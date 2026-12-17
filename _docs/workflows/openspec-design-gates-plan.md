@@ -133,18 +133,18 @@ implemented.
 
 ```mermaid
 flowchart LR
-    E["/opsx:explore"] --> P["/opsx:propose"]
+    E["/openspec-explore"] --> P["/openspec-propose"]
     P --> DS["Design-system reference check"]
     DS --> FP["Feature prototype or justified not-required status"]
     FP --> R1["Human specification and prototype approval"]
-    R1 --> A["/opsx:apply"]
+    R1 --> A["/openspec-apply-change"]
     A --> G18["Gates 1-8"]
     G18 --> G9A["Gate 9a: Design-system and token compliance"]
     G9A --> G9B["Gate 9b: Accessibility and keyboard compliance"]
     G9B --> G9C["Gate 9c: Feature hand-off parity"]
     G9C --> G10["Gate 10: Second-opinion review, if supported"]
     G10 --> R2["Human diff and evidence review"]
-    R2 --> AR["/opsx:archive"]
+    R2 --> AR["/openspec-archive-change"]
 ```
 
 ## Implemented Changes
