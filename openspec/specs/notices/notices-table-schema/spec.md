@@ -1,25 +1,37 @@
-## ADDED Requirements
+# notices-table-schema Specification
+
+## Purpose
+
+Defines the `noticesTable` Drizzle schema in `app/drizzle/schema/noticesTable.ts` (the `notices`
+table): its columns, types and constraints, its export from the schema barrel, its migration, and its
+mirror in the PGlite test schema.
+
+## Requirements
 
 ### Requirement: noticesTable declares the correct columns and types
 
 `noticesTable` SHALL be exported from `app/drizzle/schema/noticesTable.ts` as a Drizzle
-`pgTable` named `"notices"`. It MUST contain the following columns with the specified
-types and constraints:
-
-- `id` — UUID primary key, default `gen_random_uuid()`, NOT NULL.
-- `countryAccountsId` — UUID, NOT NULL, foreign key referencing `countryAccountsTable.id`
-  with `onDelete: "cascade"`.
-- `titleJson` — JSONB, NOT NULL (a notice must always have a title; drafts use `isPublished = false`, not missing fields).
-- `bodyJson` — JSONB, nullable (no default).
-- `isPublished` — boolean, NOT NULL, default `false`.
-- `publishedAt` — TIMESTAMPTZ, nullable (no default).
-- `audience` — text enum constrained to `('public', 'private', 'all')`, NOT NULL,
-  default `'private'`.
-- `createdAt` — TIMESTAMPTZ, NOT NULL, default `CURRENT_TIMESTAMP`.
-- `updatedAt` — TIMESTAMPTZ, default `CURRENT_TIMESTAMP`.
-
+`pgTable` named `"notices"`. It MUST contain the columns, types and constraints listed in the
+"Columns carry the specified types and constraints" scenario.
 The file MUST also export `SelectNotice` (inferred from `noticesTable.$inferSelect`) and
 `InsertNotice` (inferred from `noticesTable.$inferInsert`).
+
+#### Scenario: Columns carry the specified types and constraints
+
+- **GIVEN** `noticesTable` in `app/drizzle/schema/noticesTable.ts`
+- **WHEN** its column definitions are inspected
+- **THEN** it MUST contain the following columns with the specified types and constraints:
+  - `id` — UUID primary key, default `gen_random_uuid()`, NOT NULL.
+  - `countryAccountsId` — UUID, NOT NULL, foreign key referencing `countryAccountsTable.id`
+    with `onDelete: "cascade"`.
+  - `titleJson` — JSONB, NOT NULL (a notice must always have a title; drafts use `isPublished = false`, not missing fields).
+  - `bodyJson` — JSONB, nullable (no default).
+  - `isPublished` — boolean, NOT NULL, default `false`.
+  - `publishedAt` — TIMESTAMPTZ, nullable (no default).
+  - `audience` — text enum constrained to `('public', 'private', 'all')`, NOT NULL,
+    default `'private'`.
+  - `createdAt` — TIMESTAMPTZ, NOT NULL, default `CURRENT_TIMESTAMP`.
+  - `updatedAt` — TIMESTAMPTZ, default `CURRENT_TIMESTAMP`.
 
 #### Scenario: Insert a minimal draft notice (only required fields)
 

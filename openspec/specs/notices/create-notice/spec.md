@@ -1,4 +1,13 @@
-## ADDED Requirements
+# create-notice Specification
+
+## Purpose
+
+Defines `CreateNoticeUseCase` (`app/domains/notices/application/use-cases/CreateNotice.ts`), which
+builds a `Notice` via `Notice.create()`, persists it through `INoticeRepository.save()` and returns a
+`NoticeDto`. It also covers the `toNoticeDto` field mapping, error propagation, and the independence
+of concurrent calls.
+
+## Requirements
 
 ### Requirement: CreateNoticeUseCase executes successfully and returns a NoticeDto
 
@@ -78,19 +87,25 @@ error to propagate to the caller unmodified. The use-case MUST NOT swallow persi
 ### Requirement: NoticeDto shape is correct
 
 `toNoticeDto(notice)` SHALL return a plain object implementing `NoticeDto` with the
-following field mappings from a `Notice` entity:
+field mappings from a `Notice` entity listed in the "toNoticeDto field mappings" scenario.
 
-| `NoticeDto` field | Source |
-|---|---|
-| `id` | `notice.id` |
-| `tenantId` | `notice.tenantId` |
-| `titleJson` | `notice.titleJson` |
-| `bodyJson` | `notice.bodyJson` |
-| `isPublished` | `notice.isPublished` |
-| `publishedAt` | `notice.publishedAt?.toISOString() ?? null` |
-| `audience` | `notice.audience` |
-| `createdAt` | `notice.createdAt.toISOString()` |
-| `updatedAt` | `notice.updatedAt.toISOString()` |
+#### Scenario: toNoticeDto field mappings
+
+- **GIVEN** a `Notice` entity
+- **WHEN** `toNoticeDto(notice)` is called
+- **THEN** the returned object SHALL have the following field mappings from the `Notice` entity:
+
+| `NoticeDto` field | Source                                      |
+| ----------------- | ------------------------------------------- |
+| `id`              | `notice.id`                                 |
+| `tenantId`        | `notice.tenantId`                           |
+| `titleJson`       | `notice.titleJson`                          |
+| `bodyJson`        | `notice.bodyJson`                           |
+| `isPublished`     | `notice.isPublished`                        |
+| `publishedAt`     | `notice.publishedAt?.toISOString() ?? null` |
+| `audience`        | `notice.audience`                           |
+| `createdAt`       | `notice.createdAt.toISOString()`            |
+| `updatedAt`       | `notice.updatedAt.toISOString()`            |
 
 #### Scenario: toNoticeDto maps all fields correctly for a published notice
 

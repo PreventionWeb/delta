@@ -1,7 +1,12 @@
 # notice-error-boundary Specification
 
 ## Purpose
-TBD - created by archiving change ca-notices-route-adapter. Update Purpose after archive.
+
+Defines `NoticeErrorBoundary` (`app/domains/notices/presentation/NoticeErrorBoundary.tsx`): it renders
+the ADR-003 error envelope's message for a thrown `Response` and a generic fallback that leaks no error
+detail for any other error, is exported as `ErrorBoundary` by both notices route files, and shares one
+`ErrorResponse` type with the loaders.
+
 ## Requirements
 
 ### Requirement: NoticeErrorBoundary renders the ADR-003 error envelope for a thrown Response
@@ -13,6 +18,7 @@ TBD - created by archiving change ca-notices-route-adapter. Update Purpose after
 as a user-facing message and `error.data.error.traceId` as a visible, copyable string.
 
 #### Scenario: DomainError-derived 404 response
+
 - **WHEN** the nearest thrown error is a `Response` with status `404` and body
   `{ success: false, error: { code: "NOT_FOUND", message: "Notice not found", traceId: "trace-1", timestamp: "2026-07-02T00:00:00.000Z" } }`
 - **THEN** `NoticeErrorBoundary` MUST render the text `"Notice not found"`
@@ -20,6 +26,7 @@ as a user-facing message and `error.data.error.traceId` as a visible, copyable s
   element with a copy-to-clipboard affordance)
 
 #### Scenario: DomainError-derived response with field-level details
+
 - **WHEN** the nearest thrown error's body includes `error.details: { entity: "Notice", id: "abc" }`
 - **THEN** `NoticeErrorBoundary` MUST NOT throw or crash while rendering
 - **AND** the primary rendered message MUST still be `error.message`, not the raw `details` object
@@ -35,11 +42,13 @@ the loader's `DomainError` handling — a programmer error). It MUST NOT render 
 client per ADR-003 Rule 4.
 
 #### Scenario: Unhandled plain Error reaches the boundary
+
 - **WHEN** `useRouteError()` returns a plain `Error` instance (not a `Response`)
 - **THEN** `NoticeErrorBoundary` MUST render a generic message
 - **AND** `NoticeErrorBoundary` MUST NOT render the `Error`'s `.message` or `.stack` content
 
 #### Scenario: No traceId available for a non-Response error
+
 - **WHEN** `useRouteError()` returns a plain `Error` instance
 - **THEN** `NoticeErrorBoundary` MUST NOT render a blank or `"undefined"` traceId string
 - **AND** the component MUST either omit the traceId element entirely or render a clear
@@ -55,16 +64,19 @@ both `app/routes/$lang+/_authenticated+/notices+/_index.tsx` and
 both routes independently.
 
 #### Scenario: List route exports ErrorBoundary
+
 - **WHEN** `app/routes/$lang+/_authenticated+/notices+/_index.tsx` is inspected
 - **THEN** it MUST contain `export { NoticeErrorBoundary as ErrorBoundary }` (or an equivalent
   re-export of the same component under the name `ErrorBoundary`)
 
 #### Scenario: Detail route exports ErrorBoundary
+
 - **WHEN** `app/routes/$lang+/_authenticated+/notices+/$id.tsx` is inspected
 - **THEN** it MUST contain `export { NoticeErrorBoundary as ErrorBoundary }` (or an equivalent
   re-export of the same component under the name `ErrorBoundary`)
 
 #### Scenario: An error thrown by the detail loader does not affect the list route's boundary
+
 - **WHEN** a user navigates directly to the detail route for an unknown id
 - **THEN** only the detail route's `ErrorBoundary` renders
 - **AND** the list route (if rendered elsewhere in the same navigation, e.g. a parent layout)
@@ -80,6 +92,7 @@ loaders (to construct thrown envelopes) and `NoticeErrorBoundary` (to parse them
 each defining or inlining its own shape.
 
 #### Scenario: Type-level consistency
+
 - **WHEN** the notices loaders and `NoticeErrorBoundary` are inspected
 - **THEN** both MUST import the same `ErrorResponse` type from a single shared module
 - **AND** neither MUST declare an inline, duplicate type with the same shape

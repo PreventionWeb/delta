@@ -2,7 +2,10 @@
 
 ## Purpose
 
-TBD - created by archiving change notices-rest-controller. Update Purpose after archive.
+Defines `NoticesController` (`app/domains/notices/presentation/NoticesController.server.ts`): the five
+authenticated `/notices` REST endpoints (list with pagination, get, create, update, delete), delegation
+of error handling to `DomainErrorFilter`, error messages localized via `nestjs-i18n`, and the
+documentation link on unmatched-route 404s.
 
 ## Requirements
 
@@ -201,18 +204,19 @@ translation source.
 
 ### Requirement: An unmatched-route 404 includes a documentation link
 
-An invalid path under `/api/v2/*` returns a bare `404` today with no hint of the real routes.
 `DomainErrorFilter`'s `HttpException` branch SHALL add a `documentationUrl` (built from the
 request's own protocol/host, not hardcoded) pointing at `/api/v2/docs` when the exception is a
 `404` reaching that branch — resource-not-found cases (`NoticeNotFoundError`, etc.) are
 `DomainError`s handled by the other branch, so this only fires for genuinely unmatched routes.
-Mirrors GitHub's REST API convention of a `documentation_url` on every error.
 
 #### Scenario: An unmatched route's 404 includes a documentation link
 
 - **WHEN** a request hits any path under `/api/v2` that matches no registered route
 - **THEN** the response status is `404`
 - **AND** the response body includes `documentationUrl` pointing at `<same host>/api/v2/docs`
+- **AND** note: without this, an invalid path under `/api/v2/*` returns a bare `404` with no hint
+  of the real routes; the field mirrors GitHub's REST API convention of a `documentation_url` on
+  every error
 
 #### Scenario: A resource-not-found 404 does not need a documentation link
 

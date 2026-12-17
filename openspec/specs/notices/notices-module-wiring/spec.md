@@ -2,7 +2,10 @@
 
 ## Purpose
 
-TBD - created by archiving an earlier change. Update Purpose after archive.
+Defines the NestJS wiring of `NoticesModule` (`app/domains/notices/infrastructure/NoticesModule.server.ts`):
+binding `NOTICE_REPOSITORY` to `DrizzleNoticeRepository`, providing and exporting the notice use cases
+with `getPinoLogger()` loggers, registering `NoticesController` and `SessionAuthGuard`, and opening one
+request-context scope per request.
 
 ## Requirements
 
