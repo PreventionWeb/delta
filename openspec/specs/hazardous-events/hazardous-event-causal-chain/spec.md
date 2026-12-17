@@ -58,9 +58,8 @@ rule).
 
 `assertCausalLinkDoesNotCreateCycle` MUST bound the total number of distinct nodes visited during
 traversal at `CAUSAL_CHAIN_TRAVERSAL_CAP`. Reaching this cap before either confirming a cycle or
-exhausting all reachable nodes MUST throw a `ValidationError` (a distinct error type from the
-`ConflictError` used for a confirmed cycle) and MUST NOT be treated as, or reported as, "no cycle."
-The cap exists only to bound work against a pathologically large graph; it MUST NOT be the
+exhausting all reachable nodes MUST throw a `ValidationError` and MUST NOT be treated as, or
+reported as, "no cycle." The cap exists only to bound work against a pathologically large graph; it MUST NOT be the
 mechanism that decides whether a cycle exists.
 
 #### Scenario: A confirmed cycle is reported before the cap is reached, when found first
@@ -76,6 +75,8 @@ mechanism that decides whether a cycle exists.
   exhausting all reachable nodes
 - **THEN** `assertCausalLinkDoesNotCreateCycle` throws a `ValidationError`, and never returns
   normally as if the link were confirmed acyclic
+- **AND** that `ValidationError` MUST be a distinct error type from the `ConflictError` used for a
+  confirmed cycle
 
 #### Scenario: A valid acyclic chain at exactly the cap boundary is accepted
 
@@ -111,11 +112,15 @@ use-case capability loads edges and persists a new one around this check.
 `assertCauseStartsNoLaterThanEffect(causeStartDate, effectStartDate)` MUST throw a `ConflictError`
 when both `causeStartDate` and `effectStartDate` match the accepted zero-padded
 `YYYY`/`YYYY-MM`/`YYYY-MM-DD` date format (ADR-002, "Partial and Uncertain Dates") and
-`causeStartDate` is later than `effectStartDate`. Equality MUST be accepted (a cause event
-starting on exactly the same date as its effect is a valid causal link, not a violation). When
-either date does not match the accepted format, the function MUST NOT throw for this reason —
-the temporal check does not block construction of a causal link merely because a date is missing
-or not in the expected format.
+`causeStartDate` is later than `effectStartDate`. Equality MUST be accepted. When either date does
+not match the accepted format, the function MUST NOT throw for this reason.
+
+#### Scenario: A date outside the accepted format does not block the link
+
+- **WHEN** either `causeStartDate` or `effectStartDate` does not match the accepted format
+- **THEN** `assertCauseStartsNoLaterThanEffect` does not throw for this reason — the temporal check
+  does not block construction of a causal link merely because a date is missing or not in the
+  expected format
 
 #### Scenario: A cause starting after its effect is rejected
 
@@ -132,6 +137,8 @@ or not in the expected format.
 
 - **WHEN** `causeStartDate` and `effectStartDate` are both `"2026-05-10"`
 - **THEN** `assertCauseStartsNoLaterThanEffect` returns normally (no error thrown)
+- **AND** a cause event starting on exactly the same date as its effect is a valid causal link, not
+  a violation
 
 #### Scenario: Mismatched precision — coarser cause, finer effect — compares correctly
 

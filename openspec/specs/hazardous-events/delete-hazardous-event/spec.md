@@ -66,17 +66,20 @@ bypassing the compile-time type. No repository call of any kind SHALL occur.
 
 Every `ConflictError` this use case throws SHALL carry a `context` of the shape
 `{ hazardousEventId: string; dependents: Array<DisasterEventDependent |
-EventCausalityDependent | CausalChainDependent> }`, where:
+EventCausalityDependent | CausalChainDependent> }`. `hazardousEventId` SHALL equal `command.id`.
+`dependents` SHALL contain exactly one entry per dependent source that resolved as blocking, each
+naming that source's own literal discriminator — never an entry for a non-blocking source, and never
+more than one entry for the same source.
 
-- `DisasterEventDependent` is `{ type: "DISASTER_EVENT"; count: number }`
-- `EventCausalityDependent` is `{ type: "EVENT_CAUSALITY"; count: number;
-crossTenantReferenceExists: boolean }`, where `count` SHALL equal the same-tenant count only
-  — it SHALL NEVER equal or be derived from the cross-tenant count
-- `CausalChainDependent` is `{ type: "CAUSAL_CHAIN"; count: number }`
+#### Scenario: The three dependent entry types
 
-`hazardousEventId` SHALL equal `command.id`. `dependents` SHALL contain exactly one entry per
-dependent source that resolved as blocking, each naming that source's own literal discriminator
-— never an entry for a non-blocking source, and never more than one entry for the same source.
+- **WHEN** `execute(command)` throws `ConflictError`
+- **THEN** `DisasterEventDependent` is `{ type: "DISASTER_EVENT"; count: number }`
+- **AND** `EventCausalityDependent` is
+  `{ type: "EVENT_CAUSALITY"; count: number; crossTenantReferenceExists: boolean }`, where `count`
+  SHALL equal the same-tenant count only — it SHALL NEVER equal or be derived from the cross-tenant
+  count
+- **AND** `CausalChainDependent` is `{ type: "CAUSAL_CHAIN"; count: number }`
 
 #### Scenario: A single blocking dependent produces a one-entry dependents array
 
@@ -111,9 +114,7 @@ resolves a result whose `sameTenantCount` plus `crossTenantCount` is greater tha
 SHALL NOT call `IWorkflowRepository.deleteByEntity` or `delete` in that case. The thrown error's
 `context.dependents` SHALL include an entry with `type: "EVENT_CAUSALITY"`, `count` equal to
 `sameTenantCount`, and `crossTenantReferenceExists` equal to whether `crossTenantCount` is
-greater than zero. This is a deliberate behavior change: today, deleting a `HazardousEvent`
-referenced only via `event_causality` succeeds and silently cascades away the `event_causality`
-row.
+greater than zero.
 
 #### Scenario: One same-tenant event_causality reference blocks the delete, discloses its count, flags no cross-tenant reference
 
@@ -126,6 +127,9 @@ row.
 crossTenantReferenceExists: false }`
 - **AND** neither `IWorkflowRepository.deleteByEntity` nor `IHazardousEventRepository.delete`
   SHALL be called
+- **AND**, as background only, this is a deliberate behavior change: today, deleting a
+  `HazardousEvent` referenced only via `event_causality` succeeds and silently cascades away the
+  `event_causality` row
 
 #### Scenario: A cross-tenant-only event_causality reference still blocks the delete, disclosing a zero count and a true flag, never the cross-tenant count itself
 
@@ -159,8 +163,7 @@ crossTenantReferenceExists: true }`
 resolves a count greater than zero, and SHALL NOT call `IWorkflowRepository.deleteByEntity` or
 `delete` in that case. The thrown error's `context.dependents` SHALL include an entry with
 `type: "CAUSAL_CHAIN"` and that count. This check SHALL block the delete whether the event is
-the cause or the effect side of the edge — an event that is itself an effect, with no outgoing
-edge of its own, SHALL still be blocked.
+the cause or the effect side of the edge.
 
 #### Scenario: The event is the cause side of an edge
 
@@ -183,6 +186,8 @@ edge of its own, SHALL still be blocked.
 - **AND** the error's `context.dependents` SHALL include `{ type: "CAUSAL_CHAIN", count: 1 }`
 - **AND** neither `IWorkflowRepository.deleteByEntity` nor `IHazardousEventRepository.delete`
   SHALL be called
+- **AND** an event that is itself an effect, with no outgoing edge of its own, SHALL still be
+  blocked
 
 ### Requirement: All three dependent-reference checks run before any is thrown, and the error names every blocking dependent, not just the first found
 
@@ -210,12 +215,15 @@ stop at the first blocking result. When more than one source is blocking, the si
 
 `execute()` SHALL call `IWorkflowRepository.deleteByEntity(command.id, "HE", tx)` after all three
 dependent-reference checks resolve non-blocking, and before calling
-`IHazardousEventRepository.delete(command.id, command.tenantId, tx)`, both against the same
-transaction handle `tx` opened for this call (see "The dependent-reference checks and both
-deletes run under one row lock, inside one transaction," below). A rejection from `deleteByEntity`
-SHALL propagate from `execute()` unmodified, `IHazardousEventRepository.delete` SHALL NOT be
-called in that case, and the whole transaction — including the row lock and any state this call
-itself has not yet written — SHALL roll back.
+`IHazardousEventRepository.delete(command.id, command.tenantId, tx)`. A rejection from
+`deleteByEntity` SHALL propagate from `execute()` unmodified, `IHazardousEventRepository.delete`
+SHALL NOT be called in that case, and the whole transaction SHALL roll back.
+
+#### Scenario: Any deleteByEntity rejection rolls back the whole transaction
+
+- **WHEN** `IWorkflowRepository.deleteByEntity` rejects, with any error
+- **THEN** the whole transaction — including the row lock and any state this call itself has not
+  yet written — SHALL roll back
 
 #### Scenario: deleteByEntity is called before delete, in that order
 
@@ -224,6 +232,8 @@ itself has not yet written — SHALL roll back.
 - **THEN** `IWorkflowRepository.deleteByEntity` SHALL be called before
   `IHazardousEventRepository.delete`
 - **AND** both calls SHALL receive the same transaction handle opened for this `execute()` call
+- **AND** that handle is the `tx` opened for this call (see "The dependent-reference checks and
+  both deletes run under one row lock, inside one transaction," below)
 
 #### Scenario: deleteByEntity rejects, the main delete is never reached
 
@@ -269,15 +279,21 @@ caught: it records the swallowed failure and is emitted whatever the outcome.
 `execute()` SHALL NOT catch or wrap an error rejected by `IHazardousEventRepository.findById`,
 `countReferencingDisasterEvents`, `IEventCausalityRepository.countReferences`,
 `ICausalChainRepository.countEdgesTouching`, `IWorkflowRepository.deleteByEntity`, or
-`IHazardousEventRepository.delete` — each SHALL propagate unmodified. The one deliberate
-exception is `IHazardousEventRepository.findByIdForUpdate`'s own `NotFoundError`, and only when
-it occurs after this same call's own earlier `findById` has already resolved successfully — see
-"execute() treats a post-findById NotFoundError from findByIdForUpdate as a successful no-op,"
-below. Every other error `findByIdForUpdate` rejects with (e.g. `ValidationError` from a failed
-rehydration) still propagates unmodified, and `findByIdForUpdate`'s own `NotFoundError` still
-propagates unmodified in every case where it is this call's _first_ existence check to reject —
-it cannot be, since `execute()`'s own earlier `findById` call already would have rejected first
-in that case.
+`IHazardousEventRepository.delete` — each SHALL propagate unmodified.
+
+#### Scenario: findByIdForUpdate's one deliberate exception, and every other error it rejects with
+
+- **WHEN** `IHazardousEventRepository.findByIdForUpdate` rejects
+- **THEN** the one deliberate exception is `IHazardousEventRepository.findByIdForUpdate`'s own
+  `NotFoundError`, and only when it occurs after this same call's own earlier `findById` has
+  already resolved successfully
+- **AND** every other error `findByIdForUpdate` rejects with (e.g. `ValidationError` from a failed
+  rehydration) still propagates unmodified, and `findByIdForUpdate`'s own `NotFoundError` still
+  propagates unmodified in every case where it is this call's _first_ existence check to reject —
+  it cannot be, since `execute()`'s own earlier `findById` call already would have rejected first
+  in that case
+- **AND** the exception itself is specified in "execute() treats a post-findById NotFoundError
+  from findByIdForUpdate as a successful no-op," below
 
 #### Scenario: A dependent-reference check rejects
 
@@ -310,20 +326,7 @@ in that case.
 
 Two simultaneous `execute()` calls for the **same** `id`/`tenantId`, both resolving zero
 dependents, where both calls' own unlocked `findById` resolves successfully before either call's
-own transaction is opened, MUST each complete without throwing. The mechanism changes under this
-change (closing `DEF-033`'s own check-then-delete race requires a real lock, not reliance on
-`deleteByEntity`'s/`delete`'s own idempotent no-op contracts racing past an unlocked check), but
-the externally-observable outcome — both calls resolve without throwing — does not: each call
-opens its own transaction and calls `findByIdForUpdate(command.id, command.tenantId, tx)` to
-acquire the row lock; the second call's own `findByIdForUpdate` blocks until the first call's
-transaction commits or rolls back. Once unblocked, the second call's `findByIdForUpdate` —
-re-reading a row the first call has just deleted — rejects with `NotFoundError`; `execute()`
-catches that specific `NotFoundError` (see "execute() treats a post-findById NotFoundError from
-findByIdForUpdate as a successful no-op," below) and resolves normally, without running any
-dependent-reference count and without calling `deleteByEntity` or `delete` for that call. Unlike
-this requirement's own prior scenario, only the call whose writes actually ran emits a log event
-— the losing call performed no write, so it logging a "deletion" would misdescribe what happened
-(design.md Decision 8).
+own transaction is opened, MUST each complete without throwing.
 
 #### Scenario: Two concurrent deletes of the same zero-dependent event, both reads before either write, both succeed
 
@@ -338,6 +341,21 @@ this requirement's own prior scenario, only the call whose writes actually ran e
   internally, caught by `execute()` as a no-op
 - **AND** exactly one structured log event SHALL be emitted, for the call that actually deleted —
   not two, and not for the no-op call
+- **AND** each call opens its own transaction and calls
+  `findByIdForUpdate(command.id, command.tenantId, tx)` to acquire the row lock; the second call's
+  own `findByIdForUpdate` blocks until the first call's transaction commits or rolls back
+- **AND** once unblocked, the second call's `findByIdForUpdate` — re-reading a row the first call
+  has just deleted — rejects with `NotFoundError`; `execute()` catches that specific `NotFoundError`
+  (see "execute() treats a post-findById NotFoundError from findByIdForUpdate as a successful
+  no-op," below) and resolves normally, without running any dependent-reference count and without
+  calling `deleteByEntity` or `delete` for that call
+- **AND**, unlike this requirement's own prior scenario, only the call whose writes actually ran
+  emits a log event — the losing call performed no write, so it logging a "deletion" would
+  misdescribe what happened (design.md Decision 8)
+- **AND**, as background only, the mechanism changes under this change (closing `DEF-033`'s own
+  check-then-delete race requires a real lock, not reliance on `deleteByEntity`'s/`delete`'s own
+  idempotent no-op contracts racing past an unlocked check), but the externally-observable outcome
+  — both calls resolve without throwing — does not
 - **AND** this scenario does NOT establish that a dependent cannot be inserted between either
   call's own unlocked `findById` and its own `findByIdForUpdate` lock acquisition — that gap is
   closed separately, by the lock itself, once acquired (see "The acquired lock blocks a
@@ -366,20 +384,19 @@ only ever reflect its own `command.id`. Each call's own row lock is scoped to it
 ### Requirement: execute() treats a post-findById NotFoundError from findByIdForUpdate as a successful no-op
 
 `execute()` keeps its existing, unlocked `IHazardousEventRepository.findById(command.id,
-command.tenantId)` call, in the same position it runs today, before opening any transaction —
-this is what still rejects with `NotFoundError` for a genuinely missing or foreign-tenant id,
-unconditionally, exactly as before this change (design.md Decision 8). Only once that call has
-already resolved successfully does `execute()` open a transaction and call `findByIdForUpdate`
-to acquire the lock. A `NotFoundError` from _that_ specific call — which can only mean a
-concurrent transaction deleted and committed the row while this call waited for the lock, since
-the preceding `findById` already confirmed the row existed — SHALL be caught by `execute()`.
-When caught, `execute()` SHALL run none of the three dependent-reference counts, SHALL call
-neither `IWorkflowRepository.deleteByEntity` nor `IHazardousEventRepository.delete`, SHALL emit
-no log event, and SHALL resolve normally (not throw). This does not alter
-`findByIdForUpdate`'s own general-purpose contract — it still throws `NotFoundError` for every
-other caller and every other scenario (e.g. a bad id passed directly to `findByIdForUpdate` by
-some other future consumer); only this one call site, immediately following this same call's own
-successful `findById`, treats this specific `NotFoundError` as a no-op.
+command.tenantId)` call, in the same position it runs today, before opening any transaction. Only
+once that call has already resolved successfully does `execute()` open a transaction and call
+`findByIdForUpdate` to acquire the lock. A `NotFoundError` from _that_ specific call SHALL be
+caught by `execute()`.
+
+#### Scenario: findByIdForUpdate's own general-purpose contract is unchanged
+
+- **WHEN** `findByIdForUpdate` is used outside this one call site
+- **THEN** this does not alter `findByIdForUpdate`'s own general-purpose contract — it still throws
+  `NotFoundError` for every other caller and every other scenario (e.g. a bad id passed directly to
+  `findByIdForUpdate` by some other future consumer)
+- **AND** only this one call site, immediately following this same call's own successful
+  `findById`, treats this specific `NotFoundError` as a no-op
 
 #### Scenario: findById still rejects unconditionally for a genuinely missing or foreign-tenant id
 
@@ -390,6 +407,8 @@ successful `findById`, treats this specific `NotFoundError` as a no-op.
 - **AND** that same `NotFoundError` SHALL propagate from `execute()` unmodified
 - **AND** `findByIdForUpdate`, every dependent-reference count, `deleteByEntity`, and `delete`
   SHALL NOT be called
+- **AND** this `findById` call is what still rejects with `NotFoundError` for a genuinely missing
+  or foreign-tenant id, unconditionally, exactly as before this change (design.md Decision 8)
 
 #### Scenario: A NotFoundError from findByIdForUpdate, after findById already succeeded, resolves as a no-op
 
@@ -402,6 +421,12 @@ successful `findById`, treats this specific `NotFoundError` as a no-op.
   `ICausalChainRepository.countEdgesTouching`, `IWorkflowRepository.deleteByEntity`, or
   `IHazardousEventRepository.delete` SHALL be called
 - **AND** no log event SHALL be emitted
+- **AND** when caught, `execute()` SHALL run none of the three dependent-reference counts, SHALL
+  call neither `IWorkflowRepository.deleteByEntity` nor `IHazardousEventRepository.delete`, SHALL
+  emit no log event, and SHALL resolve normally (not throw)
+- **AND**, as background only, a `NotFoundError` from that call can only mean a concurrent
+  transaction deleted and committed the row while this call waited for the lock, since the
+  preceding `findById` already confirmed the row existed
 
 #### Scenario: A fully sequential second delete still throws NotFoundError, unaffected by this change
 
@@ -416,17 +441,28 @@ findByIdForUpdate` SHALL NOT be reached for this call at all
 ### Requirement: The dependent-reference checks and both deletes run under one row lock, inside one transaction
 
 `execute()` SHALL open a single transaction, via `ITransactionRunner.run(...)`, for the whole
-call (after its own earlier, unlocked `findById` call has already resolved successfully). Within
-it, `execute()` SHALL call `IHazardousEventRepository.findByIdForUpdate(command.id,
-command.tenantId, tx)` — acquiring a `SELECT ... FOR UPDATE` lock on the target row — before
-running any of the three dependent-reference counts, and SHALL run all three counts
-(`countReferencingDisasterEvents`, `IEventCausalityRepository.countReferences`,
-`ICausalChainRepository.countEdgesTouching`) against that same `tx`, after the lock is held, not
-before. There is exactly one count pass per `execute()` call — the counts are not run once
-unlocked and then rechecked again under the lock (design.md Decision 5). A concurrent `INSERT`
-into any of the three dependent tables, attempted on a separate connection after the lock is
-acquired, blocks until this transaction commits or rolls back — closing `DEF-033`'s own
-check-then-delete race.
+call. Within it, `execute()` SHALL call
+`IHazardousEventRepository.findByIdForUpdate(command.id, command.tenantId, tx)` — acquiring a
+`SELECT ... FOR UPDATE` lock on the target row — before running any of the three
+dependent-reference counts, and SHALL run all three counts against that same `tx`, after the lock
+is held, not before.
+
+#### Scenario: The transaction opens only after findById has resolved
+
+- **WHEN** `execute(command)` opens its transaction, whether or not it goes on to run the counts
+- **THEN** `execute()` SHALL open that transaction only after its own earlier, unlocked `findById`
+  call has already resolved successfully
+
+#### Scenario: One count pass per call, under the lock
+
+- **WHEN** `execute(command)` runs its dependent-reference counts inside its transaction
+- **THEN** the three counts are `countReferencingDisasterEvents`,
+  `IEventCausalityRepository.countReferences`, and `ICausalChainRepository.countEdgesTouching`
+- **AND** there is exactly one count pass per `execute()` call — the counts are not run once
+  unlocked and then rechecked again under the lock (design.md Decision 5)
+- **AND** a concurrent `INSERT` into any of the three dependent tables, attempted on a separate
+  connection after the lock is acquired, blocks until this transaction commits or rolls back —
+  closing `DEF-033`'s own check-then-delete race
 
 #### Scenario: A concurrent referencing insert, attempted after the lock is acquired, blocks until this transaction ends
 
@@ -517,8 +553,12 @@ When the unconditional workflow read in `DeleteHazardousEventUseCase.execute(com
 (`isStatusAwareDeleteBlocked`) with a `null` status. The caught error SHALL be logged exactly once,
 where it is caught, as one `warn` line `hazardous_event.workflow_corrupted` with the event id, the
 tenant, and the error under `err`. Any other error from the workflow read SHALL propagate unchanged.
-This one `warn` line is the exception to every other requirement of this capability that says no log
-event, or exactly one, is emitted: those count outcome lines.
+
+#### Scenario: The warn line is not an outcome line
+
+- **WHEN** the caught error's `warn` line is logged
+- **THEN** this one `warn` line is the exception to every other requirement of this capability
+  that says no log event, or exactly one, is emitted: those count outcome lines
 
 #### Scenario: An admin or data-validator deletes a corrupt event
 

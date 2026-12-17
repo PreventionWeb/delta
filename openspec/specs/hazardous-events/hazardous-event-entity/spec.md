@@ -14,53 +14,79 @@ The `HazardousEvent` domain entity in `app/domains/hazardous-events/domain/Hazar
 only be instantiated through a static `HazardousEvent.create(props)` factory. The constructor MUST
 be inaccessible to callers outside the class.
 
-The factory MUST validate that `tenantId`, `specificHazardId`, and `startDate` are each present —
-neither `undefined`/`null` nor an empty string after trimming — and MUST throw `ValidationError`
-(from `app/shared/errors/`) referencing the offending field's name if any is absent.
+#### Scenario: The three required fields must be present
 
-This same check MUST also reject, for each of the three fields, any value that is not a string and
-not `null`/`undefined` — e.g. a number, object, or boolean — by throwing `ValidationError` from the
-identical check (design.md Decision 10). It MUST NOT allow an internal `.trim()` call to throw a raw
-`TypeError` when a non-string value is passed.
+- **WHEN** `HazardousEvent.create(props)` is called
+- **THEN** the factory MUST validate that `tenantId`, `specificHazardId`, and `startDate` are each
+  present — neither `undefined`/`null` nor an empty string after trimming — and MUST throw
+  `ValidationError` (from `app/shared/errors/`) referencing the offending field's name if any is
+  absent
 
-The factory MUST validate that when both `startDate` and `endDate` are non-empty **and each
-independently matches the accepted zero-padded `YYYY`/`YYYY-MM`/`YYYY-MM-DD` date format (ADR-002,
-"Partial and Uncertain Dates")**, `startDate` is not later than `endDate`, and MUST throw
-`ValidationError` otherwise. This comparison MUST normalize each date **directionally** before
-comparing — `startDate` floor-padded to the earliest point of its own period (`YYYY` →
-`YYYY-01-01`, `YYYY-MM` → `YYYY-MM-01`), `endDate` ceiling-padded to the latest point of its own
-period (`YYYY` → `YYYY-12-31`, `YYYY-MM` → the real last day of that month, leap-year aware) —
-rather than a plain, unnormalized string comparison. This mirrors
-`app/backend.server/utils/dateFilters.ts`'s own `createDateCondition`, which already applies this
-same directional floor/lower-bound vs. ceiling/upper-bound padding for disaster-date range
-filtering. When either `startDate` or `endDate` does not match that accepted format, the factory
-MUST skip this ordering comparison entirely (treat it as unenforceable) rather than performing a
-raw, format-unaware string comparison — this format-gating and normalization closes `DEF-020` (a
-prior raw comparison both miscompared non-zero-padded values such as `"2026-9-1"` vs. `"2026-10-1"`
-and miscompared format-valid but mixed-precision pairs, such as rejecting a `startDate` of
-`"2020-06"` against an `endDate` of `"2020"`) without rejecting construction for a pre-existing,
-non-zero-padded value, since this same factory is also how a future adapter reconstructs an
-existing persisted row.
+#### Scenario: A non-string required field fails the same presence check
 
-Independently of that ordering check, the factory MUST reject a present `endDate` value that is
-not a string (e.g. a number) by throwing `ValidationError` referencing `endDate` — even though
-`endDate` itself is optional and a `null`, `undefined`, or whitespace-only value MUST NOT throw
-(design.md Decision 11). This check MUST run before the ordering check above, and MUST NOT allow
-an internal `.trim()` call on a non-string `endDate` to throw a raw `TypeError`, nor silently skip
-the ordering check and return successfully.
+- **WHEN** `HazardousEvent.create(props)` is called
+- **THEN** this same check MUST also reject, for each of the three fields, any value that is not a
+  string and not `null`/`undefined` — e.g. a number, object, or boolean — by throwing
+  `ValidationError` from the identical check (design.md Decision 10)
+- **AND** it MUST NOT allow an internal `.trim()` call to throw a raw `TypeError` when a non-string
+  value is passed
 
-The factory MUST normalize an empty-string `createdByUserId`, `updatedByUserId`, or
-`submittedByUserId` to `null` rather than throwing or persisting the empty string — these three
-fields are optional attribution, distinct from the three required fields above.
+#### Scenario: The startDate/endDate ordering check is format-gated and directionally normalized
 
-The factory MUST validate that `createdAt` is a genuinely valid `Date` instance — both
-`instanceof Date` and, once cast to that type, not `NaN`-valued (`Number.isNaN(value.getTime())`
-is `false`) — and MUST throw `ValidationError` referencing `createdAt` otherwise. `updatedAt` and
-`submittedAt` are nullable: the factory MUST skip this check when either is `null`, but MUST apply
-the identical valid-`Date` check, throwing `ValidationError` referencing the field's name, whenever
-either is non-null. This validation MUST run before the `startDate <= endDate` ordering check above,
-so an invalid Date is always reported as a Date-validity error, never misreported as a date-ordering
-error.
+- **WHEN** `HazardousEvent.create(props)` is called
+- **THEN** the factory MUST validate that when both `startDate` and `endDate` are non-empty **and
+  each independently matches the accepted zero-padded `YYYY`/`YYYY-MM`/`YYYY-MM-DD` date format
+  (ADR-002, "Partial and Uncertain Dates")**, `startDate` is not later than `endDate`, and MUST
+  throw `ValidationError` otherwise
+- **AND** this comparison MUST normalize each date **directionally** before comparing — `startDate`
+  floor-padded to the earliest point of its own period (`YYYY` → `YYYY-01-01`, `YYYY-MM` →
+  `YYYY-MM-01`), `endDate` ceiling-padded to the latest point of its own period (`YYYY` →
+  `YYYY-12-31`, `YYYY-MM` → the real last day of that month, leap-year aware) — rather than a
+  plain, unnormalized string comparison
+- **AND** this mirrors `app/backend.server/utils/dateFilters.ts`'s own `createDateCondition`, which
+  already applies this same directional floor/lower-bound vs. ceiling/upper-bound padding for
+  disaster-date range filtering
+- **AND** when either `startDate` or `endDate` does not match that accepted format, the factory
+  MUST skip this ordering comparison entirely (treat it as unenforceable) rather than performing a
+  raw, format-unaware string comparison
+- **AND**, as background only, this format-gating and normalization closes `DEF-020` (a prior raw
+  comparison both miscompared non-zero-padded values such as `"2026-9-1"` vs. `"2026-10-1"` and
+  miscompared format-valid but mixed-precision pairs, such as rejecting a `startDate` of
+  `"2020-06"` against an `endDate` of `"2020"`) without rejecting construction for a pre-existing,
+  non-zero-padded value, since this same factory is also how a future adapter reconstructs an
+  existing persisted row
+
+#### Scenario: A present endDate must be a string, checked before the ordering check
+
+- **WHEN** `HazardousEvent.create(props)` is called
+- **THEN** independently of that ordering check, the factory MUST reject a present `endDate` value
+  that is not a string (e.g. a number) by throwing `ValidationError` referencing `endDate` — even
+  though `endDate` itself is optional and a `null`, `undefined`, or whitespace-only value MUST NOT
+  throw (design.md Decision 11)
+- **AND** this check MUST run before the ordering check above, and MUST NOT allow an internal
+  `.trim()` call on a non-string `endDate` to throw a raw `TypeError`, nor silently skip the
+  ordering check and return successfully
+
+#### Scenario: Empty-string attribution is normalized to null
+
+- **WHEN** `HazardousEvent.create(props)` is called
+- **THEN** the factory MUST normalize an empty-string `createdByUserId`, `updatedByUserId`, or
+  `submittedByUserId` to `null` rather than throwing or persisting the empty string — these three
+  fields are optional attribution, distinct from the three required fields above
+
+#### Scenario: createdAt, and a non-null updatedAt or submittedAt, must be a valid Date
+
+- **WHEN** `HazardousEvent.create(props)` is called
+- **THEN** the factory MUST validate that `createdAt` is a genuinely valid `Date` instance — both
+  `instanceof Date` and, once cast to that type, not `NaN`-valued
+  (`Number.isNaN(value.getTime())` is `false`) — and MUST throw `ValidationError` referencing
+  `createdAt` otherwise
+- **AND** `updatedAt` and `submittedAt` are nullable: the factory MUST skip this check when either
+  is `null`, but MUST apply the identical valid-`Date` check, throwing `ValidationError`
+  referencing the field's name, whenever either is non-null
+- **AND** this validation MUST run before the `startDate <= endDate` ordering check above, so an
+  invalid Date is always reported as a Date-validity error, never misreported as a date-ordering
+  error
 
 #### Scenario: Happy path — all required fields present, no attribution set
 
@@ -255,12 +281,17 @@ classification is carried solely via `specificHazardId`.
 ### Requirement: HazardousEvent exposes all retained columns read-only
 
 The `HazardousEvent` instance returned by `create()` MUST expose every retained column as a
-read-only property: `id`, `tenantId`, `specificHazardId`, `startDate`, `endDate`,
-`nationalSpecification`, `description`, `chainsExplanation`, `magnitude`, `recordOriginator`,
-`dataSource`, `hazardousEventStatus`, `specificHazardLocalName`, `specificHazardNationalName`,
-`apiImportId`, `createdByUserId`, `updatedByUserId`, `submittedByUserId`, `submittedAt`,
-`createdAt`, `updatedAt`, `hazardDriverIds`, `attachments`, `fieldValues`, `customFieldValues`.
-No property MUST be mutable after construction.
+read-only property. No property MUST be mutable after construction.
+
+#### Scenario: The retained columns
+
+- **WHEN** `HazardousEvent.create(props)` returns an instance
+- **THEN** the retained columns it MUST expose as read-only properties are: `id`, `tenantId`,
+  `specificHazardId`, `startDate`, `endDate`, `nationalSpecification`, `description`,
+  `chainsExplanation`, `magnitude`, `recordOriginator`, `dataSource`, `hazardousEventStatus`,
+  `specificHazardLocalName`, `specificHazardNationalName`, `apiImportId`, `createdByUserId`,
+  `updatedByUserId`, `submittedByUserId`, `submittedAt`, `createdAt`, `updatedAt`,
+  `hazardDriverIds`, `attachments`, `fieldValues`, `customFieldValues`
 
 #### Scenario: Properties are accessible after construction
 
@@ -282,19 +313,21 @@ No property MUST be mutable after construction.
 `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)` MUST validate
 `props.hazardDriverIds`. It MUST throw `ValidationError` when `props.hazardDriverIds` is not an
 array. For each element, it MUST throw `ValidationError` referencing the offending value when the
-element is not a non-empty string after trimming (matching the
-`tenantId`/`specificHazardId`/`startDate` required-string-field check). It MUST throw
-`ValidationError` when `props.hazardDriverIds` contains a duplicate value — mirroring
-`hazardous_event_hazard_driver`'s `UNIQUE(hazardousEventId, hazardDriverId)` constraint at the
-domain layer (Invariant 3).
+element is not a non-empty string after trimming. It MUST throw `ValidationError` when
+`props.hazardDriverIds` contains a duplicate value.
 
-`create()` MUST require a `validHazardDriverIds: ReadonlySet<string>` argument and MUST throw a
-`ValidationError` when any entry in `props.hazardDriverIds` is not a member of that set. This
-argument is mandatory — there is no default or optional form of `create()` that skips this check —
-so that a caller cannot construct a `HazardousEvent` referencing an unvalidated (and potentially
-cross-tenant) hazard driver. This closes `DEF-021` (a cross-tenant hazard-driver reference gap) by
-construction, the same pattern `SpatialObservation.create()`'s `validDivisionIds` established for
-`DEF-005`.
+#### Scenario: validHazardDriverIds is a mandatory membership set
+
+- **WHEN** `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)` is
+  called
+- **THEN** `create()` MUST require a `validHazardDriverIds: ReadonlySet<string>` argument and MUST
+  throw a `ValidationError` when any entry in `props.hazardDriverIds` is not a member of that set
+- **AND** this argument is mandatory — there is no default or optional form of `create()` that
+  skips this check — so that a caller cannot construct a `HazardousEvent` referencing an
+  unvalidated (and potentially cross-tenant) hazard driver
+- **AND**, as background only, this closes `DEF-021` (a cross-tenant hazard-driver reference gap) by
+  construction, the same pattern `SpatialObservation.create()`'s `validDivisionIds` established
+  for `DEF-005`
 
 #### Scenario: Happy path — empty hazardDriverIds is valid
 
@@ -328,6 +361,8 @@ construction, the same pattern `SpatialObservation.create()`'s `validDivisionIds
 - **WHEN** `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)` is
   called
 - **THEN** it MUST throw a `ValidationError`
+- **AND** this element check matches the `tenantId`/`specificHazardId`/`startDate`
+  required-string-field check
 
 #### Scenario: Failure — hazardDriverIds contains a duplicate value
 
@@ -336,6 +371,8 @@ construction, the same pattern `SpatialObservation.create()`'s `validDivisionIds
 - **WHEN** `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)` is
   called
 - **THEN** it MUST throw a `ValidationError`
+- **AND** this duplicate check mirrors `hazardous_event_hazard_driver`'s
+  `UNIQUE(hazardousEventId, hazardDriverId)` constraint at the domain layer (Invariant 3)
 
 #### Scenario: Failure — a hazardDriverId absent from validHazardDriverIds is rejected
 
@@ -358,11 +395,15 @@ construction, the same pattern `SpatialObservation.create()`'s `validDivisionIds
 `HazardousEvent.create(props)` MUST validate `props.attachments`. It MUST throw `ValidationError`
 when `props.attachments` is not an array. For each element, it MUST throw `ValidationError`
 referencing the offending field when `title`, `fileKey`, `fileName`, or `fileType` is not a
-non-empty string after trimming, or when `fileSize` is not a finite integer `number`. `id` is
-typed as a required `string` but, matching the existing `HazardousEvent.id` property's own
-treatment, is not itself validated for presence or non-emptiness. `attachments` carries no
-duplicate-value check — `hazardous_event_attachment` has no uniqueness constraint beyond its
-primary key.
+non-empty string after trimming, or when `fileSize` is not a finite integer `number`.
+
+#### Scenario: What the attachment checks do not cover
+
+- **WHEN** `HazardousEvent.create(props)` validates `props.attachments`
+- **THEN** `id` is typed as a required `string` but, matching the existing `HazardousEvent.id`
+  property's own treatment, is not itself validated for presence or non-emptiness
+- **AND** `attachments` carries no duplicate-value check — `hazardous_event_attachment` has no
+  uniqueness constraint beyond its primary key
 
 #### Scenario: Happy path — empty attachments is valid
 
@@ -372,8 +413,8 @@ primary key.
 
 #### Scenario: Happy path — a well-formed attachment is accepted
 
-- **GIVEN** a props object with one attachment `{ id: "att-1", title: "Photo", fileKey: "k1",
-  fileName: "photo.jpg", fileType: "image/jpeg", fileSize: 204800 }`
+- **GIVEN** a props object with one attachment
+  `{ id: "att-1", title: "Photo", fileKey: "k1", fileName: "photo.jpg", fileType: "image/jpeg", fileSize: 204800 }`
 - **WHEN** `HazardousEvent.create(props)` is called
 - **THEN** it MUST NOT throw
 - **AND** the returned instance's `attachments[0]` MUST equal the input attachment
@@ -421,12 +462,8 @@ primary key.
 `HazardousEvent.create(props)` MUST validate `props.fieldValues`. It MUST throw `ValidationError`
 when `props.fieldValues` is not an array. For each element, it MUST throw `ValidationError`
 referencing the offending field when `hazardTypeFieldDefinitionId` is not a non-empty string
-after trimming, or when `value` is not a `string` (an empty string is a valid `value`, matching
-this entity's existing treatment of other free-text columns such as `description`). It MUST throw
-`ValidationError` when `props.fieldValues` contains two elements with the same
-`hazardTypeFieldDefinitionId` — mirroring `hazardous_event_field_value`'s
-`UNIQUE(hazardousEventId, hazardTypeFieldDefinitionId)` constraint at the domain layer (Invariant
-3).
+after trimming, or when `value` is not a `string`. It MUST throw `ValidationError` when
+`props.fieldValues` contains two elements with the same `hazardTypeFieldDefinitionId`.
 
 #### Scenario: Happy path — empty fieldValues is valid
 
@@ -439,6 +476,8 @@ this entity's existing treatment of other free-text columns such as `description
 - **GIVEN** a props object with `fieldValues: [{ hazardTypeFieldDefinitionId: "def-1", value: "5" }, { hazardTypeFieldDefinitionId: "def-2", value: "" }]`
 - **WHEN** `HazardousEvent.create(props)` is called
 - **THEN** it MUST NOT throw
+- **AND** an empty string is a valid `value`, matching this entity's existing treatment of other
+  free-text columns such as `description`
 
 #### Scenario: Failure — fieldValues is not an array
 
@@ -476,29 +515,43 @@ this entity's existing treatment of other free-text columns such as `description
   `hazardTypeFieldDefinitionId`
 - **WHEN** `HazardousEvent.create(props)` is called
 - **THEN** it MUST throw a `ValidationError`
+- **AND** this duplicate check mirrors `hazardous_event_field_value`'s
+  `UNIQUE(hazardousEventId, hazardTypeFieldDefinitionId)` constraint at the domain layer
+  (Invariant 3)
 
 ### Requirement: HazardousEvent validates the hazard-type custom field value collection
 
 `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)` MUST validate
-`props.customFieldValues` using the identical shape rules `fieldValues` uses (array-shape,
-required `hazardTypeCustomFieldDefinitionId`, `value` typed as a string, empty string permitted),
-checked against `props.customFieldValues` independently of `props.fieldValues` — they are two
-distinct collections with two distinct backing tables and two distinct FK targets, not one merged
-collection. It MUST throw `ValidationError` when `props.customFieldValues` contains two elements
-with the same `hazardTypeCustomFieldDefinitionId` — mirroring
-`hazardous_event_custom_field_value`'s own, separate
-`UNIQUE(hazardousEventId, hazardTypeCustomFieldDefinitionId)` constraint.
+`props.customFieldValues` using the identical shape rules `fieldValues` uses, checked against
+`props.customFieldValues` independently of `props.fieldValues`. It MUST throw `ValidationError`
+when `props.customFieldValues` contains two elements with the same
+`hazardTypeCustomFieldDefinitionId`.
 
-`create()` MUST require a `validCustomFieldDefinitionIds: ReadonlySet<string>` argument and MUST
-throw a `ValidationError` when any element's `hazardTypeCustomFieldDefinitionId` is not a member
-of that set. This argument is mandatory — there is no default or optional form of `create()` that
-skips this check — so that a caller cannot construct a `HazardousEvent` referencing an unvalidated
-(and potentially cross-tenant) custom field definition. This closes `DEF-021` (a cross-tenant
-custom-field-definition reference gap) by construction, the same pattern
-`SpatialObservation.create()`'s `validDivisionIds` established for `DEF-005`. `fieldValues`'s
-`hazardTypeFieldDefinitionId` has no equivalent check — `hazard_type_field_definition` (its FK
-target) has no `countryAccountsId` at all; it is global reference data, so no membership set
-applies to it.
+#### Scenario: The shared shape rules, applied to a distinct collection
+
+- **WHEN** `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)`
+  validates `props.customFieldValues`
+- **THEN** the identical shape rules it MUST use are: array-shape, required
+  `hazardTypeCustomFieldDefinitionId`, `value` typed as a string, empty string permitted
+- **AND** `customFieldValues` and `fieldValues` are two distinct collections with two distinct
+  backing tables and two distinct FK targets, not one merged collection
+
+#### Scenario: validCustomFieldDefinitionIds is a mandatory membership set
+
+- **WHEN** `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)` is
+  called
+- **THEN** `create()` MUST require a `validCustomFieldDefinitionIds: ReadonlySet<string>` argument
+  and MUST throw a `ValidationError` when any element's `hazardTypeCustomFieldDefinitionId` is not
+  a member of that set
+- **AND** this argument is mandatory — there is no default or optional form of `create()` that
+  skips this check — so that a caller cannot construct a `HazardousEvent` referencing an
+  unvalidated (and potentially cross-tenant) custom field definition
+- **AND**, as background only, this closes `DEF-021` (a cross-tenant custom-field-definition
+  reference gap) by construction, the same pattern `SpatialObservation.create()`'s
+  `validDivisionIds` established for `DEF-005`
+- **AND** `fieldValues`'s `hazardTypeFieldDefinitionId` has no equivalent check —
+  `hazard_type_field_definition` (its FK target) has no `countryAccountsId` at all; it is global
+  reference data, so no membership set applies to it
 
 #### Scenario: Happy path — empty customFieldValues is valid
 
@@ -544,6 +597,8 @@ applies to it.
 - **WHEN** `HazardousEvent.create(props, validHazardDriverIds, validCustomFieldDefinitionIds)` is
   called
 - **THEN** it MUST throw a `ValidationError`
+- **AND** this duplicate check mirrors `hazardous_event_custom_field_value`'s own, separate
+  `UNIQUE(hazardousEventId, hazardTypeCustomFieldDefinitionId)` constraint
 
 #### Scenario: Failure — a hazardTypeCustomFieldDefinitionId absent from validCustomFieldDefinitionIds is rejected
 
@@ -564,15 +619,10 @@ applies to it.
 
 ### Requirement: HazardousEvent.create() validates hazardousEventStatus against the known enum
 
-`hazardous_event.hazardous_event_status` is a plain `text` column with no DB-level CHECK constraint
-(`app/drizzle/migrations/20250325105544_initial_db.sql:666`), and the presentation-layer parser
-(`parseHazardousEventFormData.server.ts`) performs an unchecked cast
-(`strOrNull(formData, "hazardousEventStatus") as HazardousEventStatus | null`) with no runtime guard.
 `HazardousEvent.create()` SHALL reject any non-null `hazardousEventStatus` value that is not a member
 of `HAZARDOUS_EVENT_STATUS_VALUES` (`"forecasted" | "ongoing" | "passed"`) by throwing
-`ValidationError`, the same enum-guard pattern `WorkflowInstance.create()` already uses for
-`entityType`/`status` (`!ENTITY_TYPE_VALUES.includes(...)` / `!STATUS_VALUES.includes(...)`). A `null`
-value remains valid (the field is nullable) and is unaffected by this guard.
+`ValidationError`. A `null` value remains valid (the field is nullable) and is unaffected by this
+guard.
 
 #### Scenario: A valid hazardousEventStatus value is accepted
 
@@ -596,3 +646,10 @@ value remains valid (the field is nullable) and is unaffected by this guard.
 - **WHEN** `HazardousEvent.create(...)` is called
 - **THEN** it SHALL throw `ValidationError`
 - **AND** no `HazardousEvent` instance SHALL be constructed
+- **AND** this is the same enum-guard pattern `WorkflowInstance.create()` already uses for
+  `entityType`/`status` (`!ENTITY_TYPE_VALUES.includes(...)` / `!STATUS_VALUES.includes(...)`)
+- **AND**, as background only, `hazardous_event.hazardous_event_status` is a plain `text` column
+  with no DB-level CHECK constraint (`app/drizzle/migrations/20250325105544_initial_db.sql:666`),
+  and the presentation-layer parser (`parseHazardousEventFormData.server.ts`) performs an
+  unchecked cast (`strOrNull(formData, "hazardousEventStatus") as HazardousEventStatus | null`)
+  with no runtime guard

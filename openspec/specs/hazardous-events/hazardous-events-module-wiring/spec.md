@@ -143,12 +143,8 @@ hidden-token precedent.
 `HazardousEventsModule` SHALL import `ValidationWorkflowModule` directly (not via
 `CoreModule`) so that `InitializeWorkflowInstanceUseCase`, `DeleteWorkflowInstanceUseCase`,
 `GetWorkflowInstanceByEntityUseCase`, and `ListWorkflowInstancesByEntityIdsUseCase` are each
-resolvable within its own provider graph, feeding the corresponding
-`Pick<..., "execute">` constructor dependency of `CreateHazardousEventUseCase`,
-`DeleteHazardousEventUseCase`, `GetHazardousEventByIdUseCase`, `ListHazardousEventsUseCase`,
-and `UpdateHazardousEventUseCase`. `HazardousEventsModule` MUST NOT depend on
-`WORKFLOW_REPOSITORY` directly — it is not exported from `ValidationWorkflowModule`
-(`validation-workflow-module-wiring` spec) — only on these four use cases.
+resolvable within its own provider graph. `HazardousEventsModule` MUST NOT depend on
+`WORKFLOW_REPOSITORY` directly, only on these four use cases.
 
 #### Scenario: The four validation-workflow use cases are each resolvable inside a compiled HazardousEventsModule
 
@@ -158,6 +154,9 @@ and `UpdateHazardousEventUseCase`. `HazardousEventsModule` MUST NOT depend on
   `module.get(DeleteWorkflowInstanceUseCase)`, `module.get(GetWorkflowInstanceByEntityUseCase)`,
   and `module.get(ListWorkflowInstancesByEntityIdsUseCase)` each resolve to a defined
   instance without a resolution error
+- **AND** they feed the corresponding `Pick<..., "execute">` constructor dependency of
+  `CreateHazardousEventUseCase`, `DeleteHazardousEventUseCase`, `GetHazardousEventByIdUseCase`,
+  `ListHazardousEventsUseCase`, and `UpdateHazardousEventUseCase`
 
 #### Scenario: WORKFLOW_REPOSITORY is not a dependency of any HazardousEventsModule provider
 
@@ -165,6 +164,8 @@ and `UpdateHazardousEventUseCase`. `HazardousEventsModule` MUST NOT depend on
 - **WHEN** the `inject` array of every `useFactory` provider registered by
   `HazardousEventsModule` is inspected
 - **THEN** none of them names `WORKFLOW_REPOSITORY`
+- **AND**, as background only, `WORKFLOW_REPOSITORY` is not exported from
+  `ValidationWorkflowModule` (`validation-workflow-module-wiring` spec)
 
 ### Requirement: HazardousEventsModule imports EventCausalityModule for EVENT_CAUSALITY_REPOSITORY
 
@@ -182,14 +183,18 @@ the `IEventCausalityRepository` constructor dependency of
 
 ### Requirement: Each of the six Phase 4 use cases resolves with correctly-wired dependencies
 
-`HazardousEventsModule` SHALL export `CreateHazardousEventUseCase`,
-`UpdateHazardousEventUseCase`, `GetHazardousEventByIdUseCase`,
-`ListHazardousEventsUseCase`, `DeleteHazardousEventUseCase`, and
-`RecordSpatialObservationUseCase`. Each MUST resolve to a defined instance whose
-injected constructor dependencies are the exact singletons the module's own
-tokens/imports resolve to (not a mismatched or `undefined` positional slot). The numbers in the
-scenario titles are historical and are not dependency counts; each scenario lists the dependencies it
-checks.
+`HazardousEventsModule` SHALL export the six Phase 4 use cases listed in the scenario "The six
+Phase 4 use cases are exported". Each MUST resolve to a defined instance whose injected constructor
+dependencies are the exact singletons the module's own tokens/imports resolve to (not a mismatched
+or `undefined` positional slot). The numbers in the scenario titles are historical and are not
+dependency counts; each scenario lists the dependencies it checks.
+
+#### Scenario: The six Phase 4 use cases are exported
+
+- **WHEN** `HazardousEventsModule` is compiled
+- **THEN** it SHALL export `CreateHazardousEventUseCase`, `UpdateHazardousEventUseCase`,
+  `GetHazardousEventByIdUseCase`, `ListHazardousEventsUseCase`, `DeleteHazardousEventUseCase`, and
+  `RecordSpatialObservationUseCase`
 
 #### Scenario: CreateHazardousEventUseCase resolves with its six dependencies correctly positioned
 
@@ -277,8 +282,8 @@ cases without interfering with each other.
 
 #### Scenario: Concurrent compilation produces independent containers
 
-- **WHEN** two `Test.createTestingModule({ imports: [HazardousEventsModule]
-  }).compile()` calls are awaited concurrently via `Promise.all`
+- **WHEN** two `Test.createTestingModule({ imports: [HazardousEventsModule] }).compile()` calls
+  are awaited concurrently via `Promise.all`
 - **THEN** both compiled modules are defined, and each independently resolves all
   six use cases to defined values
 - **AND** those use cases' singleton instances are distinct objects between the

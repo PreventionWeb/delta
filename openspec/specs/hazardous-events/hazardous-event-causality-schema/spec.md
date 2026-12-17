@@ -1,6 +1,7 @@
 # hazardous-event-causality-schema Specification
 
 ## Purpose
+
 Defines the persisted shape of the `hazardous_event_causality` table, which links a cause
 `hazardous_event` to an effect `hazardous_event` with an optional explanation. This spec covers
 schema-level observable behaviour only: what a direct insert/query against this table must
@@ -11,11 +12,16 @@ accept or reject.
 ### Requirement: `hazardous_event_causality` table shape and constraints
 
 The `hazardous_event_causality` table MUST persist one row per cause/effect link between two
-`hazardous_event` rows, with columns `id` (UUID primary key), `cause_hazardous_event_id` (UUID,
-not null, FK to `hazardous_event.id`, cascade on delete), `effect_hazardous_event_id` (UUID, not
-null, FK to `hazardous_event.id`, cascade on delete), `causality_explanation` (text, nullable),
-`created_at` (timestamptz, not null), and `updated_at` (timestamptz, not null). A row MUST NOT
-have the same value in `cause_hazardous_event_id` and `effect_hazardous_event_id`.
+`hazardous_event` rows. A row MUST NOT have the same value in `cause_hazardous_event_id` and
+`effect_hazardous_event_id`.
+
+#### Scenario: The table's columns
+
+- **WHEN** the `hazardous_event_causality` table is created
+- **THEN** it MUST have columns `id` (UUID primary key), `cause_hazardous_event_id` (UUID, not
+  null, FK to `hazardous_event.id`, cascade on delete), `effect_hazardous_event_id` (UUID, not
+  null, FK to `hazardous_event.id`, cascade on delete), `causality_explanation` (text, nullable),
+  `created_at` (timestamptz, not null), and `updated_at` (timestamptz, not null)
 
 #### Scenario: Insert a causality link between two existing, distinct events
 

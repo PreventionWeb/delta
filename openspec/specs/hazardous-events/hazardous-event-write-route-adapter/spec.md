@@ -14,11 +14,16 @@ this spec covers the full, final behavior.
 
 The `loader`/`action` exported from `app/routes/$lang+/_authenticated+/he-preview+/new.tsx` and
 `.../edit.$id.tsx` SHALL call `requireUser()` and verify the resulting session's role has the
-`EditData` permission before doing anything else, mirroring the `hazardous-event-route-adapter`
-capability's `ViewData` check pattern (called directly inside the route, not inherited from the
-parent `_authenticated+` layout, and not via the legacy `authLoaderWithPerm`/`authActionWithPerm`
-HOC, which injects `userSession` via a forbidden `as any` cast). A session without `EditData` SHALL
-be rejected with a structured `ErrorResponse` whose `error.code` is `"FORBIDDEN"` and status is `403`.
+`EditData` permission before doing anything else. A session without `EditData` SHALL be rejected
+with a structured `ErrorResponse` whose `error.code` is `"FORBIDDEN"` and status is `403`.
+
+#### Scenario: The EditData check is made directly inside the route
+
+- **WHEN** either route's `loader`/`action` runs
+- **THEN** the `EditData` check SHALL be called directly inside the route, not inherited from the
+  parent `_authenticated+` layout, and not via the legacy `authLoaderWithPerm`/`authActionWithPerm`
+  HOC, which injects `userSession` via a forbidden `as any` cast
+- **AND** this mirrors the `hazardous-event-route-adapter` capability's `ViewData` check pattern
 
 #### Scenario: Authenticated session without EditData permission is rejected on the create route
 
@@ -59,16 +64,21 @@ can be resolved, before calling any use case.
 regardless of any requested workflow action. When the submitted `tempAction` maps to
 `submit-draft`, `direct-validate`, `direct-publish`, or `submit-validation` (the last requiring a
 non-empty, comma-separated `tempValidatorUserIds`), the action SHALL additionally call
-`ProcessWorkflowActionUseCase.execute()` with the matching `action` value, `entityId` set to the
-newly-created event's id, and `entityType: "HE"`, after the create call. When no
-`tempAction` is present (matching legacy's own no-op-without-`tempAction` behavior), only
-`CreateHazardousEventUseCase.execute()` SHALL be called.
+`ProcessWorkflowActionUseCase.execute()` with the matching `action` value, after the create call.
+
+#### Scenario: The composed workflow call targets the new event
+
+- **WHEN** the create action composes `ProcessWorkflowActionUseCase.execute()`
+- **THEN** it SHALL call it with `entityId` set to the newly-created event's id, and
+  `entityType: "HE"`
 
 #### Scenario: Plain draft create calls only the create use case
 
 - **WHEN** the create action is submitted with no `tempAction` field
 - **THEN** `CreateHazardousEventUseCase.execute` MUST be called exactly once
 - **AND** `ProcessWorkflowActionUseCase.execute` MUST NOT be called
+- **AND** when no `tempAction` is present, only `CreateHazardousEventUseCase.execute()` SHALL be
+  called, matching legacy's own no-op-without-`tempAction` behavior
 
 #### Scenario: Create with a validation request composes both use cases in order
 
@@ -93,11 +103,20 @@ newly-created event's id, and `entityType: "HE"`, after the create call. When no
 `edit.$id.tsx`'s `loader` and `action` SHALL, after the flat `EditData` check, reject the request
 when the session's role is `data-viewer` (regardless of the event's `workflowStatus`), or when the
 event's `workflowStatus` is `SUBMITTED`, `APPROVED`, or `PUBLISHED` (for any other role). A
-`workflowStatus` of `DRAFT`, `REVISION_REQUESTED`, `REJECTED` or `null` SHALL be treated as editable. A
-corrupt workflow is not read as `null` here: it is refused (see "The edit route refuses an event
-whose workflow is corrupt, before the form opens"). A blocked
-request SHALL be rejected with the same `403`/`FORBIDDEN` `ErrorResponse` shape as the flat
-`EditData` check.
+`workflowStatus` of `DRAFT`, `REVISION_REQUESTED`, `REJECTED` or `null` SHALL be treated as
+editable.
+
+#### Scenario: Every blocked request gets the flat check's 403 shape
+
+- **WHEN** this check blocks a request
+- **THEN** the blocked request SHALL be rejected with the same `403`/`FORBIDDEN` `ErrorResponse`
+  shape as the flat `EditData` check
+
+#### Scenario: A corrupt workflow is not read as null
+
+- **WHEN** the event's workflow is corrupt
+- **THEN** it is not read as `null` here: it is refused (see "The edit route refuses an event whose
+  workflow is corrupt, before the form opens")
 
 #### Scenario: data-viewer is blocked regardless of status
 
@@ -147,15 +166,17 @@ Both the create and edit actions SHALL verify the acting session's role is `"adm
 submitted form maps to `direct-validate`/`direct-publish`, via `requireWorkflowActionAuthorized`,
 called immediately after parsing form data and **before** `CreateHazardousEventUseCase.execute()`/
 `UpdateHazardousEventUseCase.execute()` — not merely before `ProcessWorkflowActionUseCase.execute()`.
-A non-admin request for either action SHALL be rejected with a `403`/`FORBIDDEN` `ErrorResponse`
-before any use case runs, so no `HazardousEvent` row is created or updated and a retried request
-cannot produce a duplicate event (resolves the write-then-reject gap recorded in design.md
-Decision 2). This closes a gap present in legacy's own `shouldProcess` (which enforced
-`admin`-only for `submit-publish` but had no role check at all for `submit-validate`) rather than
-replicating it. **This route-level check is an early short-circuit, not the authoritative
-enforcement** — `ProcessWorkflowActionUseCase.execute()` independently enforces the same invariant
-for any caller (see the `process-workflow-action` capability's own spec), including one that does
-not go through this route.
+
+#### Scenario: The route check is an early short-circuit, not the authoritative enforcement
+
+- **WHEN** a `direct-validate`/`direct-publish` request is made, through this route or not
+- **THEN** **this route-level check is an early short-circuit, not the authoritative enforcement**
+  — `ProcessWorkflowActionUseCase.execute()` independently enforces the same invariant for any
+  caller (see the `process-workflow-action` capability's own spec), including one that does not go
+  through this route
+- **AND**, as background only, this closes a gap present in legacy's own `shouldProcess` (which
+  enforced `admin`-only for `submit-publish` but had no role check at all for `submit-validate`)
+  rather than replicating it
 
 #### Scenario: A non-admin direct-validate/direct-publish request is rejected before any write
 
@@ -165,6 +186,10 @@ not go through this route.
 - **AND** `CreateHazardousEventUseCase.execute`/`UpdateHazardousEventUseCase.execute` MUST NOT be
   called
 - **AND** `ProcessWorkflowActionUseCase.execute` MUST NOT be called
+- **AND** a non-admin request for either action SHALL be rejected with a `403`/`FORBIDDEN`
+  `ErrorResponse` before any use case runs
+- **AND** as a result no `HazardousEvent` row is created or updated and a retried request cannot produce a
+  duplicate event (resolves the write-then-reject gap recorded in design.md Decision 2)
 
 #### Scenario: An admin direct-validate/direct-publish request proceeds
 
@@ -175,20 +200,28 @@ not go through this route.
 ### Requirement: An empty, or entirely stale/tampered, validator list on submit-validation is rejected server-side, before the primary use case is ever called
 
 Both the create and edit actions SHALL verify, when the submitted form maps to
-`submit-validation`, that at least one submitted validator id survives two checks run **before**
+`submit-validation`, that at least one submitted validator id survives the two checks listed in the
+scenario "The two validator-list checks", run **before**
 `CreateHazardousEventUseCase.execute()`/`UpdateHazardousEventUseCase.execute()` — not merely before
-`ProcessWorkflowActionUseCase.execute()`: (1) a synchronous, non-empty check on the client-submitted
-`tempValidatorUserIds`, via `requireWorkflowActionAuthorized`, called immediately after parsing form
-data; and (2) an async membership check against the real, tenant-scoped validator-candidate list
-(`FindValidatorCandidatesUseCase`), via `requireValidValidatorIds`, called immediately after (1).
-Either failure SHALL reject with a validation error before any use case runs, so no `HazardousEvent`
-row is created or updated and a retried request cannot produce a duplicate event (resolves the
-write-then-reject gap previously recorded in design.md Decision 25, and in design.md's earlier
-"Resolved" note for the client-submitted-empty-list case this requirement originally covered alone).
-**This route-level check is an early short-circuit, not the authoritative enforcement** —
-`ProcessWorkflowActionUseCase.execute()` independently enforces the same non-empty invariant for any
-caller (see the `process-workflow-action` capability's own spec), including one that does not go
-through this route.
+`ProcessWorkflowActionUseCase.execute()`. Either failure SHALL reject with a validation error before
+any use case runs.
+
+#### Scenario: The two validator-list checks
+
+- **WHEN** either action is submitted with a form that maps to `submit-validation`
+- **THEN** the two checks SHALL run in this order: (1) a synchronous, non-empty check on the
+  client-submitted `tempValidatorUserIds`, via `requireWorkflowActionAuthorized`, called immediately
+  after parsing form data; and (2) an async membership check against the real, tenant-scoped
+  validator-candidate list (`FindValidatorCandidatesUseCase`), via `requireValidValidatorIds`,
+  called immediately after (1)
+- **AND** when either fails, no `HazardousEvent` row is created or updated and a retried request
+  cannot produce a duplicate event (resolves the write-then-reject gap previously recorded in
+  design.md Decision 25, and in design.md's earlier "Resolved" note for the
+  client-submitted-empty-list case this requirement originally covered alone)
+- **AND** **this route-level check is an early short-circuit, not the authoritative enforcement** —
+  `ProcessWorkflowActionUseCase.execute()` independently enforces the same non-empty invariant for
+  any caller (see the `process-workflow-action` capability's own spec), including one that does not
+  go through this route
 
 #### Scenario: An empty validator list is rejected before any write
 
@@ -233,16 +266,22 @@ Both the create and edit actions SHALL pass `actingUserRole` through `requireWor
 when the submitted form maps to `submit-draft`, which SHALL reject when `actingUserRole` is
 `undefined` or `"data-viewer"` — the same predicate (`isWorkflowActionAuthorized`) and early-check
 placement (before `CreateHazardousEventUseCase.execute()`/`UpdateHazardousEventUseCase.execute()`)
-already used for `direct-validate`/`direct-publish`. **Unlike that pair, this check is not currently
-reachable through either HE route under today's permission wiring**: `EditData` (the flat permission
-check both routes already enforce first) is granted only to `"data-collector"`/`"data-validator"`/
-`"admin"`, so `actingUserRole` can never be `undefined`/`"data-viewer"` by the time this check runs
-here — it exists for consistency with this file's established fail-fast pattern and to guard against
-a future change to the `EditData` gate re-opening the gap, not because it blocks a live request path
-today (design.md Decision 26). **The use case's own check
-(`process-workflow-action`'s "submit-draft requires an edit-capable role" requirement) is the
-authoritative enforcement** for any caller, including one that does not go through this route — the
-same two-tier relationship `direct-validate`/`direct-publish` already have.
+already used for `direct-validate`/`direct-publish`.
+
+#### Scenario: The route check is not reachable today, and the use case's check is authoritative
+
+- **WHEN** a `submit-draft` request is made, through either HE route or not
+- **THEN** **unlike that pair, this check is not currently reachable through either HE route under
+  today's permission wiring**: `EditData` (the flat permission check both routes already enforce
+  first) is granted only to `"data-collector"`/`"data-validator"`/`"admin"`, so `actingUserRole`
+  can never be `undefined`/`"data-viewer"` by the time this check runs here — it exists for
+  consistency with this file's established fail-fast pattern and to guard against a future change
+  to the `EditData` gate re-opening the gap, not because it blocks a live request path today
+  (design.md Decision 26)
+- **AND** **the use case's own check (`process-workflow-action`'s "submit-draft requires an
+  edit-capable role" requirement) is the authoritative enforcement** for any caller, including one
+  that does not go through this route — the same two-tier relationship
+  `direct-validate`/`direct-publish` already have
 
 #### Scenario: requireWorkflowActionAuthorized rejects submit-draft for data-viewer or an undefined role
 
@@ -264,12 +303,23 @@ same two-tier relationship `direct-validate`/`direct-publish` already have.
 
 When the primary use case (`CreateHazardousEventUseCase`/`UpdateHazardousEventUseCase`) resolves
 successfully but the subsequent `ProcessWorkflowActionUseCase.execute()` call rejects, the action
-SHALL return a partial-success response (not propagate the rejection as an unhandled 500) indicating
-the event was saved but the requested transition did not complete. The event SHALL remain queryable
-afterward in its pre-transition status. This requirement covers only a genuine post-commit
-`ProcessWorkflowActionUseCase` write failure — it is distinct from, and must not be conflated with,
-an empty or entirely stale/tampered validator list (the previous requirement), which is now rejected
-**before** the primary use case ever runs and therefore never reaches this partial-success path.
+SHALL return a partial-success response. The event SHALL remain queryable afterward in its
+pre-transition status. This requirement covers only a genuine post-commit
+`ProcessWorkflowActionUseCase` write failure.
+
+#### Scenario: What the partial-success response does
+
+- **WHEN** the primary use case resolved but the follow-up `ProcessWorkflowActionUseCase.execute()`
+  call rejects, on create or on edit
+- **THEN** the action SHALL return a partial-success response (not propagate the rejection as an
+  unhandled 500) indicating the event was saved but the requested transition did not complete
+
+#### Scenario: An empty or stale validator list never reaches this path
+
+- **WHEN** a submission carries an empty or entirely stale/tampered validator list
+- **THEN** it is distinct from, and must not be conflated with, this requirement's post-commit
+  write failure: such a list (the previous requirement) is now rejected **before** the primary use
+  case ever runs and therefore never reaches this partial-success path
 
 #### Scenario: Create succeeds, the follow-up submit-validation transition fails
 
@@ -293,9 +343,7 @@ an empty or entirely stale/tampered validator list (the previous requirement), w
 `app/routes/$lang+/_authenticated+/he-preview+/picker.tsx` SHALL render a tenant-scoped, searchable
 list of hazardous events (reusing `6a`/`6h`'s list/filter components) with a "Select" action per row.
 Selecting a row SHALL `window.opener.postMessage` the selected event back to the window that opened
-the picker and then close the picker window — the same mechanism and user-visible behavior as
-legacy's `app/routes/$lang+/hazardous-event+/picker.tsx`, with only the underlying list/loader
-implementation swapped from legacy to CA's own.
+the picker and then close the picker window.
 
 #### Scenario: Selecting a row posts a message to the opener and closes the picker
 
@@ -303,6 +351,9 @@ implementation swapped from legacy to CA's own.
 - **THEN** `window.opener.postMessage` MUST be called with the selected event's data
 - **AND** `window.close()` MUST be called shortly after (a short deferred delay, not
   synchronously, avoids a race with message delivery — implementation detail, not timed exactly)
+- **AND** this is the same mechanism and user-visible behavior as legacy's
+  `app/routes/$lang+/hazardous-event+/picker.tsx`, with only the underlying list/loader
+  implementation swapped from legacy to CA's own
 
 #### Scenario: The picker route is tenant-scoped
 
@@ -328,10 +379,7 @@ the thin-route convention `hazardous-event-route-adapter` already establishes fo
 ### Requirement: The parent-picker route renders the same page-title chrome as every other HE route
 
 `app/routes/$lang+/_authenticated+/he-preview+/picker.tsx`'s default export SHALL wrap
-`HazardousEventPickerPage` in `<MainContainer title={t("picker.title")}>`, matching the
-`MainContainer`-wrapping convention every other HE route (`_index.tsx`, `$id.tsx`, `new.tsx`,
-`edit.$id.tsx`) already follows, and matching legacy's own picker
-(`app/routes/$lang+/hazardous-event+/picker.tsx`, `title: "Select parent for event"`). The
+`HazardousEventPickerPage` in `<MainContainer title={t("picker.title")}>`. The
 `picker.title` translation SHALL read "Select parent for event" (EN) / "Sélectionner un parent pour
 l'événement" (FR) — legacy's own exact wording.
 
@@ -340,15 +388,15 @@ l'événement" (FR) — legacy's own exact wording.
 - **GIVEN** a session with `EditData` permission reaches `/en/he-preview/picker`
 - **WHEN** the route renders
 - **THEN** the rendered output SHALL include the page-title banner reading "Select parent for event"
+- **AND** the `MainContainer` wrapping matches the convention every other HE route (`_index.tsx`,
+  `$id.tsx`, `new.tsx`, `edit.$id.tsx`) already follows, and matches legacy's own picker
+  (`app/routes/$lang+/hazardous-event+/picker.tsx`, `title: "Select parent for event"`)
 
 ### Requirement: The "Change" control opens the parent picker as a tab, not a popup window
 
 `HazardousEventParentField.tsx`'s "Change" button SHALL open the parent-picker route via
 `window.open(ctx.url("/he-preview/picker"), "_blank")` — no window-name argument and no features
-string — matching legacy's own call shape
-(`app/frontend/events/hazardeventform.tsx`'s `openHazardousEventPicker`). A `target` of `"_blank"`
-with no features string opens a real browser tab, which receives focus automatically, rather than a
-small chrome-less popup window. The existing close-on-select mechanism
+string. The existing close-on-select mechanism
 (`HazardousEventPickerPage.tsx`'s `selectParentEvent()`, `postMessage` then a deferred
 `window.close()`) is unchanged by this requirement.
 
@@ -357,6 +405,10 @@ small chrome-less popup window. The existing close-on-select mechanism
 - **WHEN** a user clicks the "Change" button on the parent field
 - **THEN** `window.open` SHALL be called with exactly `ctx.url("/he-preview/picker")` and `"_blank"`
 - **AND** no third (features-string) argument SHALL be passed
+- **AND** this matches legacy's own call shape (`app/frontend/events/hazardeventform.tsx`'s
+  `openHazardousEventPicker`)
+- **AND** a `target` of `"_blank"` with no features string opens a real browser tab, which receives
+  focus automatically, rather than a small chrome-less popup window
 
 ### Requirement: Attachment parsing accepts the real widget output shape
 
@@ -364,8 +416,7 @@ small chrome-less popup window. The existing close-on-select mechanism
 `AttachmentsFormView`/`ContentRepeater` widget actually submits them — `{id, title, tag,
 file_option: "File" | "Link", file: {name, tenantPath, content_type}, url}` — rather than
 requiring the previously-assumed `{id, title, fileKey, fileName, fileType, fileSize}` shape that
-the widget never produces. An item whose `file_option` is `"File"` SHALL be parsed using its
-`file` sub-object; an item whose `file_option` is `"Link"` SHALL be parsed using its `url` field.
+the widget never produces.
 
 #### Scenario: A real File-type widget item is parsed, not dropped
 
@@ -373,12 +424,14 @@ the widget never produces. An item whose `file_option` is `"File"` SHALL be pars
 file_option: "File", file: {name, tenantPath, content_type}}`
 - **THEN** the parsed result includes that attachment with its file metadata populated
 - **AND** the attachment is not silently filtered out
+- **AND** an item whose `file_option` is `"File"` SHALL be parsed using its `file` sub-object
 
 #### Scenario: A real Link-type widget item is parsed, not dropped
 
 - **WHEN** the submitted `attachments` field contains an item shaped `{id, title, tag,
 file_option: "Link", url}`
 - **THEN** the parsed result includes that attachment with its `url` populated
+- **AND** an item whose `file_option` is `"Link"` SHALL be parsed using its `url` field
 
 ### Requirement: Stale fields from a type switch are discarded, not persisted
 
@@ -435,13 +488,21 @@ passes to `HazardousEventFormPage`, so the spatial-footprint picker can prefill 
 
 The create/edit actions' existing `ValidationError` → `fieldErrors` mapping (`extractFieldError`
 in `extractFormFieldErrors.ts`) SHALL recognize `"divisionIds"` as a known field name, and SHALL
-additionally alias the singular `"divisionId"` (the leading word of
-`SpatialObservation.create()`'s "divisionId `${id}` is not present in validDivisionIds" message)
-to the same `divisionIds` field key before applying the `KNOWN_FIELDS` check. Both cases return a
-field error for the spatial-footprint field instead of propagating to the generic error boundary.
-A `ValidationError` naming `geometries` is out of scope for this mapping: `parseSpatialObservation`
-already coerces a non-array `geometries` to `[]` before it ever reaches
-`SpatialObservation.create()`, so that `ValidationError` is not reachable through this form.
+additionally alias the singular `"divisionId"` to the same `divisionIds` field key before applying
+the `KNOWN_FIELDS` check. A `ValidationError` naming `geometries` is out of scope for this mapping.
+
+#### Scenario: Both cases return a field error
+
+- **WHEN** a `ValidationError` names `"divisionIds"` or the singular `"divisionId"`
+- **THEN** both cases return a field error for the spatial-footprint field instead of propagating
+  to the generic error boundary
+
+#### Scenario: A geometries ValidationError is not reachable through this form
+
+- **WHEN** the form submits a non-array `geometries`
+- **THEN** `parseSpatialObservation` already coerces a non-array `geometries` to `[]` before it ever
+  reaches `SpatialObservation.create()`, so that `ValidationError` is not reachable through this
+  form
 
 #### Scenario: A duplicate-divisionIds ValidationError returns a field error, not a 500
 
@@ -457,26 +518,37 @@ already coerces a non-array `geometries` to `[]` before it ever reaches
   from the tenant's valid set)
 - **THEN** `extractFieldError` aliases the captured word to `divisionIds` and the action returns
   `{ success: false, fieldErrors: { divisionIds: [message] } }`
+- **AND** the singular `"divisionId"` is the leading word of `SpatialObservation.create()`'s
+  "divisionId `${id}` is not present in validDivisionIds" message
 - **AND** `throwHazardousEventLoaderError` is never called for this case
 
 ### Requirement: A Link attachment with a non-http(s) URL is refused with a translated field error before any write
 
 The he-preview create and edit actions (`new.tsx`, `edit.$id.tsx`) SHALL check every Link-type
 attachment item parsed from the submitted form, using the same write-time URL-scheme rule as the
-CSV import. The URL is accepted only when it is an absolute URL whose scheme is `http` or
-`https`. The check SHALL run after the form is parsed and before any workflow guard that can
+CSV import. The check SHALL run after the form is parsed and before any workflow guard that can
 write, and before `CreateHazardousEventUseCase` or `UpdateHazardousEventUseCase` is called.
+File-type items are not affected by this rule.
 
-When any Link item fails, including one with an empty URL, the action MUST:
+#### Scenario: The URL-scheme rule
 
-- return `{ success: false, fieldErrors: { attachments: [message] } }`, where `message` is the
-  `hazardous-events` key `form.attachments_invalid_url` translated into the request's language
-  (EN and FR provided);
-- not call any use case, write any row, or promote or delete any file;
-- not call `throwHazardousEventLoaderError`.
+- **WHEN** a Link item's URL is checked
+- **THEN** the URL is accepted only when it is an absolute URL whose scheme is `http` or `https`
 
-File-type items are not affected by this rule. The render-time check that drops a non-http(s)
-`href` on the detail page SHALL stay in place as defence in depth.
+#### Scenario: What the action does when a Link item fails
+
+- **WHEN** any Link item fails, including one with an empty URL
+- **THEN** the action MUST return `{ success: false, fieldErrors: { attachments: [message] } }`,
+  where `message` is the `hazardous-events` key `form.attachments_invalid_url` translated into the
+  request's language (EN and FR provided)
+- **AND** the action MUST not call any use case, write any row, or promote or delete any file
+- **AND** the action MUST not call `throwHazardousEventLoaderError`
+
+#### Scenario: The render-time check stays as defence in depth
+
+- **WHEN** the detail page renders a Link attachment
+- **THEN** the render-time check that drops a non-http(s) `href` on the detail page SHALL stay in
+  place as defence in depth
 
 #### Scenario: A `javascript:` link is refused on create
 
@@ -523,27 +595,29 @@ File-type items are not affected by this rule. The render-time check that drops 
 The he-preview create and edit actions SHALL refuse an attachment whose `tag` is a list with an
 element that is not an object with string `id` and `name`, with
 `{ success: false, fieldErrors: { attachments: [message] } }`, where `message` is the translated
-`hazardous-events` key `form.attachments_invalid_tag`, before any use case is called. The URL and
-tag rules come from the shared application rules, which `CreateHazardousEventUseCase` and
-`UpdateHazardousEventUseCase` also enforce for every caller.
+`hazardous-events` key `form.attachments_invalid_tag`, before any use case is called.
 
 #### Scenario: A tampered tag is refused on edit
 
 - **WHEN** the edit form is submitted with an attachment whose `tag` is `[null]`
 - **THEN** the action returns `fieldErrors.attachments` with the translated tag message and the
   event is unchanged
+- **AND**, as background only, the URL and tag rules come from the shared application rules, which
+  `CreateHazardousEventUseCase` and `UpdateHazardousEventUseCase` also enforce for every caller
 
 ### Requirement: The edit route refuses an event whose workflow is corrupt, before the form opens
 
-`edit.$id.tsx`'s `loader` and `action` SHALL refuse the request when the event's workflow is corrupt. The refusal comes after the session, tenant, `EditData` and
-tenant-scoped event load, and before the status-aware check, form parsing, form options, attachment
-checks, validator lookups and any write. It SHALL be the ADR-003 envelope of
-`WorkflowInstanceCorruptedError`: status 500, code `WORKFLOW_INSTANCE_CORRUPTED`, a `traceId` and no
-`details`. The existing error boundary then shows its "Something went wrong" state. The failure SHALL be
-logged exactly once per request, at `error`, by `throwHazardousEventLoaderError`, with the original
-`cause` and the envelope's `traceId`. Only `requireEditableEvent` SHALL call
-`GetHazardousEventByIdUseCase` with `onCorruptWorkflow: "reject"`; every other he-preview caller SHALL
-use the default.
+`edit.$id.tsx`'s `loader` and `action` SHALL refuse the request when the event's workflow is
+corrupt. The refusal comes after the session, tenant, `EditData` and tenant-scoped event load, and
+before the status-aware check, form parsing, form options, attachment checks, validator lookups and
+any write. It SHALL be the ADR-003 envelope of `WorkflowInstanceCorruptedError`: status 500, code
+`WORKFLOW_INSTANCE_CORRUPTED`, a `traceId` and no `details`.
+
+#### Scenario: Only requireEditableEvent asks for the corruption error
+
+- **WHEN** a he-preview caller calls `GetHazardousEventByIdUseCase`
+- **THEN** only `requireEditableEvent` SHALL call `GetHazardousEventByIdUseCase` with
+  `onCorruptWorkflow: "reject"`; every other he-preview caller SHALL use the default
 
 #### Scenario: The loader refuses a corrupt event
 
@@ -581,6 +655,9 @@ use the default.
 - **WHEN** the loader or the action refuses a corrupt event
 - **THEN** exactly one log line carries the error, at `error`, and no `warn` line is logged for it
 - **AND** its `traceId` equals the envelope's
+- **AND** the failure SHALL be logged exactly once per request, at `error`, by
+  `throwHazardousEventLoaderError`, with the original `cause` and the envelope's `traceId`
+- **AND** the existing error boundary then shows its "Something went wrong" state
 
 #### Scenario: A user without EditData is refused before corruption is revealed
 

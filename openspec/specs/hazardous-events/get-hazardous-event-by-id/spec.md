@@ -64,10 +64,10 @@ exists under a different tenant). No further lookup of any kind SHALL occur.
 
 `execute()` SHALL NOT throw when no `WorkflowInstance` exists for an event that itself was
 successfully resolved by `query.id`/`query.tenantId`. The resolved `HazardousEventDetailDto.workflowStatus`
-SHALL be `null` in this case, and the spatial-observation lookup SHALL still proceed normally
-(unlike the superseded behavior, which skipped it after throwing). A `null`
-`workflowStatus` is ambiguous between a lost row, a not-yet-backfilled legacy row and a corrupt row;
-only the log tells a corrupt row apart (`workflowInstanceCorrupted` on the outcome line).
+SHALL be `null` in this case, and the spatial-observation lookup SHALL still proceed normally. A
+`null` `workflowStatus` is ambiguous between a lost row, a not-yet-backfilled legacy row and a
+corrupt row; only the log tells a corrupt row apart (`workflowInstanceCorrupted` on the outcome
+line).
 
 #### Scenario: An existing event with no WorkflowInstance is still returned
 
@@ -78,6 +78,8 @@ only the log tells a corrupt row apart (`workflowInstanceCorrupted` on the outco
 - **AND** the resolved `HazardousEventDetailDto.workflowStatus` SHALL be `null`
 - **AND** the spatial-observation lookup SHALL still be performed, using the resolved event's
   own id
+- **AND**, as background only, this is unlike the superseded behavior, which skipped the
+  spatial-observation lookup after throwing
 
 #### Scenario: An existing event with a WorkflowInstance is unaffected
 
@@ -162,14 +164,22 @@ When the workflow lookup rejects with `WorkflowInstanceCorruptedError` and
 `query.onCorruptWorkflow` is `"degrade"`, `GetHazardousEventByIdUseCase.execute()` SHALL resolve with
 `workflowStatus: null` and SHALL complete every other lookup normally. The result SHALL NOT tell a
 corrupt workflow apart from a missing one.
-Only this error SHALL be caught; any other error from the lookup SHALL propagate unchanged. The caught
-error SHALL be logged exactly once, where it is caught, as one `warn` line
-`hazardous_event.workflow_corrupted` with the event id, the tenant and the error under `err`.
+Only this error SHALL be caught; any other error from the lookup SHALL propagate unchanged.
 
-`query.onCorruptWorkflow` SHALL be `"degrade"` (the default) or `"reject"`. With `"reject"`
-the error SHALL propagate unchanged and `execute` SHALL log nothing. Only the
-edit route's `requireEditableEvent` SHALL use `"reject"` (design.md Q18). The REST API's `GET /:id`
-SHALL pass `"degrade"` explicitly (design.md D23).
+`query.onCorruptWorkflow` SHALL be `"degrade"` (the default) or `"reject"`.
+
+#### Scenario: The caught corruption is logged once, where it is caught
+
+- **GIVEN** an event in `query.tenantId` whose workflow row is corrupt
+- **WHEN** `execute(query)` is called with `query.onCorruptWorkflow` `"degrade"`
+- **THEN** the caught error SHALL be logged exactly once, where it is caught, as one `warn` line
+  `hazardous_event.workflow_corrupted` with the event id, the tenant and the error under `err`
+
+#### Scenario: Which callers use each option
+
+- **WHEN** a caller sets `query.onCorruptWorkflow`
+- **THEN** only the edit route's `requireEditableEvent` SHALL use `"reject"` (design.md Q18)
+- **AND** the REST API's `GET /:id` SHALL pass `"degrade"` explicitly (design.md D23)
 
 #### Scenario: A corrupt event is still returned
 
@@ -183,6 +193,7 @@ SHALL pass `"degrade"` explicitly (design.md D23).
 - **GIVEN** a corrupt event in `query.tenantId`
 - **WHEN** `execute({ ...query, onCorruptWorkflow: "reject" })` is called
 - **THEN** it MUST reject with that same error, and no log event is emitted
+- **AND** with `"reject"` the error SHALL propagate unchanged and `execute` SHALL log nothing
 
 #### Scenario: A later lookup failure still leaves the corruption logged
 
