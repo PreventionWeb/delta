@@ -15,11 +15,15 @@ domain migrates off the HIP columns.
 `IHipCrosswalkPort.resolve(specificHazardId)` SHALL return a `HipCrosswalkIds` object
 (`hipHazardId`/`hipClusterId`/`hipTypeId`, each `string | null`) derived from the given specific
 hazard's own `sourceRefId`, its ancestor hazard cluster's `sourceRefId`, and that cluster's ancestor
-hazard type's `sourceRefId`. For each of the three levels, the resolved value SHALL be `null` when
-that level's `sourceRefId` column is itself `null`, OR when the non-null `sourceRefId` value has no
-matching row in the corresponding legacy table (`hip_hazard`/`hip_cluster`/`hip_class`
-respectively) — `resolve()` SHALL NEVER return a value for a level that does not correspond to an
-existing row in that level's legacy table.
+hazard type's `sourceRefId`. `resolve()` SHALL NEVER return a value for a level that does not
+correspond to an existing row in that level's legacy table.
+
+#### Scenario: Each level resolves to null when its sourceRefId is null or dangling
+
+- **WHEN** `resolve(specificHazardId)` is called
+- **THEN** for each of the three levels, the resolved value SHALL be `null` when that level's
+  `sourceRefId` column is itself `null`, OR when the non-null `sourceRefId` value has no matching
+  row in the corresponding legacy table (`hip_hazard`/`hip_cluster`/`hip_class` respectively)
 
 #### Scenario: Every ancestor has a valid sourceRefId
 

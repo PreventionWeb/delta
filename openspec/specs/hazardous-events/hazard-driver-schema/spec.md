@@ -1,6 +1,7 @@
 # hazard-driver-schema Specification
 
 ## Purpose
+
 Defines the persisted shape of the tenant-scoped `hazard_driver` reference table and the
 `hazardous_event_hazard_driver` join table linking it to `hazardous_event`. This spec
 covers schema-level observable behaviour only: what a direct insert/query against these
@@ -61,12 +62,17 @@ tenant, with columns `id` (UUID primary key), `name` (text, not null), `country_
 ### Requirement: `hazardous_event_hazard_driver` join table shape and constraints
 
 The `hazardous_event_hazard_driver` table MUST persist one row per (hazardous event,
-hazard driver) association, with columns `id` (UUID primary key), `hazardous_event_id`
-(UUID, not null, FK to `hazardous_event.id`, cascade on delete), `hazard_driver_id` (UUID,
-not null, FK to `hazard_driver.id`, cascade on delete), `created_at` (timestamptz, not
-null), and `updated_at` (timestamptz, not null). It carries no `country_accounts_id` of
-its own — tenant scoping is inherited transitively through `hazardous_event_id`. The same
+hazard driver) association. It carries no `country_accounts_id` of its own — tenant scoping
+is inherited transitively through `hazardous_event_id`. The same
 `(hazardous_event_id, hazard_driver_id)` pair MUST NOT be persisted twice.
+
+#### Scenario: The table's columns
+
+- **WHEN** the `hazardous_event_hazard_driver` table is created
+- **THEN** it MUST have columns `id` (UUID primary key), `hazardous_event_id` (UUID, not null,
+  FK to `hazardous_event.id`, cascade on delete), `hazard_driver_id` (UUID, not null, FK to
+  `hazard_driver.id`, cascade on delete), `created_at` (timestamptz, not null), and
+  `updated_at` (timestamptz, not null)
 
 #### Scenario: Insert an association between an existing event and an existing driver
 

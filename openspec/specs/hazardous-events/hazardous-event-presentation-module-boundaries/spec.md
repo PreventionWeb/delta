@@ -13,12 +13,16 @@ coverage for the first time.
 
 `requestAuthorizationGuards.server.ts`, `extractFormFieldErrors.ts`, and
 `formDataMappers.ts` MUST each export, under the identical exported name, every
-function that its predecessor file(s) exported before consolidation. No
-caller-visible behavior of `requireEditDataPermission`,
-`requireStatusAwareEditPermission`, `requireWorkflowActionAuthorized`,
-`requireValidValidatorIds`, `extractFieldError`, `extractCauseConflictError`,
-`mapTempActionToWorkflowAction`, or `deriveRecordDate` MUST change as a result
-of the file move.
+function that its predecessor file(s) exported before consolidation.
+
+#### Scenario: no caller-visible behavior changes as a result of the file move
+
+- **WHEN** the file move lands
+- **THEN** no caller-visible behavior of `requireEditDataPermission`,
+  `requireStatusAwareEditPermission`, `requireWorkflowActionAuthorized`,
+  `requireValidValidatorIds`, `extractFieldError`, `extractCauseConflictError`,
+  `mapTempActionToWorkflowAction`, or `deriveRecordDate` MUST change as a result
+  of the file move
 
 #### Scenario: every pre-merge exported symbol is importable from its new file
 
@@ -56,13 +60,7 @@ of the file move.
 `"submit-validation"`. For `"submit-validation"`, it MUST filter
 `parsed.validatorUserIds` down to only the ids present in
 `getValidCandidateIds()`'s resolved result, and MUST throw a `422` `Response`
-(via `throwHazardousEventLoaderError`, given a `ValidationError` with message
-"At least one validator must be selected for submit-validation") if the
-filtered list is empty -- whether because every submitted id was stale/not a
-valid candidate, or because the submitted list was already empty. This closes
-the write-before-reject gap a non-empty but entirely stale/tampered list
-previously hit inside `composeWorkflowAction.server.ts`, after the write (see
-design.md Decision 25 in the referencing `ca-he-route-adapter-write` change).
+if the filtered list is empty.
 
 #### Scenario: no-op, no candidate-list call, for any non-submit-validation action
 
@@ -96,6 +94,14 @@ design.md Decision 25 in the referencing `ca-he-route-adapter-write` change).
 - **THEN** it MUST throw a `Response` with `status: 422` whose JSON body's
   `error.message` is "At least one validator must be selected for
   submit-validation"
+- **AND** it MUST throw it via `throwHazardousEventLoaderError`, given a
+  `ValidationError` with message "At least one validator must be selected for
+  submit-validation", whether because every submitted id was stale/not a valid
+  candidate, or because the submitted list was already empty
+- **AND**, as background only, this closes the write-before-reject gap a
+  non-empty but entirely stale/tampered list previously hit inside
+  `composeWorkflowAction.server.ts`, after the write (see design.md Decision 25
+  in the referencing `ca-he-route-adapter-write` change)
 
 ### Requirement: `isStatusAwareEditBlocked` remains isomorphically importable
 
@@ -132,8 +138,8 @@ call it for `"direct-validate"`, `"direct-publish"`, `"submit-draft"`, or a
 
 #### Scenario: display name is resolved for submit-validation
 
-- **WHEN** `composeWorkflowAction` is called with `mappedAction:
-  "submit-validation"`
+- **WHEN** `composeWorkflowAction` is called with
+  `mappedAction: "submit-validation"`
 - **THEN** it MUST call `args.getRecordDisplayName()` exactly once before
   invoking `processWorkflowActionUseCase.execute`
 
@@ -168,19 +174,20 @@ call it for `"direct-validate"`, `"direct-publish"`, `"submit-draft"`, or a
 `composeWorkflowAction` MUST call `processWorkflowActionUseCase.execute` with
 `entityType: "HE"` and the caller's `entityId`/`actingUserId` for every
 mapped action. For `"submit-validation"`, it MUST additionally pass
-`validatorUserIds` (the caller-filtered list, used as-is, not re-validated)
-and `recordDisplayName`, and MUST NOT pass `actingUserRole`. For
+`validatorUserIds` and `recordDisplayName`, and MUST NOT pass `actingUserRole`. For
 `"direct-validate"`, `"direct-publish"`, `"submit-draft"`, and any other
 non-null mapped action, it MUST pass `actingUserRole` and MUST NOT pass
 `validatorUserIds`/`recordDisplayName`.
 
 #### Scenario: submit-validation's command carries validator ids and display name, not a role
 
-- **WHEN** `composeWorkflowAction` is called with `mappedAction:
-  "submit-validation"`
+- **WHEN** `composeWorkflowAction` is called with
+  `mappedAction: "submit-validation"`
 - **THEN** `processWorkflowActionUseCase.execute` MUST be called with
   `action: "submit-validation"`, `validatorUserIds: args.validatorUserIds`,
   and `recordDisplayName` equal to the resolved display name
+- **AND** the `validatorUserIds` passed MUST be the caller-filtered list, used
+  as-is, not re-validated
 - **AND** the call MUST NOT include an `actingUserRole` property
 
 #### Scenario: direct-validate/direct-publish/submit-draft's command carries the acting role, not validator ids
@@ -217,11 +224,7 @@ and the failing `entityId`/`action`, and MUST surface to the caller as
 ### Requirement: `buildWorkflowComposerCallbacks` resolves the display name with a fallback chain, re-fetched per call, tenant-scoped
 
 `buildWorkflowComposerCallbacks`'s `getRecordDisplayName(id)` callback MUST
-call `GetHazardousEventByIdUseCase.execute({ id, tenantId })` (the factory's
-own `tenantId`, with the call-time `id`, not a caller-held pre-edit object --
-re-fetched so a submission that both changes the hazard classification and
-requests submit-validation does not email validators a stale pre-edit name)
-and MUST return the first non-empty value among the result's
+call `GetHazardousEventByIdUseCase.execute({ id, tenantId })` and MUST return the first non-empty value among the result's
 `specificHazardName`, `hazardClusterName`, and `hazardTypeName`, in that
 order, falling back to `""` if all three are empty.
 
@@ -261,6 +264,10 @@ order, falling back to `""` if all three are empty.
 - **THEN** `GetHazardousEventByIdUseCase.execute` MUST be called with
   exactly `{ id, tenantId }`, where `id` is the call-time argument (not a
   value captured when `buildWorkflowComposerCallbacks` was constructed)
+- **AND** it MUST use the factory's own `tenantId`, with the call-time `id`,
+  not a caller-held pre-edit object -- re-fetched so a submission that both
+  changes the hazard classification and requests submit-validation does not
+  email validators a stale pre-edit name
 
 ### Requirement: `buildWorkflowComposerCallbacks` excludes the acting user from validator candidates, tenant-scoped
 
@@ -288,8 +295,8 @@ parsed.endDate)`, unchanged by the Group 3/Group 4 file merges.
 #### Scenario: recordDate combines start and end dates
 
 - **GIVEN** `parsed.startDate` and a different, non-empty `parsed.endDate`
-- **WHEN** `composeWorkflowAction` is called with `mappedAction:
-  "submit-validation"`
+- **WHEN** `composeWorkflowAction` is called with
+  `mappedAction: "submit-validation"`
 - **THEN** `processWorkflowActionUseCase.execute` MUST be called with
   `recordDate` equal to `` `${startDate} to ${endDate}` ``
 
@@ -297,7 +304,7 @@ parsed.endDate)`, unchanged by the Group 3/Group 4 file merges.
 
 - **GIVEN** `parsed.startDate` equal to `parsed.endDate`, or `parsed.endDate`
   empty
-- **WHEN** `composeWorkflowAction` is called with `mappedAction:
-  "submit-validation"`
+- **WHEN** `composeWorkflowAction` is called with
+  `mappedAction: "submit-validation"`
 - **THEN** `processWorkflowActionUseCase.execute` MUST be called with
   `recordDate` equal to `parsed.startDate`

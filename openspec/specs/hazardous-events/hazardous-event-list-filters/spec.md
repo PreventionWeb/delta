@@ -201,21 +201,21 @@ not merely with the filter params removed while pagination params remain.
 
 ### Requirement: An "Add new event" navigation link renders above the list page, role-gated by EditData, on the main list route only
 
-A new component, `HazardousEventListActions` (exported from
-`app/domains/hazardous-events/presentation/web/HazardousEventListActions.tsx`), SHALL render an
-"Add new event" navigation link to the create route (`ctx.url("/he-preview/new")`) when
-`roleHasPermission(role, "EditData")` is `true` for its given `role` prop, and SHALL render nothing
-when it is `false` (including `role: "data-viewer"`, `null`, or `undefined`).
+A new component, `HazardousEventListActions`, SHALL render an "Add new event" navigation link to
+the create route (`ctx.url("/he-preview/new")`) when `roleHasPermission(role, "EditData")` is
+`true` for its given `role` prop, and SHALL render nothing when it is `false` (including
+`role: "data-viewer"`, `null`, or `undefined`).
 
-The main list route (`app/routes/$lang+/_authenticated+/he-preview+/_index.tsx`) SHALL render
-`HazardousEventListActions` as a sibling preceding `HazardousEventListPage`, passing the loader's
-own `role` value. `HazardousEventListPage` itself SHALL NOT render this link internally, and
-`app/routes/$lang+/_authenticated+/he-preview+/picker.tsx` (the parent-picker route, which reuses
-`HazardousEventListPage` via `HazardousEventPickerPage` per the existing `hazardous-event-list-page`
-capability's component-reuse design) SHALL NOT render `HazardousEventListActions` at all — the
-picker route's own `EditData` gate (`requireEditDataPermission`) means every picker session would
-otherwise pass the same role check the main list route uses, so keeping the link's placement
-exclusive to the main route is the only way to prevent it appearing inside the parent-picker popup.
+`HazardousEventListPage` itself SHALL NOT render this link internally, and the parent-picker route
+SHALL NOT render `HazardousEventListActions` at all.
+
+#### Scenario: The main list route renders the link component
+
+- **WHEN** the main list route (`app/routes/$lang+/_authenticated+/he-preview+/_index.tsx`) renders
+- **THEN** it SHALL render `HazardousEventListActions` as a sibling preceding
+  `HazardousEventListPage`, passing the loader's own `role` value
+- **AND** `HazardousEventListActions` SHALL be exported from
+  `app/domains/hazardous-events/presentation/web/HazardousEventListActions.tsx`
 
 #### Scenario: A role with EditData sees the "Add new event" link on the main list route
 
@@ -244,31 +244,50 @@ exclusive to the main route is the only way to prevent it appearing inside the p
 - **THEN** the rendered output SHALL NOT contain a link to `/en/he-preview/new`
 - **AND** `HazardousEventListActions` SHALL NOT be present anywhere in `picker.tsx`'s own rendered
   component tree
+- **AND** `app/routes/$lang+/_authenticated+/he-preview+/picker.tsx` is the parent-picker route,
+  which reuses `HazardousEventListPage` via `HazardousEventPickerPage` per the existing
+  `hazardous-event-list-page` capability's component-reuse design
+- **AND**, as background only, the picker route's own `EditData` gate
+  (`requireEditDataPermission`) means every picker session would otherwise pass the same role check
+  the main list route uses, so keeping the link's placement exclusive to the main route is the only
+  way to prevent it appearing inside the parent-picker popup
 
 ### Requirement: A top-of-page unfiltered-total count header renders on the main list route, independent of the existing filtered/unfiltered summary line
 
-A new component, `HazardousEventListHeader` (exported from
-`app/domains/hazardous-events/presentation/web/HazardousEventListHeader.tsx`), SHALL accept
-`totalCount: number` and `instanceName: string` props and render the text "{{count}} hazardous
-event(s) in {{instance}}" (the `list.count_in_instance` translation, interpolated with `totalCount`
-and `instanceName`) unconditionally — no role gate.
-
-The main list route (`app/routes/$lang+/_authenticated+/he-preview+/_index.tsx`) SHALL render
-`HazardousEventListHeader` as a sibling preceding `HazardousEventListActions` and
-`HazardousEventListPage`, passing the loader's own `unfilteredTotalCount` value as `totalCount` —
-the same value already used as the denominator in `HazardousEventListPage`'s own
-`list.showing_of_total` summary line (this capability's existing requirement) — and not a second,
-independently-queried total. The route's loader SHALL resolve `instanceName` via
-`getCountrySettingsFromSession(request)`, using `settings?.websiteName || "DELTA Resilience"` as the
-value, matching legacy's own fallback exactly.
-
-This header and `HazardousEventListPage`'s existing `list.showing_of_total` line are both present on
-the page simultaneously and SHALL NOT be treated as duplicates of one another: this header's count
-SHALL NOT change in response to any filter state, while `list.showing_of_total`'s `filtered` value
-SHALL continue to change with the active filters (this capability's existing behavior, unmodified).
+A new component, `HazardousEventListHeader`, SHALL accept `totalCount: number` and
+`instanceName: string` props and render the text "{{count}} hazardous event(s) in {{instance}}"
+unconditionally — no role gate.
 
 `app/routes/$lang+/_authenticated+/he-preview+/picker.tsx` SHALL NOT render
 `HazardousEventListHeader`.
+
+#### Scenario: The main list route renders the header with the unfiltered total
+
+- **WHEN** the main list route (`app/routes/$lang+/_authenticated+/he-preview+/_index.tsx`) renders
+- **THEN** it SHALL render `HazardousEventListHeader` as a sibling preceding
+  `HazardousEventListActions` and `HazardousEventListPage`, passing the loader's own
+  `unfilteredTotalCount` value as `totalCount`
+- **AND** `HazardousEventListHeader` SHALL be exported from
+  `app/domains/hazardous-events/presentation/web/HazardousEventListHeader.tsx`
+- **AND** the header's text SHALL be the `list.count_in_instance` translation, interpolated with
+  `totalCount` and `instanceName`
+- **AND** the `unfilteredTotalCount` value passed as `totalCount` SHALL be the same value already
+  used as the denominator in `HazardousEventListPage`'s own `list.showing_of_total` summary line (this
+  capability's existing requirement), and not a second, independently-queried total
+
+#### Scenario: The loader resolves instanceName from the country settings
+
+- **WHEN** the main list route's loader runs
+- **THEN** it SHALL resolve `instanceName` via `getCountrySettingsFromSession(request)`, using
+  `settings?.websiteName || "DELTA Resilience"` as the value, matching legacy's own fallback exactly
+
+#### Scenario: The header and the summary line are not duplicates
+
+- **WHEN** this header and `HazardousEventListPage`'s existing `list.showing_of_total` line are both
+  present on the page simultaneously
+- **THEN** they SHALL NOT be treated as duplicates of one another: this header's count SHALL NOT
+  change in response to any filter state, while `list.showing_of_total`'s `filtered` value SHALL
+  continue to change with the active filters (this capability's existing behavior, unmodified)
 
 #### Scenario: The header renders the unfiltered total and instance name, unconditionally
 
@@ -305,23 +324,36 @@ SHALL continue to change with the active filters (this capability's existing beh
 ### Requirement: The main list route's default actions cell renders a status-aware "Edit" link before the existing "View" link
 
 `HazardousEventListPage`'s default actions cell (rendered only when `renderActionsCell` is not
-supplied — the main list route; the parent-picker route always supplies its own "Select" override and
-is unaffected by this requirement) SHALL render a link to `he-preview/edit/{id}` before the existing
-link to `he-preview/{id}`, labelled with the `detail.edit` translation, whenever
-`roleHasPermission(role, "EditData")` is `true` AND `isStatusAwareEditBlocked(role,
-item.workflowStatus)` is `false`, where `role` is `HazardousEventListPageData`'s own `role` prop and
-`item.workflowStatus` is each row's own field. This matches the gating already specified for the
-detail page's own Edit link (`hazardous-event-route-adapter` capability) — the same predicate, not a
-second, independently-derived rule.
+supplied — the main list route) SHALL render a link to `he-preview/edit/{id}` before the existing
+link to `he-preview/{id}` whenever `roleHasPermission(role, "EditData")` is `true` AND
+`isStatusAwareEditBlocked(role, item.workflowStatus)` is `false`. When the gate is not satisfied,
+the row SHALL render the existing "View" link plus a placeholder in the Edit link's own position.
 
-When the gate is not satisfied, the row SHALL render the existing "View" link plus a fixed-width,
-non-interactive placeholder in the Edit link's own position, so that the View link's horizontal
-position within the actions cell does not change depending on whether the Edit link renders for that
-row (design.md Decision 24). This placeholder SHALL render whenever the Edit link does not render for
-a row, for any reason the gate above can fail (locked `workflowStatus`, a role without `EditData`, or
-a `null`/missing role) — one rule, not a status-specific special case. The placeholder SHALL carry
-`aria-hidden="true"`, SHALL have no `href` and no focusable content, and SHALL NOT be reachable via
-keyboard navigation of the row.
+#### Scenario: The Edit link's label and the gate's inputs
+
+- **WHEN** the default actions cell evaluates the gate for a row
+- **THEN** the Edit link, when rendered, SHALL be labelled with the `detail.edit` translation
+- **AND** `role` is `HazardousEventListPageData`'s own `role` prop and `item.workflowStatus` is each
+  row's own field
+- **AND** this matches the gating already specified for the detail page's own Edit link
+  (`hazardous-event-route-adapter` capability) — the same predicate, not a second,
+  independently-derived rule
+
+#### Scenario: The parent-picker route is unaffected
+
+- **WHEN** the parent-picker route renders the list
+- **THEN** it always supplies its own "Select" override and is unaffected by this requirement
+
+#### Scenario: The placeholder renders whenever the Edit link does not
+
+- **WHEN** the Edit link does not render for a row, for any reason the gate above can fail (locked
+  `workflowStatus`, a role without `EditData`, or a `null`/missing role)
+- **THEN** the placeholder SHALL render, fixed-width and non-interactive, in the Edit link's own
+  position — one rule, not a status-specific special case — so that the View link's horizontal
+  position within the actions cell does not change depending on whether the Edit link renders for
+  that row (design.md Decision 24)
+- **AND** the placeholder SHALL carry `aria-hidden="true"`, SHALL have no `href` and no focusable
+  content, and SHALL NOT be reachable via keyboard navigation of the row
 
 #### Scenario: The View link renders at the same horizontal position whether or not the Edit link is present
 
