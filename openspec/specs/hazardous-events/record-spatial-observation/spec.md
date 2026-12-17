@@ -129,19 +129,9 @@ resolved, with all `Date` fields serialised as ISO 8601 strings.
 
 `RecordSpatialObservationCommand` gains an optional `tx?: Tx` field (`Tx` from
 `app/db.server.ts`). When present, `RecordSpatialObservationUseCase.execute()` SHALL pass that
-same `tx` through to every repository call it makes — on `IHazardousEventRepository` (`findById`,
-`findSpatialObservationByTime`, `saveSpatialObservation`) and on `IDivisionRepository`
-(`findValidDivisionIds`) — so the whole call participates in the caller's own already-open
-transaction rather than opening or using a separate connection for any of its reads or writes. When
-`command.tx` is absent, `execute()`'s behavior is unchanged — every repository call defaults to the
-module-level connection, exactly as today. This is the first use case in this codebase whose own
-`execute()` method accepts a transaction handle on its command, deliberately accepted (roadmap's
-already-decided point 4) since `saveSpatialObservation()` remained an unimplemented `5e` stub when
-this requirement was first added; `IDivisionRepository.findValidDivisionIds` is included in this
-same threading requirement because leaving it out would let this use case silently issue one read
-against a separate connection while every other call in the same `execute()` participates in the
-caller's own open transaction — the same class of gap `ca-persistence-unit-of-work`'s own design.md
-Decision 9 found and closed for `findById`/`findSpatialObservationByTime`.
+same `tx` through to every repository call it makes, so the whole call participates in the
+caller's own already-open transaction rather than opening or using a separate connection for any
+of its reads or writes. When `command.tx` is absent, `execute()`'s behavior is unchanged.
 
 #### Scenario: command.tx is threaded to every repository call this use case makes
 
@@ -151,6 +141,18 @@ Decision 9 found and closed for `findById`/`findSpatialObservationByTime`.
 - **THEN** `IHazardousEventRepository.findById`, `findSpatialObservationByTime`, and
   `saveSpatialObservation`, and `IDivisionRepository.findValidDivisionIds`, SHALL each be called
   with that same `tx` as their trailing argument
+- **AND** these are every repository call it makes — on `IHazardousEventRepository` (`findById`,
+  `findSpatialObservationByTime`, `saveSpatialObservation`) and on `IDivisionRepository`
+  (`findValidDivisionIds`)
+- **AND** this is the first use case in this codebase whose own `execute()` method accepts a
+  transaction handle on its command, deliberately accepted (roadmap's already-decided point 4)
+  since `saveSpatialObservation()` remained an unimplemented `5e` stub when this requirement was
+  first added
+- **AND** `IDivisionRepository.findValidDivisionIds` is included in this same threading
+  requirement because leaving it out would let this use case silently issue one read against a
+  separate connection while every other call in the same `execute()` participates in the caller's
+  own open transaction — the same class of gap `ca-persistence-unit-of-work`'s own design.md
+  Decision 9 found and closed for `findById`/`findSpatialObservationByTime`
 
 #### Scenario: command.tx absent leaves existing behavior unchanged
 
@@ -159,6 +161,7 @@ Decision 9 found and closed for `findById`/`findSpatialObservationByTime`.
 - **THEN** every repository call this use case makes, including `IDivisionRepository.findValidDivisionIds`,
   SHALL be called with no `tx` argument (or `undefined`), matching this use case's behavior before
   `tx` support existed
+- **AND** every repository call defaults to the module-level connection, exactly as today
 
 #### Scenario: A caller nesting this call inside its own open transaction sees a rejection roll back together with its own other writes
 
@@ -176,25 +179,29 @@ Decision 9 found and closed for `findById`/`findSpatialObservationByTime`.
 
 `RecordSpatialObservationUseCase.execute(command)` SHALL refuse to record or replace a spatial
 observation for an event whose workflow status is locked by the validation-workflow edit lock
-(`isEditLocked`: `SUBMITTED`, `APPROVED` or `PUBLISHED`).
+(`isEditLocked`: `SUBMITTED`, `APPROVED` or `PUBLISHED`). The refusal SHALL apply to every caller,
+and the command SHALL carry no role field.
 
-- **The error.** It SHALL reject with an `AuthorizationError` (code `FORBIDDEN`, status hint 403)
-  with the message "Record cannot be edited in its current workflow status". Its `context` SHALL be
-  `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`. This is the same message and
-  context shape `UpdateHazardousEventUseCase` uses for a locked event.
-- **Every caller.** The refusal SHALL apply to:
-  - a direct caller, such as the REST API's `POST /:id/spatial-observations`;
-  - `CreateHazardousEventUseCase`;
-  - `UpdateHazardousEventUseCase`.
+#### Scenario: Every refusal has the same error and does no further work
 
-  The command SHALL carry no role field.
+- **GIVEN** an event whose workflow status is locked
+- **WHEN** `execute(command)` is called by any caller
+- **THEN** it SHALL reject with an `AuthorizationError` (code `FORBIDDEN`, status hint 403) with the
+  message "Record cannot be edited in its current workflow status"
+- **AND** its `context` SHALL be `{ reason: "EDIT_LOCKED", hazardousEventId, workflowStatus }`
+- **AND** this is the same message and context shape `UpdateHazardousEventUseCase` uses for a
+  locked event
+- **AND** the refused call SHALL make none of these calls: `IDivisionRepository.findValidDivisionIds`;
+  `IHazardousEventRepository.findSpatialObservationByTime`;
+  `IHazardousEventRepository.saveSpatialObservation`
 
-- **No work on refusal.** A refused call SHALL make none of these calls:
-  - `IDivisionRepository.findValidDivisionIds`;
-  - `IHazardousEventRepository.findSpatialObservationByTime`;
-  - `IHazardousEventRepository.saveSpatialObservation`.
-- **Unlocked statuses.** An event with status `DRAFT`, `REVISION_REQUESTED`, `REJECTED`, or no
-  workflow instance SHALL be handled exactly as before this change.
+#### Scenario: The refusal applies to every caller
+
+- **GIVEN** an event whose workflow status is locked
+- **WHEN** `execute(command)` is called by a direct caller, such as the REST API's
+  `POST /:id/spatial-observations`, by `CreateHazardousEventUseCase`, or by
+  `UpdateHazardousEventUseCase`
+- **THEN** the refusal SHALL apply to that caller
 
 #### Scenario: A submitted event's footprint cannot be changed
 
@@ -223,6 +230,8 @@ observation for an event whose workflow status is locked by the validation-workf
 - **WHEN** `execute(command)` is called with a valid reading
 - **THEN** the observation MUST be saved and returned as a `SpatialObservationDto`, exactly as
   before
+- **AND** an event with status `DRAFT`, `REVISION_REQUESTED`, `REJECTED`, or no workflow instance
+  SHALL be handled exactly as before this change
 
 #### Scenario: The lock applies without any role
 
@@ -237,8 +246,7 @@ On a locked event, `execute(command)` SHALL report errors in this order:
 
 1. Command-shape errors come first, unchanged: a `ValidationError` for an empty `tenantId` or
    `hazardousEventId`.
-2. Next, a missing event, or one belonging to another tenant, gives `NotFoundError`. It is never an
-   `AuthorizationError`, so the lock does not reveal that another tenant's event exists.
+2. Next, a missing event, or one belonging to another tenant, gives `NotFoundError`.
 3. The lock comes next. It SHALL be reported before:
    - an invalid `observationTime` `ValidationError`;
    - any division validity lookup or division `ValidationError`;
@@ -249,6 +257,8 @@ On a locked event, `execute(command)` SHALL report errors in this order:
 - **GIVEN** an event in tenant T2 whose workflow status is `PUBLISHED`
 - **WHEN** `execute(command)` is called with that event's id and `tenantId: T1`
 - **THEN** it MUST reject with `NotFoundError`, not `AuthorizationError`
+- **AND** a missing or other-tenant event is never an `AuthorizationError`, so the lock does not
+  reveal that another tenant's event exists
 
 #### Scenario: A locked event with an invalid observationTime reports the lock
 
@@ -268,16 +278,16 @@ On a locked event, `execute(command)` SHALL report errors in this order:
 
 The workflow status that decides the lock SHALL be read on `command.tx` when one is given, and on
 the default connection when it is not. This is the same rule this use case already applies to every
-repository call.
+repository call. No command field or other mechanism SHALL let a caller skip the check.
 
-- **Nested calls.** When this use case runs nested inside `CreateHazardousEventUseCase` or
-  `UpdateHazardousEventUseCase`, it SHALL check the lock itself, reading on the `tx` it is given. It
-  SHALL NOT rely on the caller having checked. No command field or other mechanism SHALL let a
-  caller skip the check.
-- **Concurrency.** The guarantee is the same as `UpdateHazardousEventUseCase`'s. If a workflow
-  transition to a locked status commits after the status read and before the save completes, the
-  save completes. The outcome SHALL then equal "reading recorded, then transition". A locked status
-  that is visible to the read SHALL never let the save happen.
+#### Scenario: A nested call checks the lock itself
+
+- **GIVEN** this use case runs nested inside `CreateHazardousEventUseCase` or
+  `UpdateHazardousEventUseCase`
+- **WHEN** the caller delegates to `execute(command)` with its `tx`
+- **THEN** it SHALL check the lock itself, reading on the `tx` it is given
+- **AND** it SHALL NOT rely on the caller having checked
+- **AND** no command field or other mechanism SHALL let a caller skip the check
 
 #### Scenario: A caller transaction that already locked the event is respected
 
@@ -312,6 +322,10 @@ repository call.
   - A's status read sees `DRAFT`. A's observation is saved, and the final state is "A's reading,
     then B's submission".
 - **AND** in no case MUST A save after reading a locked status
+- **AND** the guarantee is the same as `UpdateHazardousEventUseCase`'s: if a workflow transition to
+  a locked status commits after the status read and before the save completes, the save completes,
+  and the outcome SHALL then equal "reading recorded, then transition"
+- **AND** a locked status that is visible to the read SHALL never let the save happen
 
 #### Scenario: Two concurrent readings for a locked event are both refused
 

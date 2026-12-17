@@ -223,12 +223,19 @@ that tenant's own events' ids.
 
 `ListHazardousEventsUseCase.execute(query)` SHALL pass every field of `query.filters` to
 `IHazardousEventRepository.findAll`/`countAll` without reinterpreting or translating any filter
-value (e.g. no status-string translation, no SQL construction — that belongs entirely to the
-repository). The use case's own only additions to the object it passes are `query.userId` (merged
-in so the repository can resolve `viewMyRecords`/`pendingMyAction` — see the dedicated requirement
-below) and, for a `data-viewer` role, the forced record-status restriction (see the dedicated
-requirement below) — the use case never changes the meaning of a value the caller already
-supplied.
+value. The use case's own only additions to the object it passes are `query.userId` and, for a
+`data-viewer` role, the forced record-status restriction — the use case never changes the meaning
+of a value the caller already supplied.
+
+#### Scenario: Any call adds only userId and the data-viewer restriction
+
+- **WHEN** `execute(query)` is called with any `query`
+- **THEN** it does no status-string translation and no SQL construction — that belongs entirely to
+  the repository
+- **AND** `query.userId` is merged in so the repository can resolve
+  `viewMyRecords`/`pendingMyAction` — see the dedicated requirement below
+- **AND** the forced record-status restriction for a `data-viewer` role is the one in the dedicated
+  requirement below
 
 #### Scenario: A supplied filter value reaches the repository call unreinterpreted
 
@@ -250,12 +257,8 @@ supplied.
 `query.role` is required (`string | null`, never omitted) — see design.md Decision 4 for why
 optional was rejected. When `query.role` is `"data-viewer"`, `execute()` SHALL set `allowedStatuses: ["APPROVED",
 "PUBLISHED"]` on the filters object it passes to the repository — a field distinct from
-`recordStatus` (see the `hazardous-event-repository-port` capability's own `allowedStatuses`
-requirement for the exact AND-composition semantics), so this restriction always applies
-alongside whatever `recordStatus` value `query.filters` already specifies, never replacing it — a
-self-contradictory combination (e.g. a `data-viewer` explicitly requesting `recordStatus:
-"DRAFT"`) SHALL resolve a correctly empty page via that AND-composition, not an error and not the
-unrestricted result.
+`recordStatus`, so this restriction always applies alongside whatever `recordStatus` value
+`query.filters` already specifies, never replacing it.
 
 #### Scenario: data-viewer role is restricted even with no explicit recordStatus filter
 
@@ -271,6 +274,11 @@ recordStatus: "DRAFT" } })` is called
 - **THEN** `IHazardousEventRepository.findAll` SHALL be called with a filters value whose
   `recordStatus` is `"DRAFT"` AND whose `allowedStatuses` is `["APPROVED", "PUBLISHED"]` (the
   repository's own AND-composition then yields zero matching rows)
+- **AND** any such self-contradictory combination (e.g. a `data-viewer` explicitly requesting
+  `recordStatus: "DRAFT"`) SHALL resolve a correctly empty page via that AND-composition, not an
+  error and not the unrestricted result
+- **AND** the exact AND-composition semantics are those of the `hazardous-event-repository-port`
+  capability's own `allowedStatuses` requirement
 
 #### Scenario: A non-data-viewer role sets no allowedStatuses
 
