@@ -1,3 +1,8 @@
+import { it } from "vitest";
+
+// Fully commented out since 2026-05-26; DE delete is characterised in DE/DR roadmap 0a.
+it.todo("disaster-event delete: characterised in DE/DR roadmap 0a");
+
 // import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 // import {
 // 	createTestIds,

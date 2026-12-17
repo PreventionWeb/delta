@@ -15,6 +15,17 @@ import {
 	createTestDamageRecord,
 } from "./test-helpers";
 import { action as deleteAction } from "~/routes/$lang+/settings+/assets+/delete.$id";
+import { eq } from "drizzle-orm";
+import { dr } from "~/db.server";
+import { assetTable } from "~/drizzle/schema/assetTable";
+
+async function assetExists(id: string) {
+	const rows = await dr
+		.select({ id: assetTable.id })
+		.from(assetTable)
+		.where(eq(assetTable.id, id));
+	return rows.length > 0;
+}
 
 const testIds = createTestIds();
 testIds.userEmail = testIds.userEmail.replace("@", "-delete@");
@@ -52,10 +63,13 @@ describe("delete.$id.tsx action", () => {
 		await cleanupTestUser(testIds);
 	});
 
-	it("should throw 404 for non-existent asset", async () => {
-		await expect(callAction({ id: randomUUID() })).rejects.toMatchObject({
-			status: 404,
-		});
+	it("redirects without deleting anything for a non-existent asset (current behaviour)", async () => {
+		const response = await callAction({ id: randomUUID() });
+
+		expect((response as Response).status).toBe(302);
+		expect((response as Response).headers.get("Location")).toBe(
+			"/en/settings/assets",
+		);
 	});
 
 	it("should delete asset with matching tenant", async () => {
@@ -68,26 +82,29 @@ describe("delete.$id.tsx action", () => {
 		expect(response).toBeInstanceOf(Response);
 		expect((response as Response).status).toBe(302);
 		const location = (response as Response).headers.get("Location");
-		expect(location).toBe("/settings/assets");
+		expect(location).toBe("/en/settings/assets");
+		expect(await assetExists(asset.id)).toBe(false);
 	});
 
-	it("should throw 403 when deleting asset from different tenant", async () => {
+	it("does not delete an asset from another tenant, but redirects as if it had (current behaviour)", async () => {
 		const otherTenantId = await createOtherTenant();
 		const asset = await createTestAsset(otherTenantId, { isBuiltIn: false });
 
-		await expect(callAction({ id: asset.id })).rejects.toMatchObject({
-			status: 403,
-		});
+		const response = await callAction({ id: asset.id });
+
+		expect((response as Response).status).toBe(302);
+		expect(await assetExists(asset.id)).toBe(true);
 	});
 
-	it("should throw 403 when deleting built-in asset", async () => {
+	it("does not delete a built-in asset, but redirects as if it had (current behaviour)", async () => {
 		const asset = await createTestAsset(testIds.countryAccountId, {
 			isBuiltIn: true,
 		});
 
-		await expect(callAction({ id: asset.id })).rejects.toMatchObject({
-			status: 403,
-		});
+		const response = await callAction({ id: asset.id });
+
+		expect((response as Response).status).toBe(302);
+		expect(await assetExists(asset.id)).toBe(true);
 	});
 
 	it("should return error when deleting asset in use", async () => {
@@ -98,7 +115,8 @@ describe("delete.$id.tsx action", () => {
 
 		const response = await callAction({ id: asset.id });
 		expect(response).toMatchObject({
-			error: "Cannot delete this asset - it is used in damages",
+			ok: false,
+			error: "Cannot delete this asset — it is used in damage records",
 		});
 	});
 });
