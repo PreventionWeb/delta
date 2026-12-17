@@ -11,10 +11,17 @@ import {
 	cleanupOtherTenant,
 } from "../../../test-helpers";
 import { createTestLosses } from "./test-helpers";
+import { eq } from "drizzle-orm";
+import { dr } from "~/db.server";
+import { lossesTable } from "~/drizzle/schema/lossesTable";
 import {
 	loader as editLoader,
 	action as editAction,
 } from "~/routes/$lang+/disaster-record+/edit-sub.$disRecId+/losses+/edit.$id";
+
+// formSave (#667) turns the thrown 404 into this generic form error (DEF-081).
+const UNEXPECTED_SAVE_ERROR =
+	"An unexpected error occurred while saving this record.";
 
 let testIds = createTestIds();
 testIds.userEmail = testIds.userEmail.replace("@", "-losses-edit@");
@@ -244,6 +251,7 @@ describe("edit.$id.tsx", () => {
 				recordId: testDisasterIds.disasterRecordId,
 				sectorId: testDisasterIds.sectorId,
 				sectorIsAgriculture: "false",
+				description: "Updated in own tenant",
 			};
 
 			const response = await callAction({
@@ -257,25 +265,34 @@ describe("edit.$id.tsx", () => {
 			const location = (response as Response).headers.get("Location");
 			expect(location).toContain("/disaster-record/edit-sub/");
 			expect(location).toContain("/losses/");
+			// Control for the other-tenant test: this field is saved on update.
+			const [row] = await dr
+				.select({ value: lossesTable.description })
+				.from(lossesTable)
+				.where(eq(lossesTable.id, testLossesId));
+			expect(row.value).toBe("Updated in own tenant");
 		});
 
-		it("should return 404 for non-existent losses record on update", async () => {
+		it("returns a generic form error, not a 404, for a non-existent id on update (current behaviour, DEF-081)", async () => {
 			const formData = {
 				recordId: testDisasterIds.disasterRecordId,
 				sectorId: testDisasterIds.sectorId,
 				sectorIsAgriculture: "false",
 			};
 
-			await expect(
-				callAction({
-					recordId: testDisasterIds.disasterRecordId,
-					id: randomUUID(),
-					formData,
-				}),
-			).rejects.toMatchObject({ status: 404 });
+			const response = await callAction({
+				recordId: testDisasterIds.disasterRecordId,
+				id: randomUUID(),
+				formData,
+			});
+
+			expect(response).toMatchObject({
+				ok: false,
+				errors: { form: [UNEXPECTED_SAVE_ERROR] },
+			});
 		});
 
-		it("should return 404 for update for losses from different tenant", async () => {
+		it("does not update a losses record from another tenant and returns a generic form error (current behaviour, DEF-081)", async () => {
 			const otherTenantId = await createOtherTenant();
 			const otherResult = await createTestLosses(otherTenantId);
 
@@ -283,15 +300,24 @@ describe("edit.$id.tsx", () => {
 				recordId: otherResult.disasterRecordId,
 				sectorId: otherResult.sectorId,
 				sectorIsAgriculture: "false",
+				description: "Changed by another tenant",
 			};
 
-			const response = callAction({
+			const response = await callAction({
 				recordId: otherResult.disasterRecordId,
 				id: otherResult.lossesId,
 				formData,
 			});
 
-			await expect(response).rejects.toMatchObject({ status: 404 });
+			expect(response).toMatchObject({
+				ok: false,
+				errors: { form: [UNEXPECTED_SAVE_ERROR] },
+			});
+			const [row] = await dr
+				.select({ value: lossesTable.description })
+				.from(lossesTable)
+				.where(eq(lossesTable.id, otherResult.lossesId));
+			expect(row.value).toBeNull();
 
 			await cleanupOtherTenant();
 		});

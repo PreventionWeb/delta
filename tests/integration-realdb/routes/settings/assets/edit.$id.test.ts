@@ -17,6 +17,10 @@ import {
 	loader as editLoader,
 	action as editAction,
 } from "~/routes/$lang+/settings+/assets+/edit.$id";
+import { eq } from "drizzle-orm";
+import { dr } from "~/db.server";
+import { assetTable } from "~/drizzle/schema/assetTable";
+import { sectorTable } from "~/drizzle/schema/sectorTable";
 
 const testIds = createTestIds();
 testIds.userEmail = testIds.userEmail.replace("@", "-edit@");
@@ -39,6 +43,10 @@ async function callAction(
 	formData: Record<string, string>,
 ) {
 	const form = new URLSearchParams(formData);
+	// The form posts sectorIds twice (hidden input + picker); the action reads the second.
+	const sectorId = await firstSectorId();
+	form.append("sectorIds", sectorId);
+	form.append("sectorIds", sectorId);
 	const request = new Request(
 		`${TEST_BASE_URL}/en/settings/assets/edit/${params.id}`,
 		{
@@ -54,6 +62,15 @@ async function callAction(
 		params: { lang: "en", ...params },
 		context: {},
 	} as any);
+}
+
+async function firstSectorId() {
+	const [sector] = await dr
+		.select({ id: sectorTable.id })
+		.from(sectorTable)
+		.limit(1);
+	if (!sector) throw new Error("No sector found in database");
+	return sector.id;
 }
 
 describe("edit.$id.tsx loader", () => {
@@ -86,13 +103,13 @@ describe("edit.$id.tsx loader", () => {
 		expect(data.selectedDisplay).toBeDefined();
 	});
 
-	it("should throw 403 for asset with different tenant", async () => {
+	it("should throw 404 for asset with different tenant", async () => {
 		const otherTenantId = await createOtherTenant();
 
 		const asset = await createTestAsset(otherTenantId, { isBuiltIn: false });
 
 		await expect(callLoader({ id: asset.id })).rejects.toMatchObject({
-			status: 403,
+			status: 404,
 		});
 	});
 
@@ -171,6 +188,11 @@ describe("edit.$id.tsx action", () => {
 			ok: false,
 			error: "Asset not found or cannot be edited",
 		});
+		const [row] = await dr
+			.select({ customName: assetTable.customName })
+			.from(assetTable)
+			.where(eq(assetTable.id, asset.id));
+		expect(row.customName).not.toBe("Test");
 	});
 
 	it("should return validation error for missing required field", async () => {
