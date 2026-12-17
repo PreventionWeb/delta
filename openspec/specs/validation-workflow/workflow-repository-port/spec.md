@@ -14,14 +14,21 @@ The file `app/domains/validation-workflow/application/ports/IWorkflowRepository.
 export an interface named `IWorkflowRepository`. It MUST declare exactly the five
 methods described below with the exact signatures shown. The file MUST NOT import from
 any Drizzle, NestJS, or Remix module, **except** `app/db.server.ts`'s exported `Tx` type,
-imported as `import type { Tx } from "~/db.server"` — a type-only import, erased at compile
-time, so this file never loads `db.server.ts`'s runtime `dr` connection or pool. `Tx` carries no
-table-shape information (it is a union over "the module-level connection" and "an already-open
-transaction handle"), unlike a Drizzle `$inferSelect`/`$inferInsert` row type — the distinction
-this exception exists to preserve (design.md Decision 3; this spec's own earlier draft phrased
-this as "does not violate the spirit of this import restriction," an implicit argument replaced
-here with an explicit, checkable exception). `yarn tsc` MUST succeed with zero errors referencing
+imported as `import type { Tx } from "~/db.server"`. `yarn tsc` MUST succeed with zero errors referencing
 this file.
+
+#### Scenario: The only permitted infrastructure import is the type-only Tx import
+
+- **GIVEN** `IWorkflowRepository.ts` imports `Tx` as `import type { Tx } from "~/db.server"`
+- **WHEN** the file is compiled
+- **THEN** that import is a type-only import, erased at compile time, so this file never loads
+  `db.server.ts`'s runtime `dr` connection or pool
+- **AND** `Tx` carries no table-shape information (it is a union over "the module-level
+  connection" and "an already-open transaction handle"), unlike a Drizzle
+  `$inferSelect`/`$inferInsert` row type — the distinction this exception exists to preserve
+  (design.md Decision 3; this spec's own earlier draft phrased this as "does not violate the
+  spirit of this import restriction," an implicit argument replaced here with an explicit,
+  checkable exception)
 
 #### Scenario: TypeScript compilation succeeds
 
@@ -34,18 +41,11 @@ this file.
 
 `IWorkflowRepository.findByEntity(entityId: string, entityType: 'HE' | 'DE' | 'DR', tx?: Tx):
 Promise<WorkflowInstance | null>` MUST be declared on the interface. When `tx` is given, the read
-MUST run on that transaction, so an instance inserted earlier in the same uncommitted transaction
-is found (needed by `ApplyImportedWorkflowStatusUseCase`, ca-he-csv-migration D12). Without
+MUST run on that transaction. Without
 `tx`, behaviour is unchanged. When no
 `WorkflowInstance` exists for the given `entityId` + `entityType` pair, an implementation
 MUST resolve to `null` — it MUST NOT throw `NotFoundError` and MUST NOT reject the
-returned `Promise`. This deliberately diverges from `INoticeRepository.findById`'s
-throw-based contract: a workflow instance may legitimately not exist yet for a given
-entity.
-
-`null` MUST mean only "no row". When a row exists but cannot be rebuilt as a valid
-`WorkflowInstance`, an implementation MUST reject with `WorkflowInstanceCorruptedError` and MUST NOT
-resolve to `null`, because callers treat `null` as "not locked" (DEF-031).
+returned `Promise`.
 
 #### Scenario: Method signature is present with correct arity
 
@@ -61,12 +61,26 @@ resolve to `null`, because callers treat `null` as "not locked" (DEF-031).
   corresponding row
 - **THEN** it MUST resolve to `null`
 - **AND** it MUST NOT throw or reject the `Promise`
+- **AND** this deliberately diverges from `INoticeRepository.findById`'s throw-based contract: a
+  workflow instance may legitimately not exist yet for a given entity
+
+#### Scenario: A row that cannot be rebuilt rejects with WorkflowInstanceCorruptedError
+
+- **GIVEN** a row exists for the given `entityId` + `entityType` but cannot be rebuilt as a valid
+  `WorkflowInstance`
+- **WHEN** `findByEntity` is called
+- **THEN** an implementation MUST reject with `WorkflowInstanceCorruptedError` and MUST NOT
+  resolve to `null`, because callers treat `null` as "not locked" (DEF-031)
+- **AND** `null` MUST mean only "no row"
 
 #### Scenario: An instance inserted in the same transaction is found with tx
 
 - **GIVEN** a transaction `tx` in which a WorkflowInstance for entity E was inserted
 - **WHEN** `findByEntity(E, "HE", tx)` is called before commit
 - **THEN** it MUST resolve to that instance
+- **AND** this is because, when `tx` is given, the read MUST run on that transaction, so an
+  instance inserted earlier in the same uncommitted transaction is found (needed by
+  `ApplyImportedWorkflowStatusUseCase`, ca-he-csv-migration D12)
 
 ### Requirement: findByEntityIds performs one batched lookup for list views, avoiding N+1 and direct cross-module table access
 
@@ -74,11 +88,14 @@ resolve to `null`, because callers treat `null` as "not locked" (DEF-031).
 'DR'): Promise<WorkflowInstance[]>` MUST be declared on the interface. It MUST accept
 multiple `entityId`s of the same `entityType` in a single call and MUST resolve to an
 array containing only the `WorkflowInstance`s that exist for those ids — entities with no
-instance yet are simply omitted from the result, not represented as `null` entries. This
-is the only sanctioned way for a list-view consumer to obtain workflow status for many
-entities at once; it exists specifically so that consumer never needs to call
-`findByEntity` once per row (N+1) and never needs to query `workflowInstanceTable`
-directly from outside `validation-workflow`.
+instance yet are simply omitted from the result, not represented as `null` entries.
+
+#### Scenario: List views get many statuses only through findByEntityIds
+
+- **WHEN** a list-view consumer needs workflow status for many entities at once
+- **THEN** `findByEntityIds` is the only sanctioned way for it to obtain that status; it exists
+  specifically so that consumer never needs to call `findByEntity` once per row (N+1) and never
+  needs to query `workflowInstanceTable` directly from outside `validation-workflow`
 
 #### Scenario: Method signature accepts an array of entityIds and returns an array
 
@@ -102,9 +119,7 @@ directly from outside `validation-workflow`.
 MUST be declared on the interface. It MUST accept a `WorkflowInstance` domain entity that has
 never been persisted before (no existing row for its `entityId`/`entityType`) and resolve
 to a `WorkflowInstance` reflecting the persisted state. It MUST NOT silently update an
-existing row — a caller with an existing row to transition MUST use `update()` instead. When
-`tx` is supplied, the insert statement MUST execute against that same `tx`, not a separate
-connection.
+existing row — a caller with an existing row to transition MUST use `update()` instead.
 
 #### Scenario: Method signature is present
 
@@ -120,41 +135,35 @@ connection.
   same `tx`
 - **THEN** that read MUST resolve the just-inserted instance — the insert MUST NOT be invisible
   to the outer transaction that is nesting this call
+- **AND** when `tx` is supplied, the insert statement MUST execute against that same `tx`, not a
+  separate connection
 
 ### Requirement: update persists a transition against a previously-read row, rejecting a stale write with ConcurrentModificationError
 
 `IWorkflowRepository.update(instance: WorkflowInstance, expectedUpdatedAt: Date, tx?: Tx):
-Promise<WorkflowInstance>` MUST be declared on the interface, with `expectedUpdatedAt` as
-a required (non-optional) parameter and `tx` optional. It MUST only persist the write when the row currently
+Promise<WorkflowInstance>` MUST be declared on the interface. It MUST only persist the write when the row currently
 persisted for `instance.entityId`/`instance.entityType` has an `updatedAt` equal to
 `expectedUpdatedAt` at the moment of the write — a conditional update, never an
 unconditional overwrite and never an insert fallback.
-
-When the persisted row's `updatedAt` no longer equals `expectedUpdatedAt` (another writer
-already persisted a change since the caller's own read), or when no row exists at all for
-that `entityId`/`entityType` (a concurrent `deleteByEntity()` already removed it), the call
-MUST reject with `ConcurrentModificationError` (a subtype of `ConflictError`) and MUST NOT
-write any change. The no-insert-fallback rule above is what prevents a stale `update()`
-from resurrecting a deleted row: there is no row to conditionally update, so the only
-failure mode this closes is `ConcurrentModificationError`, never a silent re-creation of
-the deleted state.
-
-When the persisted row exists, its `updatedAt` matches `expectedUpdatedAt`, but its
-`entityId`/`entityType` does not match `instance`'s own (an `id` reused across a different
-entity), the call MUST reject with `ConflictError` (not `ConcurrentModificationError`) —
-the pre-existing identity-mismatch guard, unchanged in outcome from today.
-
-When `tx` is supplied, the conditional `UPDATE` statement and the zero-row diagnostic
-re-read used to classify a zero-row result MUST both execute against that same `tx`, not a
-separate connection — a diagnostic read against a different connection than the one that just
-attempted the write could reach a wrong conclusion about state that same transaction has
-itself already changed.
 
 #### Scenario: Method signature is present with a required expectedUpdatedAt parameter
 
 - **GIVEN** the `IWorkflowRepository` interface
 - **WHEN** a TypeScript class omits `update`, or declares `expectedUpdatedAt` as optional
 - **THEN** `yarn tsc` MUST report a type error
+- **AND** `expectedUpdatedAt` MUST be a required (non-optional) parameter and `tx` optional
+
+#### Scenario: A conditional update that finds no matching row is rejected, never inserted
+
+- **WHEN** the persisted row's `updatedAt` no longer equals `expectedUpdatedAt` (another writer
+  already persisted a change since the caller's own read), or no row exists at all for that
+  `entityId`/`entityType` (a concurrent `deleteByEntity()` already removed it)
+- **THEN** the call MUST reject with `ConcurrentModificationError` (a subtype of `ConflictError`)
+  and MUST NOT write any change
+- **AND** the no-insert-fallback rule is what prevents a stale `update()`
+  from resurrecting a deleted row: there is no row to conditionally update, so the only
+  failure mode this closes is `ConcurrentModificationError`, never a silent re-creation of
+  the deleted state
 
 #### Scenario: A normal single-writer update succeeds
 
@@ -192,6 +201,10 @@ originalUpdatedAt)` call completes after it
   `entityId`/`entityType` identifies a different entity `B`
 - **THEN** the call MUST reject with `ConflictError` (not `ConcurrentModificationError`)
 - **AND** entity `A`'s persisted row MUST remain unchanged
+- **AND** when the persisted row exists, its `updatedAt` matches `expectedUpdatedAt`, but its
+  `entityId`/`entityType` does not match `instance`'s own (an `id` reused across a different
+  entity), the call MUST reject with `ConflictError` (not `ConcurrentModificationError`) —
+  the pre-existing identity-mismatch guard, unchanged in outcome from today
 
 #### Scenario: Called under a caller-supplied tx, a zero-row diagnostic reflects that transaction's own uncommitted state
 
@@ -203,17 +216,18 @@ originalUpdatedAt)` call completes after it
   classify the result as `ConcurrentModificationError` (no row exists), reflecting this
   transaction's own prior write — not a stale view from a separate connection that still sees
   the pre-delete row
+- **AND** when `tx` is supplied, the conditional `UPDATE` statement and the zero-row diagnostic
+  re-read used to classify a zero-row result MUST both execute against that same `tx`, not a
+  separate connection — a diagnostic read against a different connection than the one that just
+  attempted the write could reach a wrong conclusion about state that same transaction has
+  itself already changed
 
 ### Requirement: deleteByEntity removes the WorkflowInstance for a given entity, idempotently
 
 `IWorkflowRepository.deleteByEntity(entityId: string, entityType: 'HE' | 'DE' | 'DR', tx?: Tx):
 Promise<void>` MUST be declared on the interface. It MUST remove the `WorkflowInstance`
 matching `entityId` and `entityType`, if one exists. When no such instance exists, it MUST
-resolve normally — it MUST NOT throw `NotFoundError` or any other error, matching this
-port's existing idempotent-write posture (`insert`'s own straightforward one-shot write)
-and `IHazardousEventRepository.delete`'s own established no-op-on-missing-row contract. When
-`tx` is supplied, the delete statement MUST execute against that same `tx`, not a separate
-connection.
+resolve normally — it MUST NOT throw `NotFoundError` or any other error.
 
 #### Scenario: Method signature is present with correct arity
 
@@ -236,6 +250,9 @@ connection.
 - **WHEN** `deleteByEntity(entityId, entityType)` is called
 - **THEN** it MUST resolve normally
 - **AND** it MUST NOT throw or reject the `Promise`
+- **AND** this matches this port's existing idempotent-write posture (`insert`'s own
+  straightforward one-shot write) and `IHazardousEventRepository.delete`'s own established
+  no-op-on-missing-row contract
 
 #### Scenario: Calling deleteByEntity twice for the same entity is idempotent
 
@@ -254,6 +271,8 @@ connection.
   that same `tx`
 - **THEN** that read MUST resolve `null` — the delete MUST NOT be invisible to the outer
   transaction that is nesting this call
+- **AND** when `tx` is supplied, the delete statement MUST execute against that same `tx`, not a
+  separate connection
 
 ### Requirement: No method on IWorkflowRepository accepts a tenantId parameter
 
@@ -275,12 +294,12 @@ this port's own responsibility.
 `DrizzleWorkflowRepository`, the first adapter fulfilling `IWorkflowRepository`, MUST resolve
 `findByEntity(entityId, entityType)` against the real `workflow_instance` table with
 `WHERE entity_id = $entityId AND entity_type = $entityType`. It MUST map a matching row to a
-`WorkflowInstance` via `WorkflowInstance.create()` and resolve it. A row that fails
-`WorkflowInstance.create()`'s own invariant validation (a `ValidationError`) MUST make the call
-reject with `WorkflowInstanceCorruptedError`, with the original error as its `cause`. It MUST NOT log: the code that decides the failure's fate
-logs it (ADR-004) — unlike `findByEntityIds` (below), a single direct lookup
-failing loudly is correct here. Any other error MUST propagate unchanged. The call MUST NOT modify
-the row.
+`WorkflowInstance` via `WorkflowInstance.create()` and resolve it.
+
+#### Scenario: findByEntity never modifies the row
+
+- **WHEN** `findByEntity(entityId, entityType)` is called, whatever its outcome
+- **THEN** the call MUST NOT modify the row
 
 #### Scenario: Happy path — instance found
 
@@ -311,6 +330,11 @@ the row.
   `ValidationError` — it does not resolve `null` and does not silently substitute a partial entity
 - **AND** its `cause` is the original `ValidationError`
 - **AND** the repository logs nothing
+- **AND** the adapter MUST NOT log it: the code that decides the failure's fate logs it
+  (ADR-004) — unlike `findByEntityIds`, a single direct lookup failing loudly is correct here
+- **AND** a row that fails `WorkflowInstance.create()`'s own invariant validation (a
+  `ValidationError`) MUST make the call reject with `WorkflowInstanceCorruptedError`, with the
+  original error as its `cause`
 
 #### Scenario: A non-invariant error propagates unchanged
 
@@ -318,6 +342,7 @@ the row.
 - **WHEN** `findByEntity` is called
 - **THEN** it rejects with that same error object
 - **AND** the repository logs nothing
+- **AND** any error other than an invariant `ValidationError` MUST propagate unchanged
 
 #### Scenario: A corrupt row read on a transaction leaves the transaction usable
 
@@ -340,20 +365,10 @@ the row.
 ### Requirement: DrizzleWorkflowRepository's findByEntityIds performs exactly one batched query, treating an invariant-violating row the same as a missing one
 
 `DrizzleWorkflowRepository.findByEntityIds(entityIds, entityType)` MUST issue exactly one SQL
-statement regardless of batch size, filtering by `entity_id` membership in the given list (e.g.
-Drizzle's `inArray`, which compiles to `entity_id IN (...)`) combined with `entity_type =
+statement regardless of batch size, filtering by `entity_id` membership in the given list combined with `entity_type =
 $entityType`. A row that fails `WorkflowInstance.create()`'s own invariant validation MUST be
-skipped from the result (logged, not thrown) — treated the same as an `entityId` with no row at
-all, consistent with this port's own existing contract that a missing instance is simply omitted,
-never represented as `null` or as a thrown error. One malformed row MUST NOT cause the whole
+skipped from the result (logged, not thrown). One malformed row MUST NOT cause the whole
 batched call to fail. Result order is not contractually significant.
-
-**Rationale (resolved, not an open question):** `ListHazardousEventsUseCase` (the sole consumer
-of this method) already tolerates a *missing* `WorkflowInstance` for a given event by surfacing
-`workflowStatus: null` for that row rather than failing the whole page (`DEF-031`). A row that
-exists but fails its own domain validation is the same category of incomplete data from that
-consumer's perspective — both mean "this event's workflow status cannot be reported right now" —
-so omitting it is consistent with existing, already-accepted precedent, not a new carve-out.
 
 #### Scenario: Mixed existing/missing ids in one batch resolve in a single query
 
@@ -362,6 +377,7 @@ so omitting it is consistent with existing, already-accepted precedent, not a ne
 - **WHEN** `findByEntityIds([A, B, C], 'HE')` is called
 - **THEN** it resolves an array containing exactly the two instances for `A` and `C`
 - **AND** the underlying DB client's query method was invoked exactly once for this call
+- **AND** the list filter may use e.g. Drizzle's `inArray`, which compiles to `entity_id IN (...)`
 
 #### Scenario: entityType isolation in a batched call
 
@@ -387,17 +403,24 @@ so omitting it is consistent with existing, already-accepted precedent, not a ne
 - **AND** the call does not reject or throw
 - **AND** a structured log entry is emitted recording the skipped `entityId` (`B`) and
   `entityType`, so the anomaly is observable rather than silent
+- **AND** such a row is treated the same as an `entityId` with no row at all, consistent with this
+  port's own existing contract that a missing instance is simply omitted, never represented as
+  `null` or as a thrown error
+- **AND** rationale (resolved, not an open question): `ListHazardousEventsUseCase` (the sole consumer
+  of this method) already tolerates a _missing_ `WorkflowInstance` for a given event by surfacing
+  `workflowStatus: null` for that row rather than failing the whole page (`DEF-031`). A row that
+  exists but fails its own domain validation is the same category of incomplete data from that
+  consumer's perspective — both mean "this event's workflow status cannot be reported right now" —
+  so omitting it is consistent with existing, already-accepted precedent, not a new carve-out
 
 ### Requirement: DrizzleWorkflowRepository's insert persists a new row, mapping constraint violations the same way the former save() did
 
 `DrizzleWorkflowRepository.insert(instance)` MUST insert a new row for `instance`. The
 persisted `updated_at`/`created_at` columns MUST equal `instance.updatedAt`/
 `instance.createdAt` exactly as given — the adapter MUST NOT substitute a
-database-generated timestamp. A Postgres `unique_violation` (`23505`) on
-`(entity_id, entity_type)` MUST surface as `ConflictError`. A `foreign_key_violation`
-(`23503`) — an attribution user id referencing a nonexistent user — or an
-`invalid_text_representation` (`22P02`) — malformed input reaching a typed column, e.g. a
-non-UUID `entityId` — MUST surface as `ValidationError`, not an unhandled database error
+database-generated timestamp. A `foreign_key_violation`
+(`23503`) or an
+`invalid_text_representation` (`22P02`) MUST surface as `ValidationError`, not an unhandled database error
 and not `ConflictError`.
 
 #### Scenario: First insert of a new instance creates a row
@@ -415,6 +438,8 @@ and not `ConflictError`.
 - **THEN** the call rejects with `ConflictError`, not an unhandled database error
 - **AND** exactly one row exists for `entity_id = X`, `entity_type = 'HE'` afterward — the
   conflicting insert did not partially apply
+- **AND** a Postgres `unique_violation` (`23505`) on `(entity_id, entity_type)` MUST surface as
+  `ConflictError`
 
 #### Scenario: A foreign-key violation on an attribution user id surfaces as ValidationError, not ConflictError
 
@@ -423,6 +448,8 @@ and not `ConflictError`.
   `status: 'SUBMITTED'`, which requires that pair be set)
 - **THEN** the call rejects with `ValidationError`, not `ConflictError` and not an unhandled
   database error
+- **AND** a `foreign_key_violation` (`23503`) here is an attribution user id referencing a
+  nonexistent user
 
 #### Scenario: Malformed input reaching a typed column surfaces as ValidationError, not ConflictError
 
@@ -432,6 +459,8 @@ and not `ConflictError`.
 - **WHEN** the insert reaches the database
 - **THEN** the call rejects with `ValidationError`, not `ConflictError` and not an unhandled
   database error
+- **AND** an `invalid_text_representation` (`22P02`) here is malformed input reaching a typed
+  column, e.g. a non-UUID `entityId`
 
 #### Scenario: Concurrent callers racing the first insert for the same entity — exactly one row, one ConflictError
 
@@ -446,24 +475,30 @@ and not `ConflictError`.
 
 `DrizzleWorkflowRepository.update(instance, expectedUpdatedAt, tx?)` MUST issue a conditional
 `UPDATE ... WHERE id = instance.id AND entity_id = instance.entityId AND entity_type =
-instance.entityType AND updated_at = expectedUpdatedAt` (comparing `updated_at` at
-millisecond precision, to tolerate any sub-millisecond component already present in a
-stored value without that alone causing a false conflict). `entity_id`, `entity_type`, and
-`created_at` MUST NOT be altered. The persisted `updated_at` column MUST equal
-`instance.updatedAt` exactly as given on a successful write. When `tx` is supplied, this
-statement MUST execute against `tx` directly, not the module-level connection.
+instance.entityType AND updated_at = expectedUpdatedAt`. `entity_id`, `entity_type`, and
+`created_at` MUST NOT be altered.
 
 When this conditional `UPDATE` affects zero rows, the adapter MUST issue a separate
-diagnostic read by `id` — against `tx` when supplied, never a separate connection — to
-distinguish three causes before throwing:
+diagnostic read by `id` to distinguish three causes before throwing.
 
-1. No row exists for that `id` at all — throw `ConcurrentModificationError` (the row was
-   deleted since the caller's read).
-2. A row exists for that `id` but its `entity_id`/`entity_type` does not match
-   `instance`'s own — throw `ConflictError` (the pre-existing identity-mismatch guard).
-3. A row exists for that `id`, its `entity_id`/`entity_type` matches, but its `updated_at`
-   does not equal `expectedUpdatedAt` — throw `ConcurrentModificationError` (another writer
-   already persisted a change since the caller's read).
+#### Scenario: The conditional UPDATE's precision, persisted timestamp and connection
+
+- **WHEN** `update(instance, expectedUpdatedAt, tx?)` issues its conditional `UPDATE`
+- **THEN** it compares `updated_at` at millisecond precision, to tolerate any sub-millisecond
+  component already present in a stored value without that alone causing a false conflict
+- **AND** the persisted `updated_at` column MUST equal `instance.updatedAt` exactly as given on a
+  successful write
+- **AND** when `tx` is supplied, this statement MUST execute against `tx` directly, not the
+  module-level connection
+
+#### Scenario: A zero-row result is diagnosed into one of three causes
+
+- **WHEN** the conditional `UPDATE` affects zero rows
+- **THEN** the adapter MUST issue a separate diagnostic read by `id` — against `tx` when supplied,
+  never a separate connection — to distinguish three causes before throwing
+- **AND** cause 1: no row exists for that `id` at all — throw `ConcurrentModificationError` (the row was deleted since the caller's read)
+- **AND** cause 2: a row exists for that `id` but its `entity_id`/`entity_type` does not match `instance`'s own — throw `ConflictError` (the pre-existing identity-mismatch guard)
+- **AND** cause 3: a row exists for that `id`, its `entity_id`/`entity_type` matches, but its `updated_at` does not equal `expectedUpdatedAt` — throw `ConcurrentModificationError` (another writer already persisted a change since the caller's read)
 
 #### Scenario: A subsequent update of an already-persisted row succeeds when updatedAt matches
 
@@ -533,9 +568,15 @@ of a domain-transitioned `WorkflowInstance` exactly as the entity computed it, i
 transition that clears a previously-set attribution pair back to `null` (e.g. `submit()`
 from `REVISION_REQUESTED` clears `validatedByUserId`/`validatedAt`). A subsequent
 `findByEntity` reflects every field of what was persisted, not a stale or
-partially-updated value. The first write for any given instance is always an `insert()`
-(see that requirement); every scenario below persists its first state via `insert()` and
-every subsequent transition via `update()` with the `updatedAt` value most recently read.
+partially-updated value.
+
+#### Scenario: A round trip inserts the first state, then updates with the latest updatedAt
+
+- **GIVEN** a `WorkflowInstance` that has never been persisted
+- **WHEN** its first state is written and it then goes through further transitions
+- **THEN** the first write for that instance is always an `insert()` (see that requirement)
+- **AND** its first state is persisted via `insert()` and every subsequent transition via
+  `update()` with the `updatedAt` value most recently read
 
 #### Scenario: DRAFT to SUBMITTED persists submittedByUserId/submittedAt, leaves the rest null
 
@@ -648,13 +689,16 @@ this adapter.
 `WorkflowInstanceCorruptedError` in
 `app/domains/validation-workflow/application/errors/WorkflowInstanceErrors.ts` SHALL extend
 `DomainError` directly. It MUST NOT be an instance of `ValidationError`, `ConflictError`,
-`NotFoundError` or `AuthorizationError`. It SHALL have:
+`NotFoundError` or `AuthorizationError`. It SHALL have the fields listed in the "Error fields" scenario.
 
-- `code` `"WORKFLOW_INSTANCE_CORRUPTED"` and `statusHint` 500;
-- `context` exactly `{ entityId, entityType }`, which MUST NOT reach a client;
-- an optional `cause`, the original error, which MUST NOT reach a client;
-- a fixed client-safe message that names no id, status or invariant, and the `i18nKey`
-  `common.error.generic_retry`.
+#### Scenario: Error fields
+
+- **WHEN** a `WorkflowInstanceCorruptedError` is constructed
+- **THEN** it SHALL have `code` `"WORKFLOW_INSTANCE_CORRUPTED"` and `statusHint` 500
+- **AND** `context` exactly `{ entityId, entityType }`, which MUST NOT reach a client
+- **AND** an optional `cause`, the original error, which MUST NOT reach a client
+- **AND** a fixed client-safe message that names no id, status or invariant, and the `i18nKey`
+  `common.error.generic_retry`
 
 #### Scenario: The error is a DomainError and none of its mapped subtypes
 

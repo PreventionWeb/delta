@@ -32,10 +32,7 @@ user id in `notification.validatorUserIds`, resolving each recipient's email via
 `UserRepository.getById`, using `notification.recordDisplayName` and
 `notification.recordDate` in the body, and a record URL built from
 `notification.entityType`/`notification.entityId`. It MUST also resolve
-`notification.submittedByUserId` and include that submitter's display name in the body
-(replicates `emailAssignedValidators`'s "Submitted by:" line) — restored by code review,
-2026-10-17, after an earlier implementation pass dropped it without a corresponding design
-decision.
+`notification.submittedByUserId` and include that submitter's display name in the body.
 
 #### Scenario: Two validators both receive the assigned-validators email
 
@@ -58,6 +55,9 @@ decision.
   `lastName: "Submitter"`
 - **WHEN** `notify(notification)` is called
 - **THEN** the sent email's body SHALL include `"Submitted by: Sam Submitter"`
+- **AND** this replicates `emailAssignedValidators`'s "Submitted by:" line, restored by code
+  review, 2026-10-17, after an earlier implementation pass dropped it without a corresponding
+  design decision
 
 #### Scenario: A validator with no email on file is skipped, others still notified
 
@@ -237,8 +237,7 @@ mutable state across `notify()` calls. Each call is independent and reads only i
 When `notification.action === "validate"` and `notification.toStatus === "PUBLISHED"` (a
 `validate` with `alsoPublish: true`), `EmailNotificationAdapter.notify()` MUST send exactly one
 email, the "published" template, to `notification.submittedByUserId`'s resolved address. It MUST
-NOT also send the "validated" email. This matches legacy's "Validate and publish record", which
-sends one "published" email. When `submittedByUserId` is `null` or does not resolve to an email,
+NOT also send the "validated" email. When `submittedByUserId` is `null` or does not resolve to an email,
 it MUST send nothing and resolve normally, as for `publish`.
 
 #### Scenario: validate with toStatus PUBLISHED sends only the published email
@@ -249,6 +248,7 @@ it MUST send nothing and resolve normally, as for `publish`.
 - **WHEN** `notify(notification)` is called
 - **THEN** `sendEmail` SHALL have been called exactly once, to that submitter's email, with the
   same subject and body the `publish` action produces for that record
+- **AND** this matches legacy's "Validate and publish record", which sends one "published" email
 
 #### Scenario: validate with toStatus PUBLISHED and no submitter sends nothing
 
@@ -261,8 +261,7 @@ it MUST send nothing and resolve normally, as for `publish`.
 
 When `notification.action === "return"` and the assignees are emailed, the "Returned by" line of
 each email (text and HTML) MUST show the display name of `notification.actingUserId`, the user who
-returned the record. Legacy's `emailAssigneesNotificationService` uses `returnedByUserId`, the
-acting user, for this line; the current adapter shows the record's submitter instead. If the
+returned the record. If the
 acting user cannot be resolved, or the lookup throws, the line MUST show an empty name and every
 assignee MUST still be emailed. The value MUST be HTML-escaped in the HTML body.
 
@@ -274,6 +273,9 @@ assignee MUST still be emailed. The value MUST be HTML-escaped in the HTML body.
 - **WHEN** `notify(notification)` is called
 - **THEN** the email to `"a1"` SHALL contain `Returned by: Ada Admin`
 - **AND** it SHALL NOT contain `Sam Submitter`
+- **AND** this matches legacy's `emailAssigneesNotificationService`, which uses
+  `returnedByUserId`, the acting user, for this line; before this requirement the adapter showed
+  the record's submitter instead
 
 #### Scenario: Assignee email for a record with no submitter still names the returner
 

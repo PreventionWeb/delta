@@ -12,9 +12,15 @@ the caller's transaction, without notifications and only for admins.
 
 `ApplyImportedWorkflowStatusUseCase.execute({ entityId, entityType, tenantId, targetStatus,
 actingUserId, actingUserRole, tx })`, in the `validation-workflow` application layer, SHALL read the entity's
-WorkflowInstance with `tx`. It SHALL then apply this path from its current status, using only
-`WorkflowInstance`'s own transition methods, so `REQUIRED_SET`/`REQUIRED_NULL` hold by
-construction:
+WorkflowInstance with `tx`. It SHALL then apply the path from its current status given in the
+"Import paths by current status" scenario, using only `WorkflowInstance`'s own transition methods,
+so `REQUIRED_SET`/`REQUIRED_NULL` hold by construction.
+
+#### Scenario: Import paths by current status
+
+- **GIVEN** the entity's WorkflowInstance read with `tx`
+- **WHEN** `execute()` applies `targetStatus`
+- **THEN** it SHALL apply this path from its current status:
 
 | `targetStatus`     | From DRAFT                       | From REVISION_REQUESTED       |
 | ------------------ | -------------------------------- | ----------------------------- |
@@ -24,15 +30,21 @@ construction:
 | APPROVED           | `directValidate`                 | `directValidate`              |
 | PUBLISHED          | `directPublish`                  | `directPublish`               |
 
-A target equal to the current status SHALL be a no-op from any status. Any other combination
-MUST throw `ConflictError` with `context.reason = "status_change_not_supported"`. Every
-transition SHALL use `actingUserId` and one `now` taken once per call (NOD-1). The result SHALL
-be saved with `tx` (`IWorkflowRepository.update`, optimistic lock). One audit entry with action
-"Workflow status imported", `countryAccountsId = tenantId` and old/new status SHALL be written with
-`IAuditLogPort.record(entry, tx)`. Unlike `ProcessWorkflowActionUseCase`, which records without
-`tx` and tolerates failure (`ProcessWorkflowAction.ts:219-250`), a failure here MUST reject, so the
-import rolls back rather than committing a status change with no audit trail. `REJECTED` MUST NOT be accepted as a target (no legacy value maps to
-it; DEF-022).
+- **AND** a target equal to the current status SHALL be a no-op from any status
+- **AND** any other combination MUST throw `ConflictError` with
+  `context.reason = "status_change_not_supported"`
+- **AND** `REJECTED` MUST NOT be accepted as a target (no legacy value maps to it; DEF-022)
+- **AND** every transition SHALL use `actingUserId` and one `now` taken once per call (NOD-1)
+
+#### Scenario: Every import saves and audits inside the caller's transaction
+
+- **WHEN** `execute()` runs
+- **THEN** the result SHALL be saved with `tx` (`IWorkflowRepository.update`, optimistic lock)
+- **AND** one audit entry with action "Workflow status imported", `countryAccountsId = tenantId`
+  and old/new status SHALL be written with `IAuditLogPort.record(entry, tx)`
+- **AND** unlike `ProcessWorkflowActionUseCase`, which records without `tx` and tolerates failure
+  (`ProcessWorkflowAction.ts:219-250`), a failure here MUST reject, so the import rolls back rather
+  than committing a status change with no audit trail
 
 #### Scenario: Import as published
 
@@ -60,8 +72,7 @@ it; DEF-022).
 
 The use case MUST NOT call `INotificationPort`, for any target (NOD-3). Any target other than
 DRAFT MUST pass the existing role check `isWorkflowActionAuthorized("direct-publish", actingUserRole)`
-(`validation-workflow/application/isWorkflowActionAuthorized.ts`, admin only), enforced inside the
-use case and never by a second literal; otherwise it MUST
+(admin only), enforced inside the use case and never by a second literal; otherwise it MUST
 throw `AuthorizationError` before any write (NOD-2, the same rule as direct-validate and
 direct-publish). The use case MUST NOT log its own success; its caller logs the outcome.
 
@@ -69,6 +80,8 @@ direct-publish). The use case MUST NOT log its own success; its caller logs the 
 
 - **WHEN** `actingUserRole` is `data-collector` and the target is `APPROVED`
 - **THEN** `AuthorizationError` is thrown and the instance is unchanged
+- **AND** the role check is `isWorkflowActionAuthorized` from
+  `validation-workflow/application/isWorkflowActionAuthorized.ts`
 
 #### Scenario: Submitting on import sends no email
 

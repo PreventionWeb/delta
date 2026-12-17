@@ -15,27 +15,44 @@ replacing today's two independently-duplicated generic services
 `ProcessWorkflowActionCommand` discriminated union on `action` (`'submit-validation' |
 'validate' | 'publish' | 'return'`). It MUST load the `WorkflowInstance` via
 `IWorkflowRepository.findByEntity(command.entityId, command.entityType)`, call the
-corresponding entity transition method(s) with a single internally-computed `now = new
-Date()` and `userId: command.actingUserId`, persist the result via
-`IWorkflowRepository.update(transitioned, existing.updatedAt)` — passing the `updatedAt`
-of the instance it loaded via `findByEntity`, before any transition was applied — and
-return a `WorkflowInstanceDto` derived from `update()`'s resolved value. `action:
-'reject'` and any transition producing or consuming the `REJECTED` status MUST NOT be
-supported by this use case (DEF-022). The `{ action: "submit-validation" }` variant MUST
-additionally carry `validatorUserIds: readonly string[]`, `recordDisplayName: string`, and
-`recordDate: string`. The `{ action: "return" }` variant MUST additionally carry
-`rejectionComments: string` (required, non-empty) and MAY carry `assigneeUserIds?: readonly
-string[]`. The `validate`, `publish` and `return` variants MUST also carry `actingUserRole`
-(see "validate, publish and return require the data-validator or admin role" below). The
-`validate` variant MAY carry `alsoPublish: true` together with `alsoApprove: true`, which adds
-`publish()` to the in-memory composition (see "validate with alsoPublish composes validate(),
-approve() and publish() into one write" below); `alsoApprove` and `alsoPublish` are the only
-command fields that change which transition methods are called. The other additional fields
-affect only the role and comment checks and the notification payload `execute()` builds (see
-"execute() passes return/submit-validation command fields and the saved instance's
-submittedByUserId through to the notification payload" below). Scenarios in this specification
-that omit `actingUserRole` or `rejectionComments` from a `validate`, `publish` or `return`
-command assume an authorized role (`data-validator` or `admin`) and a valid comment.
+corresponding entity transition method(s) and persist the result via
+`IWorkflowRepository.update(transitioned, existing.updatedAt)`.
+
+#### Scenario: Every action uses one internal now, the acting user, and the previously-read updatedAt
+
+- **WHEN** `execute(command)` runs any action
+- **THEN** it MUST call the corresponding entity transition method(s) with a single
+  internally-computed `now = new Date()` and `userId: command.actingUserId`
+- **AND** it MUST pass to `IWorkflowRepository.update(transitioned, existing.updatedAt)` the
+  `updatedAt` of the instance it loaded via `findByEntity`, before any transition was applied
+- **AND** it MUST return a `WorkflowInstanceDto` derived from `update()`'s resolved value
+
+#### Scenario: REJECTED is never produced or consumed
+
+- **WHEN** `execute(command)` processes any command
+- **THEN** `action: 'reject'` and any transition producing or consuming the `REJECTED` status MUST
+  NOT be supported by this use case (DEF-022)
+
+#### Scenario: Command variants carry their action-specific fields
+
+- **WHEN** a `ProcessWorkflowActionCommand` is constructed
+- **THEN** the `{ action: "submit-validation" }` variant MUST additionally carry
+  `validatorUserIds: readonly string[]`, `recordDisplayName: string`, and `recordDate: string`
+- **AND** the `{ action: "return" }` variant MUST additionally carry `rejectionComments: string`
+  (required, non-empty) and MAY carry `assigneeUserIds?: readonly string[]`
+- **AND** the `validate`, `publish` and `return` variants MUST also carry `actingUserRole` (see
+  "validate, publish and return require the data-validator or admin role")
+- **AND** the `validate` variant MAY carry `alsoPublish: true` together with `alsoApprove: true`,
+  which adds `publish()` to the in-memory composition (see "validate with alsoPublish composes
+  validate(), approve() and publish() into one write")
+- **AND** `alsoApprove` and `alsoPublish` are the only command fields that change which
+  transition methods are called; the other additional fields affect only the role and comment
+  checks and the notification payload `execute()` builds (see "execute() passes
+  return/submit-validation command fields and the saved instance's submittedByUserId through to
+  the notification payload")
+- **AND** scenarios in this specification that omit `actingUserRole` or `rejectionComments` from a
+  `validate`, `publish` or `return` command assume an authorized role (`data-validator` or
+  `admin`) and a valid comment
 
 #### Scenario: submit-validation calls submit() from DRAFT
 
@@ -140,11 +157,10 @@ and its siblings), not this one's.
 ### Requirement: Repository update errors other than ConcurrentModificationError propagate unmodified
 
 When `IWorkflowRepository.update()` rejects with an error that is not a
-`ConcurrentModificationError` (e.g. a generic connectivity failure, or the pre-existing
-identity-mismatch `ConflictError`), `execute()` MUST allow the error to propagate to the
+`ConcurrentModificationError`, `execute()` MUST allow the error to propagate to the
 caller unmodified and MUST NOT call `INotificationPort.notify()`. `ConcurrentModificationError`
 propagates the same way — see "ProcessWorkflowActionUseCase passes the previously-read
-updatedAt to update(), closing the stale-write race" below (Decision 6).
+updatedAt to update(), closing the stale-write race" (Decision 6).
 
 #### Scenario: Repository update throws a generic error
 
@@ -154,17 +170,25 @@ updatedAt to update(), closing the stale-write race" below (Decision 6).
 - **WHEN** `execute(command)` is called
 - **THEN** the returned promise SHALL reject with the same error instance
 - **AND** `INotificationPort.notify` SHALL NOT have been called
+- **AND** the same holds for any rejection that is not a `ConcurrentModificationError`, e.g. a
+  generic connectivity failure, or the pre-existing identity-mismatch `ConflictError`
 
 ### Requirement: Notification is triggered exactly once per successful execute() call, and never for a failed one
 
 After a successful `IWorkflowRepository.update()`, `execute()` MUST call
 `INotificationPort.notify()` exactly once, with a payload whose `fromStatus` reflects the
 status before any entity-method call in this `execute()` invocation and whose `toStatus`
-reflects the status after the last one. This applies even when `status` itself is
-unchanged (a `'validate'` action with `alsoApprove: false`). `notify()` MUST NOT be called
+reflects the status after the last one. `notify()` MUST NOT be called
 when the transition failed (`ConflictError`) or when `update()` rejected, including with
-`ConcurrentModificationError` (Decision 6: propagated unmodified, no retry — a rejected
-`update()` never reaches `notify()`).
+`ConcurrentModificationError`.
+
+#### Scenario: A failed transition or a rejected update() never notifies
+
+- **WHEN** the transition failed (`ConflictError`) or `update()` rejected, including with
+  `ConcurrentModificationError`
+- **THEN** `notify()` MUST NOT be called
+- **AND** per Decision 6 a `ConcurrentModificationError` is propagated unmodified, with no retry —
+  a rejected `update()` never reaches `notify()`
 
 #### Scenario: validate with alsoApprove false still triggers exactly one notification
 
@@ -174,6 +198,8 @@ actingUserId })` resolves successfully
 - **THEN** `INotificationPort.notify` SHALL have been called exactly once
 - **AND** the notification payload's `fromStatus` and `toStatus` SHALL both be
   `"SUBMITTED"`
+- **AND** this applies even when `status` itself is unchanged (a `'validate'` action with
+  `alsoApprove: false`)
 
 #### Scenario: validate with alsoApprove true triggers exactly one notification reflecting the final status
 
@@ -189,11 +215,9 @@ actingUserId })` resolves successfully
 When `INotificationPort.notify()` rejects after a successful `IWorkflowRepository.update()`,
 `execute()` MUST still resolve with the `WorkflowInstanceDto` derived from `update()`'s
 result. The `notify()` failure MUST be logged via the injected `ILogger.warn` (not
-`ILogger.error` — a swallowed, tolerated degradation per ADR-004's error-handling rules,
-not a broken system) and MUST NOT be re-thrown. If the injected `ILogger` itself throws
+`ILogger.error`) and MUST NOT be re-thrown. If the injected `ILogger` itself throws
 while logging the swallowed failure, `execute()` MUST still resolve, falling back to a
-last-resort `console.error` call (the sanctioned `ILogger` channel has itself failed, so no
-other channel exists at that point — `DEF-023`).
+last-resort `console.error` call.
 
 #### Scenario: Notification port throws after a successful save
 
@@ -206,6 +230,8 @@ other channel exists at that point — `DEF-023`).
 - **AND** the injected `ILogger.warn` SHALL have been called at least once with the
   notification failure
 - **AND** the injected `ILogger.error` SHALL NOT have been called
+- **AND** logging via `ILogger.warn`, not `ILogger.error`, reflects a swallowed, tolerated
+  degradation per ADR-004's error-handling rules, not a broken system
 
 #### Scenario: Both notify() and the injected ILogger reject/throw
 
@@ -216,6 +242,8 @@ other channel exists at that point — `DEF-023`).
 - **THEN** the returned promise SHALL still resolve with a `WorkflowInstanceDto` matching
   the persisted instance
 - **AND** a last-resort `console.error` call SHALL record the notification failure
+- **AND** the `console.error` fallback is last-resort because the sanctioned `ILogger` channel has
+  itself failed, so no other channel exists at that point (`DEF-023`)
 
 ### Requirement: A successful execute() call logs one INFO line reflecting the actual transition
 
@@ -251,7 +279,15 @@ returned DTO.
 ### Requirement: WorkflowInstanceDto shape is correct
 
 `toWorkflowInstanceDto(instance)` SHALL return a plain object implementing
-`WorkflowInstanceDto` with the following field mappings from a `WorkflowInstance` entity:
+`WorkflowInstanceDto` with the field mappings from a `WorkflowInstance` entity listed in the
+"toWorkflowInstanceDto field mappings" scenario.
+
+#### Scenario: toWorkflowInstanceDto field mappings
+
+- **GIVEN** a `WorkflowInstance` entity
+- **WHEN** `toWorkflowInstanceDto(instance)` is called
+- **THEN** the returned object SHALL have the following field mappings from the `WorkflowInstance`
+  entity:
 
 | `WorkflowInstanceDto` field | Source                                        |
 | --------------------------- | --------------------------------------------- |
@@ -294,14 +330,7 @@ returned DTO.
 existing.updatedAt)`, where `existing` is the `WorkflowInstance` resolved by its own
 `findByEntity()` call, before any transition method was applied to it. This is what allows
 `update()` (per `workflow-repository-port`'s own requirements) to detect that another
-writer has already persisted a change since this `execute()` call's own read, closing the
-race a prior version of this use case left as an accepted, unfixed limitation.
-
-**Decided 2026-10-12 (design.md Decision 6):** `execute()` propagates
-`ConcurrentModificationError` unmodified — the same "propagate, don't retry" behavior as
-every other `update()` rejection (see "Repository update errors other than
-ConcurrentModificationError propagate unmodified" above). No bounded-retry loop is
-implemented; a stale caller sees a hard failure and must re-read and resubmit itself.
+writer has already persisted a change since this `execute()` call's own read.
 
 #### Scenario: A stale caller's execute() call is rejected with ConcurrentModificationError when another caller has already persisted a change
 
@@ -319,18 +348,21 @@ implemented; a stale caller sees a hard failure and must re-read and resubmit it
   not be overwritten by A's stale `"REVISION_REQUESTED"` attempt
 - **AND** `INotificationPort.notify` MUST have fired exactly once (for B's successful
   call) — not for A's rejected one
+- **AND** this closes the race a prior version of this use case left as an accepted, unfixed
+  limitation
+- **AND** (decided 2026-10-12, design.md Decision 6) `execute()` propagates
+  `ConcurrentModificationError` unmodified — the same "propagate, don't retry" behavior as every
+  other `update()` rejection (see "Repository update errors other than
+  ConcurrentModificationError propagate unmodified"); no bounded-retry loop is implemented; a
+  stale caller sees a hard failure and must re-read and resubmit itself
 
 ### Requirement: execute() passes return/submit-validation command fields and the saved instance's submittedByUserId through to the notification payload
 
 After a successful `IWorkflowRepository.update()`, the `WorkflowActionNotification` built
 by `execute()` MUST include `submittedByUserId` equal to the `update()`-resolved instance's
-own `submittedByUserId` (never reloaded from an entity-type-specific table). When
-`command.action === "submit-validation"`, the payload MUST include `validatorUserIds`,
-`recordDisplayName`, and `recordDate` copied unmodified from the command. When
-`command.action === "return"`, the payload MUST include `rejectionComments` copied
-unmodified from the command, and `assigneeUserIds` copied unmodified from the command when
-present (omitted from the payload when the command omits it). For `"validate"` and
-`"publish"` commands, none of these five action-specific fields SHALL be present on the
+own `submittedByUserId` (never reloaded from an entity-type-specific table). For `"validate"` and
+`"publish"` commands, none of the five action-specific fields (`validatorUserIds`,
+`recordDisplayName`, `recordDate`, `rejectionComments`, `assigneeUserIds`) SHALL be present on the
 payload.
 
 #### Scenario: submit-validation's command fields reach the notification payload unmodified
@@ -342,6 +374,8 @@ validatorUserIds: ["v1", "v2"], recordDisplayName: "Flood", recordDate: "2026-10
 - **THEN** `INotificationPort.notify` SHALL have been called with a payload whose
   `validatorUserIds` is `["v1", "v2"]`, `recordDisplayName` is `"Flood"`, and `recordDate`
   is `"2026-10-01"`
+- **AND** when `command.action === "submit-validation"`, the payload MUST include
+  `validatorUserIds`, `recordDisplayName`, and `recordDate` copied unmodified from the command
 
 #### Scenario: return's rejectionComments and assigneeUserIds reach the notification payload unmodified
 
@@ -353,6 +387,9 @@ rejectionComments: "Fix the location", assigneeUserIds: ["assignee-1", "assignee
 - **THEN** `INotificationPort.notify` SHALL have been called with a payload whose
   `rejectionComments` is `"Fix the location"`, `assigneeUserIds` is `["assignee-1",
 "assignee-2"]`, and `submittedByUserId` is `"submitter-1"`
+- **AND** when `command.action === "return"`, the payload MUST include `rejectionComments` copied
+  unmodified from the command, and `assigneeUserIds` copied unmodified from the command when
+  present (omitted from the payload when the command omits it)
 
 #### Scenario: return without assigneeUserIds omits the field from the notification payload
 
@@ -379,46 +416,53 @@ rejectionComments: "Fix the location" })` resolves successfully (no `assigneeUse
 ### Requirement: ProcessWorkflowActionUseCase supports submit-draft, direct-validate, and direct-publish, mapped onto WorkflowInstance's new direct-transition methods
 
 `ProcessWorkflowActionCommand`'s discriminated union gains three new `action` members:
-`'submit-draft'`, `'direct-validate'`, `'direct-publish'`. `submit-draft` carries the base fields
-(`entityId`, `entityType`, `actingUserId`) plus `actingUserRole: string | undefined` — the field the
-use case's own role-gating check (see "submit-draft requires an edit-capable role" below) reads.
-`direct-validate` and `direct-publish` each also carry `actingUserRole: string | undefined` — the
-field the use case's own admin-only authorization check (see the Requirement below) reads; no other
-additional payload on any of the three.
+`'submit-draft'`, `'direct-validate'`, `'direct-publish'`.
 `applyTransition()`'s switch SHALL call `existing.resetToDraft(transitionParams)` for
 `'submit-draft'`, `existing.directValidate(transitionParams)` for `'direct-validate'`, and
-`existing.directPublish(transitionParams)` for `'direct-publish'` — each resolved to exactly one
-`IWorkflowRepository.update()` call, the same single-commit-boundary shape as every other action.
+`existing.directPublish(transitionParams)` for `'direct-publish'`.
+
+#### Scenario: Each of the three resolves to exactly one update() call
+
+- **WHEN** `execute()` processes a `submit-draft`, `direct-validate` or `direct-publish` command
+- **THEN** the transition SHALL be resolved to exactly one `IWorkflowRepository.update()` call, the
+  same single-commit-boundary shape as every other action
+
+#### Scenario: The three new commands carry the base fields plus actingUserRole
+
+- **WHEN** a `submit-draft`, `direct-validate` or `direct-publish` command is constructed
+- **THEN** `submit-draft` carries the base fields (`entityId`, `entityType`, `actingUserId`) plus
+  `actingUserRole: string | undefined` — the field the use case's own role-gating check (see
+  "submit-draft requires an edit-capable role") reads
+- **AND** `direct-validate` and `direct-publish` each also carry
+  `actingUserRole: string | undefined` — the field the use case's own admin-only authorization
+  check (see "direct-validate and direct-publish require the admin role") reads
+- **AND** there is no other additional payload on any of the three
 
 #### Scenario: submit-draft calls resetToDraft from any status
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "PUBLISHED"`
-- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole:
-  "data-collector" })` is called
+- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole: "data-collector" })` is called
 - **THEN** `IWorkflowRepository.update` SHALL be called exactly once with an instance whose
   `status` is `"DRAFT"` and every attribution pair is `null`
 
 #### Scenario: direct-validate calls directValidate from DRAFT
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "DRAFT"`
-- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId, actingUserRole:
-  "admin" })` is called
+- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId, actingUserRole: "admin" })` is called
 - **THEN** the persisted instance's `status` SHALL be `"APPROVED"` and `validatedByUserId` SHALL
   equal `actingUserId`
 
 #### Scenario: direct-publish calls directPublish from REVISION_REQUESTED
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "REVISION_REQUESTED"`
-- **WHEN** `execute({ action: "direct-publish", entityId, entityType, actingUserId, actingUserRole:
-  "admin" })` is called
+- **WHEN** `execute({ action: "direct-publish", entityId, entityType, actingUserId, actingUserRole: "admin" })` is called
 - **THEN** the persisted instance's `status` SHALL be `"PUBLISHED"`, `validatedByUserId` and
   `publishedByUserId` SHALL both equal `actingUserId`
 
 #### Scenario: direct-validate from a disallowed status propagates ConflictError, same as every other action
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "SUBMITTED"`
-- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId, actingUserRole:
-  "admin" })` is called
+- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId, actingUserRole: "admin" })` is called
 - **THEN** the returned promise SHALL reject with an instance of `ConflictError`
 - **AND** `IWorkflowRepository.update` SHALL NOT have been called
 
@@ -427,26 +471,27 @@ additional payload on any of the three.
 `execute()` SHALL reject a `submit-validation` command whose `validatorUserIds` is empty with a
 `ValidationError` (`"At least one validator must be selected for submit-validation"`), before calling
 `IWorkflowRepository.findByEntity`. This is the use case's own authoritative enforcement of the
-invariant — revised during implementation (SOLID review, DIP finding: authorization/validation is a
-business rule, not a presentation concern, same pattern as the admin-role check below), so every
-caller of `execute()` gets the check, not only `hazardous-event-write-route-adapter`'s own route,
-which keeps a pre-existing early short-circuit of the same check on its own request path (see that
-capability's spec) rather than relying on this check alone.
+invariant, so every
+caller of `execute()` gets the check, not only `hazardous-event-write-route-adapter`'s own route.
 
 #### Scenario: submit-validation is rejected when validatorUserIds is empty
 
-- **WHEN** `execute({ action: "submit-validation", entityId, entityType, actingUserId,
-  validatorUserIds: [], recordDisplayName, recordDate })` is called
+- **WHEN** `execute({ action: "submit-validation", entityId, entityType, actingUserId, validatorUserIds: [], recordDisplayName, recordDate })` is called
 - **THEN** the returned promise SHALL reject with an instance of `ValidationError`
 - **AND** `IWorkflowRepository.findByEntity` SHALL NOT have been called
 - **AND** `IWorkflowRepository.update` SHALL NOT have been called
 - **AND** `INotificationPort.notify` SHALL NOT have been called
+- **AND** this enforcement was revised during implementation (SOLID review, DIP finding:
+  authorization/validation is a business rule, not a presentation concern, same pattern as the
+  admin-role check for direct-validate and direct-publish)
+- **AND** `hazardous-event-write-route-adapter`'s own route keeps a pre-existing early
+  short-circuit of the same check on its own request path (see that capability's spec) rather
+  than relying on this check alone
 
 #### Scenario: submit-validation proceeds when validatorUserIds is non-empty
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "DRAFT"`
-- **WHEN** `execute({ action: "submit-validation", entityId, entityType, actingUserId,
-  validatorUserIds: ["validator-1"], recordDisplayName, recordDate })` is called
+- **WHEN** `execute({ action: "submit-validation", entityId, entityType, actingUserId, validatorUserIds: ["validator-1"], recordDisplayName, recordDate })` is called
 - **THEN** `IWorkflowRepository.update` SHALL be called exactly once with the persisted instance's
   `status` equal to `"SUBMITTED"`
 
@@ -455,31 +500,31 @@ capability's spec) rather than relying on this check alone.
 `execute()` SHALL reject a `direct-validate`/`direct-publish` command whose `actingUserRole` is not
 `"admin"` with an `AuthorizationError` (`"${action} requires the admin role"`), before calling
 `IWorkflowRepository.findByEntity`. This is the use case's own authoritative enforcement of the
-invariant — revised during implementation (Gate 10 code-review finding, researched against external
-Clean Architecture sources: authorization is a business rule, not a presentation concern), so every
-caller of `execute()` gets the check, not only `hazardous-event-write-route-adapter`'s own route,
-which keeps a pre-existing early short-circuit of the same check on its own request path (see that
-capability's spec) rather than relying on this check alone.
+invariant, so every
+caller of `execute()` gets the check, not only `hazardous-event-write-route-adapter`'s own route.
 
 #### Scenario: direct-validate is rejected when actingUserRole is not admin
 
-- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId,
-  actingUserRole: "data-collector" })` is called
+- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId, actingUserRole: "data-collector" })` is called
 - **THEN** the returned promise SHALL reject with an instance of `AuthorizationError`
 - **AND** `IWorkflowRepository.findByEntity` SHALL NOT have been called
+- **AND** this enforcement was revised during implementation (Gate 10 code-review finding,
+  researched against external Clean Architecture sources: authorization is a business rule, not a
+  presentation concern)
+- **AND** `hazardous-event-write-route-adapter`'s own route keeps a pre-existing early
+  short-circuit of the same check on its own request path (see that capability's spec) rather
+  than relying on this check alone
 
 #### Scenario: direct-publish is rejected when actingUserRole is undefined
 
-- **WHEN** `execute({ action: "direct-publish", entityId, entityType, actingUserId,
-  actingUserRole: undefined })` is called
+- **WHEN** `execute({ action: "direct-publish", entityId, entityType, actingUserId, actingUserRole: undefined })` is called
 - **THEN** the returned promise SHALL reject with an instance of `AuthorizationError`
 - **AND** `IWorkflowRepository.findByEntity` SHALL NOT have been called
 
 #### Scenario: direct-validate proceeds when actingUserRole is admin
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "DRAFT"`
-- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId,
-  actingUserRole: "admin" })` is called
+- **WHEN** `execute({ action: "direct-validate", entityId, entityType, actingUserId, actingUserRole: "admin" })` is called
 - **THEN** `IWorkflowRepository.update` SHALL be called exactly once with the persisted instance's
   `status` equal to `"APPROVED"`
 
@@ -488,32 +533,35 @@ capability's spec) rather than relying on this check alone.
 `execute()` SHALL reject a `submit-draft` command whose `actingUserRole` is `undefined` or
 `"data-viewer"` with an `AuthorizationError` (`"submit-draft requires an edit-capable role"`), before
 calling `IWorkflowRepository.findByEntity`. This is the use case's own authoritative enforcement of
-the invariant (design.md Decision 26) — a minimal, generic backstop closing the gap left by
-`resetToDraft()`'s own `allowedFrom` accepting every status (design.md Decision 5/6), which means the
-entity provides no authorization-equivalent protection of its own for this action, unlike
-`directValidate`/`directPublish`. It is deliberately narrower than HE's own status-aware
-edit-permission rule (which also blocks editing by record `workflowStatus`, not just by role) —
-that richer rule is HE-specific business policy and stays at the HE route/loader layer (see that
-capability's own spec); this use case stays entity-type-agnostic and enforces only the role
-dimension. `hazardous-event-write-route-adapter`'s own route keeps a pre-existing early short-circuit
-of the same role check on its own request path (see that capability's spec) rather than relying on
-this check alone, for consistency with `direct-validate`/`direct-publish`'s own early check —
-though, unlike that pair, no role reachable through HE's own routes today is actually rejected by
-either check (HE's flat `EditData` permission already excludes `"data-viewer"`/`undefined` before
-either check runs); this requirement protects a future caller of `execute()` that does not sit behind
-an equivalent gate.
+the invariant (design.md Decision 26). This use case stays entity-type-agnostic and enforces only the role dimension.
+
+#### Scenario: The role check is a generic backstop for every caller
+
+- **WHEN** any caller invokes `execute()` with a `submit-draft` command
+- **THEN** the role check is a minimal, generic backstop closing the gap left by
+  `resetToDraft()`'s own `allowedFrom` accepting every status (design.md Decision 5/6), which
+  means the entity provides no authorization-equivalent protection of its own for this action,
+  unlike `directValidate`/`directPublish`
+- **AND** it is deliberately narrower than HE's own status-aware edit-permission rule (which also
+  blocks editing by record `workflowStatus`, not just by role) — that richer rule is HE-specific
+  business policy and stays at the HE route/loader layer (see that capability's own spec)
+- **AND** `hazardous-event-write-route-adapter`'s own route keeps a pre-existing early
+  short-circuit of the same role check on its own request path (see that capability's spec)
+  rather than relying on this check alone, for consistency with `direct-validate`/
+  `direct-publish`'s own early check — though, unlike that pair, no role reachable through HE's
+  own routes today is actually rejected by either check (HE's flat `EditData` permission already
+  excludes `"data-viewer"`/`undefined` before either check runs); this requirement protects a
+  future caller of `execute()` that does not sit behind an equivalent gate
 
 #### Scenario: submit-draft is rejected when actingUserRole is data-viewer
 
-- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole:
-  "data-viewer" })` is called
+- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole: "data-viewer" })` is called
 - **THEN** the returned promise SHALL reject with an instance of `AuthorizationError`
 - **AND** `IWorkflowRepository.findByEntity` SHALL NOT have been called
 
 #### Scenario: submit-draft is rejected when actingUserRole is undefined
 
-- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole:
-  undefined })` is called
+- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole: undefined })` is called
 - **THEN** the returned promise SHALL reject with an instance of `AuthorizationError`
 - **AND** `IWorkflowRepository.findByEntity` SHALL NOT have been called
 
@@ -531,21 +579,25 @@ an equivalent gate.
 `direct-publish` — `execute()` SHALL skip the `notificationPort.notify()` call entirely for these
 three actions, after a successful `IWorkflowRepository.update()`, matching legacy's own
 `handleSubmitAsDraft`/`handleSubmitAsValidated`/`handleSubmitAsPublished`, none of which call any
-email function. This is a deliberate, explicit no-notify branch for each of the three — not an
-oversight a future reader should "fix" by wiring up a notification that was never supposed to exist.
+email function.
+
+#### Scenario: The no-notify branch is deliberate for all three actions
+
+- **WHEN** a `submit-draft`, `direct-validate` or `direct-publish` command succeeds
+- **THEN** `execute()` SHALL skip the `notificationPort.notify()` call entirely
+- **AND** this is a deliberate, explicit no-notify branch for each of the three — not an oversight
+  a future reader should "fix" by wiring up a notification that was never supposed to exist
 
 #### Scenario: A successful submit-draft does not call notify
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "APPROVED"`
-- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole:
-  "data-collector" })` resolves successfully
+- **WHEN** `execute({ action: "submit-draft", entityId, entityType, actingUserId, actingUserRole: "data-collector" })` resolves successfully
 - **THEN** `INotificationPort.notify` SHALL NOT have been called
 
 #### Scenario: A successful direct-publish does not call notify
 
 - **GIVEN** an existing `WorkflowInstance` with `status: "DRAFT"`
-- **WHEN** `execute({ action: "direct-publish", entityId, entityType, actingUserId, actingUserRole:
-  "admin" })` resolves successfully
+- **WHEN** `execute({ action: "direct-publish", entityId, entityType, actingUserId, actingUserRole: "admin" })` resolves successfully
 - **THEN** `INotificationPort.notify` SHALL NOT have been called
 
 #### Scenario: A successful submit-draft/direct-validate/direct-publish still logs one INFO line
@@ -561,13 +613,17 @@ oversight a future reader should "fix" by wiring up a notification that was neve
 
 `ProcessWorkflowActionUseCase.execute()` SHALL write one `audit_logs` row for every one of its
 seven actions (`submit-validation`/`validate`/`publish`/`return`/`submit-draft`/
-`direct-validate`/`direct-publish`) after `workflowRepository.update()` resolves successfully —
-`tableName` resolved from `command.entityType` to its legacy table name (`"hazardous_event"` for
-`"HE"`), `recordId: command.entityId`, `userId: command.actingUserId`, `action` the command's own
-action literal, `oldValues: { status: fromStatus }`, `newValues: { status: saved.status }`,
-`countryAccountsId: command.tenantId`. For a `return` command only, `newValues` SHALL also carry
-`rejectionComments` exactly as the command supplied it, so the comment is kept durably (legacy
-stores it in `entity_validation_rejection`; this change does not write that legacy table).
+`direct-validate`/`direct-publish`) after `workflowRepository.update()` resolves successfully, with the fields listed in the "Audit row fields" scenario. For a `return` command only, `newValues` SHALL also carry
+`rejectionComments` exactly as the command supplied it.
+
+#### Scenario: Audit row fields
+
+- **WHEN** `execute()` writes the audit row for any of its seven actions
+- **THEN** the row SHALL have `tableName` resolved from `command.entityType` to its legacy table
+  name (`"hazardous_event"` for `"HE"`), `recordId: command.entityId`,
+  `userId: command.actingUserId`, `action` the command's own action literal,
+  `oldValues: { status: fromStatus }`, `newValues: { status: saved.status }`,
+  `countryAccountsId: command.tenantId`
 
 #### Scenario: Each of the seven actions writes its own audit row
 
@@ -589,6 +645,8 @@ stores it in `entity_validation_rejection`; this change does not write that lega
 "Wrong date", assigneeUserIds: ["a1"], ... })` succeeds
 - **THEN** the one `audit_logs` row written has `oldValues` equal to `{ status: "PUBLISHED" }`
   and `newValues` equal to `{ status: "REVISION_REQUESTED", rejectionComments: "Wrong date" }`
+- **AND** this keeps the comment durably (legacy stores it in `entity_validation_rejection`; this
+  change does not write that legacy table)
 
 #### Scenario: A non-return action's audit row carries status only
 
@@ -663,12 +721,19 @@ their order. This use case makes no tenant lookup, so tenant ownership stays the
 
 The `validate`, `publish` and `return` variants of `ProcessWorkflowActionCommand` SHALL carry
 `actingUserRole: string | undefined`. `ProcessWorkflowActionUseCase.execute()` MUST reject the
-command with `AuthorizationError` unless `actingUserRole` is `"data-validator"` or `"admin"` —
-the roles legacy shows the reviewer buttons to (`View.tsx`). This is a security fix: legacy's
-route accepted these actions from any `EditData` role. The check MUST use the same predicate
+command with `AuthorizationError` unless `actingUserRole` is `"data-validator"` or `"admin"`. The check MUST use the same predicate
 (`isWorkflowActionAuthorized`) as the presentation layer's fail-fast guard, and MUST run before
-`IWorkflowRepository.findByEntity`, so a refused command reads, writes, notifies and audits
-nothing. `submit-validation` stays available to every caller, as today.
+`IWorkflowRepository.findByEntity`.
+
+#### Scenario: Reviewer roles follow legacy's buttons, and submit-validation stays open to all
+
+- **WHEN** `execute()` checks the role on any command
+- **THEN** `"data-validator"` and `"admin"` are the roles legacy shows the reviewer buttons to
+  (`View.tsx`)
+- **AND** this is a security fix: legacy's route accepted these actions from any `EditData` role
+- **AND** `submit-validation` stays available to every caller, as today
+- **AND** because the check runs before `IWorkflowRepository.findByEntity`, a refused command
+  reads, writes, notifies and audits nothing
 
 #### Scenario: A data-collector cannot validate, publish or return
 
@@ -748,9 +813,7 @@ order closes that gap. A valid comment MUST reach the notification and the audit
 The `validate` variant SHALL accept `alsoPublish: true` together with `alsoApprove: true`. Such a
 call MUST apply `validate()`, `approve()` and `publish()` to the loaded instance in memory, then
 call `IWorkflowRepository.update()` exactly once, then notify exactly once with
-`action: "validate"` and `toStatus: "PUBLISHED"`, then write exactly one audit row. This is
-legacy's "Validate and publish record" from a record waiting for validation, which is one status
-write and one "published" email. A call with `alsoPublish: true` and `alsoApprove: false` MUST be
+`action: "validate"` and `toStatus: "PUBLISHED"`, then write exactly one audit row. A call with `alsoPublish: true` and `alsoApprove: false` MUST be
 rejected with `ValidationError` before any read.
 
 #### Scenario: validate with alsoPublish from SUBMITTED publishes in one write
@@ -765,6 +828,8 @@ rejected with `ValidationError` before any read.
 - **AND** `submittedByUserId` MUST still be `"submitter-1"`
 - **AND** `notify` MUST have been called exactly once with `action: "validate"`, `fromStatus:
 "SUBMITTED"` and `toStatus: "PUBLISHED"`
+- **AND** this is legacy's "Validate and publish record" from a record waiting for validation,
+  which is one status write and one "published" email
 
 #### Scenario: validate with alsoPublish from APPROVED propagates ConflictError
 
@@ -819,9 +884,15 @@ rejectionComments: "Wrong date", assigneeUserIds: ["collector-1"], ... })` is ca
 When `notify()` or the audit write fails after a successful update, `execute()` SHALL still resolve.
 The WARN line's context SHALL be an allow-list of ids and statuses, including the recipient ids
 (`submittedByUserId`, and `assigneeUserIds` or `validatorUserIds`), never `rejectionComments`, the
-record title or other user-entered text; the error itself goes to `ILogger` as `err`, whose serializer strips a
-query error's params. The `console.error` fallback (used when the logger itself throws) SHALL log
-only the error's name, never its message, stack or params.
+record title or other user-entered text.
+
+#### Scenario: Any tolerated failure logs the error safely
+
+- **WHEN** `notify()` or the audit write fails after a successful update, for any action
+- **THEN** the error itself goes to `ILogger` as `err`, whose serializer strips a query error's
+  params
+- **AND** the `console.error` fallback (used when the logger itself throws) SHALL log only the
+  error's name, never its message, stack or params
 
 #### Scenario: A failed notify and audit write on a return log no comment
 

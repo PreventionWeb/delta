@@ -13,45 +13,56 @@ and the publish backfill rule for validator attribution.
 The `WorkflowInstance` domain entity in
 `app/domains/validation-workflow/domain/WorkflowInstance.ts` SHALL only be instantiated
 through a static `WorkflowInstance.create(props)` factory. The constructor MUST be
-inaccessible to callers outside the class.
+inaccessible to callers outside the class. The factory MUST check `entityId` before its other fields, including that
+attribution pairs are jointly `null` or set and match the per-status table (`REJECTED` exempt),
+and MUST throw `ValidationError` on any violation.
 
-The factory MUST first validate that `entityId` is present: `null`, `undefined`, or a
-string that is empty or contains only whitespace after `.trim()` MUST cause the factory
-to throw `ValidationError` (from `app/shared/errors/`) with a message that references the
-`entityId` field (matching `HazardousEvent.create()`'s convention: literally `entityId
-must not be empty`). This check MUST run before every other validation in `create()` —
-including the `entityType`/`status` enum checks below — so that an `entityId` presence
-failure is always reported as an `entityId` error, never masked by a different field's
-error when multiple fields are simultaneously invalid.
+#### Scenario: Validation rule — entityId presence is checked first
 
-The same check MUST also reject any `entityId` value that is not a string and not
-`null`/`undefined` — e.g. a number, object, or boolean — by throwing `ValidationError`
-from the identical check. It MUST NOT allow an internal `.trim()` call to throw a raw
-`TypeError` when a non-string value is passed.
+- **WHEN** `WorkflowInstance.create(props)` is called
+- **THEN** the factory MUST first validate that `entityId` is present: `null`, `undefined`, or a
+  string that is empty or contains only whitespace after `.trim()` MUST cause the factory to throw
+  `ValidationError` (from `app/shared/errors/`) with a message that references the `entityId`
+  field (matching `HazardousEvent.create()`'s convention: literally
+  `entityId must not be empty`)
+- **AND** this check MUST run before every other validation in `create()` — including the
+  `entityType`/`status` enum checks — so that an `entityId` presence failure is always reported
+  as an `entityId` error, never masked by a different field's error when multiple fields are
+  simultaneously invalid
+- **AND** the same check MUST also reject any `entityId` value that is not a string and not
+  `null`/`undefined` — e.g. a number, object, or boolean — by throwing `ValidationError` from the
+  identical check
+- **AND** it MUST NOT allow an internal `.trim()` call to throw a raw `TypeError` when a
+  non-string value is passed
 
-The factory MUST validate that `entityType` is one of `'HE'`, `'DE'`, `'DR'` and that
-`status` is one of `DRAFT`, `SUBMITTED`, `REVISION_REQUESTED`, `APPROVED`, `REJECTED`,
-`PUBLISHED`, and MUST throw `ValidationError` if either is not a member of its enum.
+#### Scenario: Validation rule — entityType and status are enum members
 
-The factory MUST also validate that `createdAt` and `updatedAt` are each a valid `Date`
-instance — not merely `instanceof Date`, but also not representing an invalid date (e.g.
-`new Date("garbage")`, which is `instanceof Date` but has `NaN` for `getTime()`).
-`ValidationError` on either field being invalid.
+- **WHEN** `WorkflowInstance.create(props)` is called
+- **THEN** the factory MUST validate that `entityType` is one of `'HE'`, `'DE'`, `'DR'` and that
+  `status` is one of `DRAFT`, `SUBMITTED`, `REVISION_REQUESTED`, `APPROVED`, `REJECTED`,
+  `PUBLISHED`, and MUST throw `ValidationError` if either is not a member of its enum
 
-The same validity check MUST also apply to each of the four attribution timestamps
-(`submittedAt`, `validatedAt`, `approvedAt`, `publishedAt`), each only when it is non-null
-(they are nullable). `ValidationError` on any of them being a non-null but invalid `Date`.
+#### Scenario: Validation rule — every Date field is a valid Date
 
-The factory MUST also validate cross-field consistency: each of the four attribution pairs
-(`submittedByUserId`/`submittedAt`, `validatedByUserId`/`validatedAt`,
-`approvedByUserId`/`approvedAt`, `publishedByUserId`/`publishedAt`) MUST be jointly `null`
-or jointly set — never split — and, except when `status` is `REJECTED` (unvalidated — no
-transition targets it yet), the pairs required set or required null for the given
-`status` MUST be satisfied, per the following table (relaxed for `APPROVED`/`PUBLISHED` as
-a necessary consequence of `directValidate`/`directPublish`, below — not an independent
-relaxation; relaxed for `REVISION_REQUESTED` because `requestRevision()` may now return an
-`APPROVED`/`PUBLISHED` instance that `directValidate`/`directPublish` produced with no submitted
-attribution, matching legacy, whose needs-revision write never sets a submitter):
+- **WHEN** `WorkflowInstance.create(props)` is called
+- **THEN** the factory MUST also validate that `createdAt` and `updatedAt` are each a valid `Date`
+  instance — not merely `instanceof Date`, but also not representing an invalid date (e.g.
+  `new Date("garbage")`, which is `instanceof Date` but has `NaN` for `getTime()`), with
+  `ValidationError` on either field being invalid
+- **AND** the same validity check MUST also apply to each of the four attribution timestamps
+  (`submittedAt`, `validatedAt`, `approvedAt`, `publishedAt`), each only when it is non-null
+  (they are nullable), with `ValidationError` on any of them being a non-null but invalid `Date`
+
+#### Scenario: Validation rule — attribution pairs are whole and match the status table
+
+- **WHEN** `WorkflowInstance.create(props)` is called
+- **THEN** the factory MUST also validate cross-field consistency: each of the four attribution
+  pairs (`submittedByUserId`/`submittedAt`, `validatedByUserId`/`validatedAt`,
+  `approvedByUserId`/`approvedAt`, `publishedByUserId`/`publishedAt`) MUST be jointly `null` or
+  jointly set — never split
+- **AND** except when `status` is `REJECTED` (unvalidated — no transition targets it yet), the
+  pairs required set or required null for the given `status` MUST be satisfied, per the following
+  table, with `ValidationError` on any violation of the table:
 
 | Status               | `REQUIRED_SET`         | `REQUIRED_NULL`                             |
 | -------------------- | ---------------------- | ------------------------------------------- |
@@ -62,7 +73,11 @@ attribution, matching legacy, whose needs-revision write never sets a submitter)
 | `REJECTED`           | (exempt)               | (exempt)                                    |
 | `PUBLISHED`          | `validated, published` | `[]`                                        |
 
-`ValidationError` on any violation of the table above.
+- **AND** the table is relaxed for `APPROVED`/`PUBLISHED` as a necessary consequence of
+  `directValidate`/`directPublish` — not an independent relaxation; and relaxed for
+  `REVISION_REQUESTED` because `requestRevision()` may now return an `APPROVED`/`PUBLISHED`
+  instance that `directValidate`/`directPublish` produced with no submitted attribution, matching
+  legacy, whose needs-revision write never sets a submitter
 
 #### Scenario: Happy path — fresh DRAFT instance with no attribution set
 
@@ -258,15 +273,16 @@ The `WorkflowInstance` instance returned by `create()` MUST expose every column 
 from `workflowInstanceTable` as a read-only property: `id`, `entityId`, `entityType`,
 `status`, `submittedByUserId`, `submittedAt`, `validatedByUserId`, `validatedAt`,
 `approvedByUserId`, `approvedAt`, `publishedByUserId`, `publishedAt`, `createdAt`,
-`updatedAt`. No property MUST be mutable after construction. Every `Date`-returning
-getter MUST return a distinct clone, not the entity's own internal `Date` instance —
-mutating a returned `Date` MUST NOT change what the entity itself reports.
+`updatedAt`. No property MUST be mutable after construction.
 
-Construction itself MUST also defensively clone every incoming `Date`/nullable-`Date`
-field before storing it (design.md Decision 2, round 3 hardening): a caller mutating a
-`Date` object after passing it into `create()`, or reusing a single shared `Date` instance
-across a transition call and a later mutation, MUST NOT be able to change what the
-constructed (or transitioned) instance subsequently reports.
+#### Scenario: Construction defensively clones every incoming Date
+
+- **WHEN** `create()` receives any `Date`/nullable-`Date` field
+- **THEN** construction MUST defensively clone it before storing it (design.md Decision 2, round 3
+  hardening)
+- **AND** a caller mutating a `Date` object after passing it into `create()`, or reusing a single
+  shared `Date` instance across a transition call and a later mutation, MUST NOT be able to change
+  what the constructed (or transitioned) instance subsequently reports
 
 #### Scenario: Properties are accessible after construction
 
@@ -280,6 +296,9 @@ constructed (or transitioned) instance subsequently reports.
 - **WHEN** the caller mutates the `Date` object returned by the `submittedAt` getter
 - **THEN** a subsequent read of `submittedAt` MUST still return the original, unmutated
   value
+- **AND** mutating a returned `Date` MUST NOT change what the entity itself reports
+- **AND** every `Date`-returning getter MUST return a distinct clone, not the entity's own
+  internal `Date` instance
 
 #### Scenario: Mutating a Date after passing it into create() does not affect the entity's state
 
@@ -300,11 +319,16 @@ constructed (or transitioned) instance subsequently reports.
 `submit({ userId, now })` SHALL be callable only when the instance's current `status` is
 `DRAFT` or `REVISION_REQUESTED`. It MUST return a new `WorkflowInstance` with `status:
 'SUBMITTED'`, `submittedByUserId` set to `userId`, `submittedAt` set to `now`, and
-`updatedAt` set to `now`. It MUST also set `validatedByUserId` and `validatedAt` to
-`null`, clearing any validator attribution left over from a prior revision cycle. It MUST
+`updatedAt` set to `now`. It MUST
 NOT mutate the original instance. Calling it from any other status MUST throw
 `ConflictError` (from `app/shared/errors/`) and MUST NOT change `status` or any
 attribution field.
+
+#### Scenario: Every successful submit clears validator attribution
+
+- **WHEN** `submit({ userId, now })` succeeds from `DRAFT` or `REVISION_REQUESTED`
+- **THEN** it MUST also set `validatedByUserId` and `validatedAt` to `null`, clearing any validator
+  attribution left over from a prior revision cycle
 
 #### Scenario: Happy path — submit from DRAFT
 
@@ -372,10 +396,14 @@ attribution field.
 return a new instance with `status: 'APPROVED'`, `approvedByUserId` set to `userId`, and
 `approvedAt` set to `now`. Calling it from any other status MUST throw `ConflictError`.
 
-There is no `reject()` method in this change. `REJECTED` remains a valid `status` enum
-member (construction/reconstitution accepts it), but no transition method produces or
-consumes it — it represents a distinct, not-yet-designed capability (flagging a draft as
-a likely duplicate or miscategorized entry), confirmed out of scope with the user.
+#### Scenario: No transition method produces or consumes REJECTED
+
+- **WHEN** the `WorkflowInstance` transition methods are inspected
+- **THEN** there is no `reject()` method in this change
+- **AND** `REJECTED` remains a valid `status` enum
+  member (construction/reconstitution accepts it), but no transition method produces or
+  consumes it — it represents a distinct, not-yet-designed capability (flagging a draft as
+  a likely duplicate or miscategorized entry), confirmed out of scope with the user
 
 #### Scenario: Happy path — approve from SUBMITTED
 
@@ -394,15 +422,8 @@ a likely duplicate or miscategorized entry), confirmed out of scope with the use
 
 `publish({ userId, now })` SHALL be callable only when `status` is `APPROVED`. It MUST
 return a new instance with `status: 'PUBLISHED'`, `publishedByUserId` set to `userId`,
-and `publishedAt` set to `now` — unconditionally, every time. In addition:
-
-- If, at the time `publish()` is called, both `validatedByUserId` and `validatedAt` are
-  `null`, the returned instance MUST have `validatedByUserId` set to `userId` and
-  `validatedAt` set to `now` (direct publish, auto-marked validated).
-- If either `validatedByUserId` or `validatedAt` is already non-null, the returned
-  instance's `validatedByUserId`/`validatedAt` MUST equal the original instance's values
-  exactly, unchanged — an existing validator's attribution MUST NOT be overwritten by the
-  publisher, regardless of whether the publisher is a different user than the validator.
+and `publishedAt` set to `now` — unconditionally, every time. It MUST backfill validator
+attribution from the publisher only when both validator fields are empty.
 
 Calling `publish()` from any status other than `APPROVED` MUST throw `ConflictError`.
 
@@ -414,6 +435,9 @@ Calling `publish()` from any status other than `APPROVED` MUST throw `ConflictEr
 - **THEN** it MUST return a new instance with `status: 'PUBLISHED'`,
   `publishedByUserId: "publisher-1"`, `publishedAt: someDate`,
   `validatedByUserId: "publisher-1"`, `validatedAt: someDate`
+- **AND** if, at the time `publish()` is called, both `validatedByUserId` and `validatedAt` are
+  `null`, the returned instance MUST have `validatedByUserId` set to `userId` and `validatedAt`
+  set to `now` (direct publish, auto-marked validated)
 
 #### Scenario: Publish after separate validation — existing validator attribution is preserved
 
@@ -424,6 +448,10 @@ Calling `publish()` from any status other than `APPROVED` MUST throw `ConflictEr
   `publishedByUserId: "publisher-2"`, `publishedAt: laterDate`
 - **AND** `validatedByUserId` MUST still equal `"validator-1"`
 - **AND** `validatedAt` MUST still equal `earlierDate`
+- **AND** if either `validatedByUserId` or `validatedAt` is already non-null, the returned
+  instance's `validatedByUserId`/`validatedAt` MUST equal the original instance's values exactly,
+  unchanged — an existing validator's attribution MUST NOT be overwritten by the publisher,
+  regardless of whether the publisher is a different user than the validator
 
 #### Scenario: Failure — publish from DRAFT, SUBMITTED, REVISION_REQUESTED, REJECTED, or PUBLISHED throws ConflictError
 
@@ -446,11 +474,9 @@ returned instance's `updatedAt` to the `now` value passed into that call.
 ### Requirement: Transition methods validate the caller-supplied now
 
 Every transition method (`submit`, `validate`, `approve`, `requestRevision`, `publish`)
-MUST reject a `now` that is not a valid `Date` instance (design.md Decision 5 addendum) —
-the same validity check as `create()`'s (design.md Decision 9): not merely `instanceof
+MUST reject a `now` that is not a valid `Date` instance: not merely `instanceof
 Date`, but also not representing an invalid date. An invalid `now` MUST throw
-`ValidationError`, not `ConflictError` — this is malformed input, not a conflict with the
-instance's current status — and MUST throw even when the instance's current status would
+`ValidationError`, not `ConflictError`, and MUST throw even when the instance's current status would
 also make the transition disallowed.
 
 #### Scenario: Failure — an invalid now throws ValidationError
@@ -459,6 +485,9 @@ also make the transition disallowed.
 - **WHEN** that transition method is called with `now` set to `new Date("garbage")` — an
   object that is `instanceof Date` but whose `getTime()` is `NaN`
 - **THEN** it MUST throw a `ValidationError`
+- **AND** this is the same validity check as `create()`'s (design.md Decision 9), per design.md
+  Decision 5 addendum
+- **AND** an invalid `now` is malformed input, not a conflict with the instance's current status
 
 #### Scenario: An invalid now takes priority over a status conflict
 
@@ -521,9 +550,14 @@ or write to any module-level variable, cache, or singleton.
 transition method with no `allowedFrom` restriction. It MUST return a new `WorkflowInstance`
 with `status: 'DRAFT'` and `submittedByUserId`/`submittedAt`, `validatedByUserId`/`validatedAt`,
 `approvedByUserId`/`approvedAt`, and `publishedByUserId`/`publishedAt` all `null`. It MUST NOT
-mutate the original instance. `userId` is accepted for `TransitionParams` signature consistency
-but is not stored anywhere (no column records who reset a record to draft, same precedent as
-`requestRevision()`'s own unused `userId`).
+mutate the original instance.
+
+#### Scenario: resetToDraft accepts userId but never stores it
+
+- **WHEN** `resetToDraft({ userId, now })` is called from any status
+- **THEN** `userId` is accepted for `TransitionParams` signature consistency but is not stored
+  anywhere (no column records who reset a record to draft, same precedent as
+  `requestRevision()`'s own unused `userId`)
 
 #### Scenario: Reset from PUBLISHED clears every attribution pair
 
@@ -548,9 +582,15 @@ but is not stored anywhere (no column records who reset a record to draft, same 
 `REVISION_REQUESTED`. It MUST return a new instance with `status: 'APPROVED'`,
 `validatedByUserId` set to `userId`, and `validatedAt` set to `now`. It MUST NOT set, clear, or
 otherwise change `submittedByUserId`, `submittedAt`, `approvedByUserId`, `approvedAt`,
-`publishedByUserId`, or `publishedAt` — whatever those fields already held (typically `null`
-from a true `DRAFT` origin, or carried over non-null from a prior submit-then-revision-request
-cycle) MUST pass through unchanged. Calling it from any other status MUST throw `ConflictError`.
+`publishedByUserId`, or `publishedAt`. Calling it from any other status MUST throw `ConflictError`.
+
+#### Scenario: directValidate passes every other attribution field through unchanged
+
+- **WHEN** `directValidate({ userId, now })` succeeds
+- **THEN** whatever `submittedByUserId`, `submittedAt`, `approvedByUserId`, `approvedAt`,
+  `publishedByUserId` and `publishedAt` already held (typically `null` from a true `DRAFT` origin,
+  or carried over non-null from a prior submit-then-revision-request cycle) MUST pass through
+  unchanged
 
 #### Scenario: Happy path — direct-validate from DRAFT
 
@@ -617,8 +657,14 @@ other status MUST throw `ConflictError`.
 `updatedAt` to the `now` value passed in; MUST reject an invalid `now` with `ValidationError`
 before any status-guard check; MUST leave the receiver unchanged and return a distinct new
 instance; and, when disallowed from the current status, MUST throw `ConflictError` with
-`context` equal to `{ entityId, entityType, from: <current status>, attemptedTransition:
-"directValidate" | "directPublish" }` (N/A for `resetToDraft`, which has no disallowed status).
+the standard transition `context`.
+
+#### Scenario: A disallowed direct transition carries the standard ConflictError context
+
+- **WHEN** `directValidate` or `directPublish` is called from a status it does not allow
+- **THEN** it MUST throw `ConflictError` with `context` equal to
+  `{ entityId, entityType, from: <current status>, attemptedTransition: "directValidate" | "directPublish" }`
+- **AND** this is N/A for `resetToDraft`, which has no disallowed status
 
 #### Scenario: directPublish's ConflictError context names the attempted transition
 
@@ -636,15 +682,22 @@ instance; and, when disallowed from the current status, MUST throw `ConflictErro
 ### Requirement: requestRevision() transitions SUBMITTED, APPROVED or PUBLISHED to REVISION_REQUESTED, clearing reviewer attribution
 
 `requestRevision({ userId, now })` SHALL be callable only when `status` is `SUBMITTED`,
-`APPROVED` or `PUBLISHED` (legacy lets a reviewer return a record waiting for validation, a
-validated record and a published record; human decision 2026-12-14). It MUST return a new
+`APPROVED` or `PUBLISHED`. It MUST return a new
 instance with `status: 'REVISION_REQUESTED'`. It MUST set `validatedByUserId`, `validatedAt`,
-`approvedByUserId`, `approvedAt`, `publishedByUserId` and `publishedAt` to `null`, matching
-legacy's needs-revision write (`hazardousEventUpdateApprovalStatusNeedRevision`), which clears the
-validated and published attribution whatever the prior status. It MUST NOT change
-`submittedByUserId` or `submittedAt`, whether they are set or `null`. No attribution column
-records who requested revision or when, so `userId` is not written. Calling it from `DRAFT`,
+`approvedByUserId`, `approvedAt`, `publishedByUserId` and `publishedAt` to `null`. It MUST NOT change
+`submittedByUserId` or `submittedAt`, whether they are set or `null`. Calling it from `DRAFT`,
 `REVISION_REQUESTED` or `REJECTED` MUST throw `ConflictError`.
+
+#### Scenario: requestRevision follows legacy's needs-revision write
+
+- **WHEN** `requestRevision({ userId, now })` succeeds from any allowed status
+- **THEN** the allowed statuses follow legacy, which lets a reviewer return a record waiting for
+  validation, a validated record and a published record (human decision 2026-12-14)
+- **AND** clearing the reviewer attribution matches legacy's needs-revision write
+  (`hazardousEventUpdateApprovalStatusNeedRevision`), which clears the validated and published
+  attribution whatever the prior status
+- **AND** no attribution column records who requested revision or when, so `userId` is not
+  written
 
 #### Scenario: Happy path — request revision from SUBMITTED keeps the submission and writes no new attribution
 
