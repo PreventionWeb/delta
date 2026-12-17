@@ -75,6 +75,7 @@ rules:
     - Reference the exact model function or route handler being specified.
     - Include both the happy path and the failure/error path as separate scenarios.
     - Do not specify implementation details — specify observable behaviour only.
+    - "Place each capability in its bounded-context folder, openspec/specs/<context>/<capability>/spec.md, matching app/domains/<context>/ where one exists (else platform, shared, i18n, settings, design-system or testing). A change's delta specs mirror that path: openspec/changes/<change>/specs/<context>/<capability>/spec.md."
     - "Keep each requirement's text under 500 characters (strict validation fails above that since OpenSpec 2.x); put examples, edge cases and detail in its scenarios, or split it into one requirement per behaviour."
 
   design:
