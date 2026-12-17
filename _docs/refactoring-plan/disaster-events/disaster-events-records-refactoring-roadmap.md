@@ -61,8 +61,9 @@ was too big). Branch naming: `feature/ca-de-<intent-slug>`.
 2. **Security fixes land in the CA slice that replaces each route, not as legacy hotfixes.** This
    includes G13 (sector-relation delete wipes breakdown rows across all tenants) and §10.2 (cross-tenant
    CSV export), which are live in production. **Consequence:** those slices come first in Phase 6, and
-   Phase 6 cannot wait for a UI rebuild — see decision 4. G13 and §10.2 stay live until 0-early, 1, 3b,
-   3c and 5b are merged and 6a-1 / 6b-1 ship (decision 7), not through all of Phases 3–5.
+   Phase 6 cannot wait for a UI rebuild — see decision 4. **Update 2026-12-17:** G13 and §10.2 (and
+   §10.3, G18–G21) were fixed on `dev` by the 2026-11-27 tenant-scoping commits before any slice
+   started; the slices keep those fixes (see the status column in the bounded-context doc).
 3. **Same behaviour, no schema change.** Phase 2 (schema) and Phase M (data migration) are empty. The
    behaviour gaps DEF-069..079 are characterized and preserved, and listed as post-cutover candidates.
    Exception: non-atomic writes (DEF-069, DEF-074, DEF-078) become atomic for free when a use case runs
@@ -87,10 +88,10 @@ was too big). Branch naming: `feature/ca-de-<intent-slug>`.
    `entity_validation_*`, reached through an approval-state port with a legacy adapter. No backfill, so
    Phase M stays empty. Moving to `workflow_instance` (which pulls in DEF-049 / DEF-052 / DEF-053) is a
    later, separate change: the port makes it an adapter swap.
-7. **Early security track (decided 2026-11-30; Pass 2 split confirmed 2026-11-30).** The
-   security halves 6a-1 (G13) and 6b-1 (§10.2) start as soon as 3b, 3c and 5b are done; the write
-   halves 6a-2 / 6b-2 also need 3e + 5b-2. None waits for the rest of Phases 3–5. See "Early security
-   track" under Phase 6.
+7. **Early security track: dropped (2026-12-17).** Decided 2026-11-30 so that 6a-1 (G13) and 6b-1
+   (§10.2) could ship right after 3b, 3c and 5b. Both gaps were already fixed on `dev` on 2026-11-27
+   (`782d6246`, `bfd39fad`), so the phases run in their normal order. 0-early stays as the first
+   characterization branch.
 8. **API writes use a status-only lock (decided 2026-11-30).** API keys carry no role, so for API
    writes the record is locked when its status is waiting-for-validation, validated or published — the
    same result every non-viewer role gets today. After the 3c research this is simply the domain
@@ -201,8 +202,7 @@ planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern 
 
 **✅ Prerequisite — real-DB tier provisions its own database (2026-12-10, before 0-early).**
 Implemented in OpenSpec change `test-realdb-self-provisioning` (archived as
-`openspec/changes/archive/2026-12-14-test-realdb-self-provisioning/`, branch
-`test/realdb-self-provisioning`, pending merge).
+`openspec/changes/archive/2026-12-14-test-realdb-self-provisioning/`, merged to `dev`).
 `test:run3` now needs Docker, or an existing server named by `REALDB_TEST_DATABASE_URL` in the
 shell or CI job (OpenSpec change `test-realdb-external-database`). With Docker it reuses or starts
 the dedicated `docker-compose.realdb-test.yml` service (pinned to `docker-compose.yml`'s PostGIS
@@ -214,60 +214,64 @@ Baseline (2026-12-14, Windows and Linux/WSL2 alike): 28 of 39 files pass, 37 of 
 All failures are legacy route assertions in 10 files, plus the fully commented-out
 `disaster-event/delete.$id.test.ts`; none are caused by provisioning. **Decided (2026-12-11):**
 0-early starts by settling each of these 37 against current behaviour (update the test, or flag
-the behaviour), before adding new pins.
+the behaviour), before adding new pins. **Done 2026-12-17** (`d74b5985`): `test:run3` is green.
 
 ## Phase 0 — Characterization tests + verification
 
-Two branches instead of HE's one, so the early track (decision 7) isn't held up by the whole audit:
+Two branches instead of HE's one (decided with the early track, decision 7, and kept after it was
+dropped):
 
-- **0-early** (detailed below): only what 6a-1, 6b-1, 6a-2 and 6b-2 replace. Merges first.
+- **0-early** (detailed below): the legacy real-DB failures plus the pins revised by the 2026-12-17
+  audit. Merges first.
 - **0a–0g** (`test/de-dr-characterization`): everything else, in the table after 0-early. One branch,
   tightly sequential (HE precedent). 🧱 Detailed in the next Pass 2 round.
 
 Test tiers as named in `.github/copilot-instructions.md`: unit + PGlite integration (`yarn test:run2`),
 real-DB integration (`yarn test:run3`), E2E (`yarn test:e2e`). No new `node:test` files.
 
-### ⬜ 0-early — Characterization for the early track
+### ⬜ 0-early — Legacy real-DB failures + revised pins
 
-**Branch:** `test/de-dr-characterization-early` (from `dev`). Must merge before 6a-1 and 6b-1 start.
+**Branch:** `test/de-dr-characterization-early` (from `dev`). Merges before 0a–0g.
 
-**Pins (current behaviour, insecure parts included and labelled; the fixing intent flips them):**
+**Revised 2026-12-17.** The 2026-11-30 pins recorded the sector-relation delete, sector-relation
+save and breakdown read-side gaps as current behaviour. An audit of `dev` on 2026-12-17 found them
+already fixed and tested by the 2026-11-27 tenant-scoping commits (status column in the
+bounded-context doc). The pins now record the fixed behaviour where no test covers it yet, and the
+gaps that remain.
 
-1. **Sector-relation delete** (`disaster-record+/edit-sec.$disRecId+/delete.ts`):
-   - Runs in a GET loader (G14).
-   - Deletes damages, losses and disruption rows with that `sector_id` in **other records and other
-     tenants** (G13). Tested with a second record in the same tenant and a record in a second tenant.
-   - Then deletes the relation row; each step's error is swallowed (`.catch(console.error)`), so a
-     failed step doesn't stop the next.
-   - 404 when the record is in another tenant; 403 when `canEditDataCollectionRecord(role, status)` is
-     false; 401 when the relation belongs to a different record.
-   - No cost recalculation afterwards (DEF-071).
-   - Division and geometry rows of deleted breakdown rows go by FK cascade (`damages_division`,
-     `damages_geom`, and the losses/disruption equivalents); attachment files are not removed.
-2. **Sector-relation save:**
-   - Web save (`edit-sec.$disRecId+/_index.tsx` action → `upsertRecord`) runs on `dr` with no
-     transaction, then recalculates event costs.
-   - API `add` (`disRecSectorsCreate`) has **no record-ownership check (G19, new)**.
-   - API `update` (`disRecSectorsUpdateByIdAndCountryAccountsId`) calls the tenant lookup without
-     `await`, so the check never fails (**G20, new**).
-   - API `upsert` and `list`: pin current tenant handling.
-3. **Breakdown read side** (damages, losses, disruption):
-   - `csv-export.ts` returns every tenant's rows (§10.2). Extend the existing
-     `{damages,losses,disruptions}/csv-export.test.ts` with a second tenant. The export button is
-     hidden (`csvExportLinks: false`), so the route is only reachable by URL.
-   - `_index` filters only `recordId` + `sectorId` (§10.3).
-   - API `list.ts` is tenant-scoped today; pin it so it stays that way.
-4. **Cost triggers (0e subset):** `*_calc` totals on the linked event after sector-relation create /
-   update / upsert and damages create / update.
+**Step 1 — settle the 37 legacy real-DB failures (done 2026-12-17, `d74b5985`).** Four causes, none
+a security gap: the edit-lock fixtures defaulted to `published` (15); a tenant mismatch returns 403,
+not 401 (5); `formSave` swallows the update 404 (6, DEF-081, plus a check that the other tenant's row
+is unchanged); settings/assets drift (11). The fully commented-out `disaster-event/delete.$id.test.ts`
+got an `it.todo` pointing to 0a.
+
+**Pins (current behaviour; insecure parts labelled, the fixing intent flips them):**
+
+1. **Sector-relation delete:** only what `tests/integration/routes/tenant-and-projection-boundaries.test.ts`
+   doesn't cover: 403 on a locked record, 404 for a relation of another record (the relation
+   survives), totals recalculated after the delete.
+2. **Sector-relation save:** no new pin. G19, G20 and the record-ownership checks are covered by the
+   boundaries test.
+3. **Breakdown read side:** the API `list.ts` routes for damages, losses, disruption and sector
+   relations return only the API key tenant's rows. CSV export and `_index` are covered by the
+   boundaries test.
+4. **Cost triggers:** exact `*_calc` totals on the linked event after sector-relation create, update
+   and delete, and damages create and update. Sector relations are pinned on both paths: the web
+   form saves through `upsertRecord` (on `dr`, no transaction, errors swallowed) and the API
+   through the model functions. Damages and disruption deletes leave the totals stale (DEF-071).
+   Not pinned: the recalculation after a disaster-record update (`models/disaster_record.ts`).
 5. **Lock-rule parity table** (unit): `canEditDataCollectionRecord` over every role × approval status.
    3c ports this rule and tests against the same table.
+6. **G15, damages:** damages create and update on a published record succeed today (insecure; 6b-2
+   flips it).
 
-**Files touched:**
+**Files touched (all new):**
 
-- `tests/integration-realdb/routes/disaster-record/sector-relations/{delete,_index}.test.ts` + `test-helpers.ts` (new — no sector-relation tests exist today)
-- Sector-relation API tests under `tests/integration-realdb/routes/` (new)
-- `tests/integration-realdb/routes/disaster-record/{damages,losses,disruptions}/{csv-export,_index}.test.ts` (extended)
-- Lock-rule parity table under `tests/unit/` (new)
+- `tests/integration-realdb/routes/disaster-record/sector-relations/{delete.test.ts,test-helpers.ts}` (item 1)
+- `tests/integration-realdb/routes/api/list-tenant-scoping.test.ts` (item 3)
+- `tests/integration-realdb/routes/disaster-record/cost-totals.test.ts` (item 4)
+- `tests/unit/frontend/user/canEditDataCollectionRecord.test.ts` (item 5)
+- `tests/integration-realdb/routes/disaster-record/damages/edit-lock.test.ts` (item 6)
 
 **Test tier:** real-DB integration + unit.
 
@@ -353,7 +357,7 @@ published records visible publicly, never drafts), dead `models/event/` (DEF-001
 **Test tier:** real-DB integration (routes), PGlite integration (models / services), unit.
 
 🏁 **Gate:** every row in the coverage table below has a pinning test or an explicit "not testable, why".
-0-early's own gate: items 1–5 above pinned and green on `dev`.
+0-early's own gate: Step 1 done and items 1–6 above pinned and green on `dev`.
 
 ---
 
@@ -794,7 +798,7 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 
 - 🔷 5a — `DrizzleDisasterEventRepository` (+ move `countReferencingDisasterEvents` here from HE, DEF-032)
 - 🔷 5b — `DrizzleDisasterRecordRepository` + approval-state reader + minimal `DisasterEventsModule`
-  (detailed below; early track, decision 7)
+  (detailed below)
 - 🔷 5b-2 — `LegacyEventCostProjectionAdapter` (detailed below; needed by 6a-2 / 6b-2)
 - 🔷 5c — `event-causality` port extension for DE link listing / sync (CTEs already tenant-scoped;
   `listCurrentDisasterEventLinks` / `createMany` / `deleteById` are not)
@@ -922,7 +926,9 @@ One vertical slice per child aggregate: entity + port → use cases → Drizzle 
 existing route `loader`/`action`, JSON API (incl. the child readers `api+/damage+/list.ts`,
 `losses+/list.ts`, `disruption+/list.ts`, `nonecolosses+/list.ts`, `human-effects+/*`) and CSV to the
 use cases (decision 4). Every slice uses the parent-record checks (3c) and keeps the legacy side effects (cost
-recalculation via 3e where it runs today). **Ordered by live security risk first:**
+recalculation via 3e where it runs today). Ordered by live security risk as of 2026-11-30; the
+2026-12-17 audit found G13, G14 (sector delete), G18–G20, §10.2 and §10.3 already fixed on `dev`, so
+the order can change when Phase 6 is detailed. A fixed item listed here means "keep the fix".
 
 | Order      | Slice                                                                         | Security fixed                             | Notes                                                                                                                      |
 | ---------- | ----------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
@@ -938,33 +944,15 @@ recalculation via 3e where it runs today). **Ordered by live security risk first
 | 6h         | DisasterEventDeclaration (+ attachments)                                      | G15                                        | Same                                                                                                                       |
 | 6i         | DisasterEventResponse (+ attachments)                                         | G15                                        | Same                                                                                                                       |
 
-### Early security track (decision 7)
+### Early security track (decision 7): dropped 2026-12-17
 
-**Revised in Pass 2 (confirmed 2026-11-30).** 6a and 6b are each split into a security
-half and a write half, and 3e moves off the critical path:
-
-```
-0-early ─┐
-1 ───────┼─► 3b ─► 3c ─► 5b ─┬─► 6a-1  (G13, G14)        ← closes the two live leaks
-         │                   └─► 6b-1  (§10.2, §10.3)
-         └─► 3e ─► 5b-2 ─────────► 6a-2, 6b-2 (write halves, need cost recalculation)
-```
-
-The rest of Phases 3–5 can run in parallel. Consequences:
-
-- **3b is a prerequisite** (5b implements its port), but kept light: identity, tenant and event link.
-- **The approval-lock check needs approval state early,** so the read side of the approval-state port
-  moves from 3d into 3c. The approval rules stay in 3d.
-- **5b is built before the use cases that will drive most of it (4d, 4e).** It holds one query; 4d/4e
-  extend it. Risk: the port shape may need rework later.
-- **Module wiring is needed early,** so a minimal `DisasterEventsModule` lands with 5b; 5d completes it.
-- **6a-1 reaches into three breakdown tables before their slices exist.** It adds narrow
-  delete-by-record-and-sector methods for damages, losses and disruption; 6b-2–6d extend that port.
-- **Two cost-recalculation callers during the transition** (legacy models directly, new use cases via
-  3e). Same calculator, so identical totals; 0-early item 4 pins them.
-- **0-early merges first;** it pins exactly what these four intents replace.
+See decision 7. The slices follow the normal phase order.
 
 ### 🔷 6a-1 — SectorRelation delete (G13, G14)
+
+> **2026-12-17:** the security fix this intent was written for is already on `dev` (`782d6246`; see the
+> status column in the bounded-context doc). Revise the intent text at propose time: the slice keeps
+> today's fixed behaviour rather than introducing it.
 
 **Branch:** `feature/ca-de-sector-relation-delete`
 
@@ -1012,6 +1000,10 @@ file cleanup.
 
 ### 🔷 6b-1 — Breakdown read side: list, CSV export, API list (§10.2, §10.3)
 
+> **2026-12-17:** the security fix this intent was written for is already on `dev` (`bfd39fad`; see the
+> status column in the bounded-context doc). Revise the intent text at propose time: the slice keeps
+> today's fixed behaviour rather than introducing it.
+
 **Branch:** `feature/ca-de-breakdown-read-side`
 
 **Depends on:** 0-early, 1b, 3c, 5b.
@@ -1057,6 +1049,10 @@ record it in `design.md`.
 
 ### 🔷 6a-2 — SectorRelation create / update / upsert (G19, G20, G15)
 
+> **2026-12-17:** the security fix this intent was written for is already on `dev` (`782d6246`; see the
+> status column in the bounded-context doc). Revise the intent text at propose time: the slice keeps
+> today's fixed behaviour rather than introducing it; G15 is still open.
+
 **Branch:** `feature/ca-de-sector-relation-writes`
 
 **Depends on:** 6a-1, 5b-2.
@@ -1092,6 +1088,10 @@ and the API docs.
 **Security closed:** G19, G20, G15 (sector-relation writes). **Preserved:** cost totals and validation.
 
 ### 🔷 6b-2 — Damages write side
+
+> **2026-12-17:** the security fix this intent was written for is already on `dev` (`2c1e359a`, `782d6246` for G18; see the
+> status column in the bounded-context doc). Revise the intent text at propose time: the slice keeps
+> today's fixed behaviour rather than introducing it; G15 is still open and 0-early item 6 pins it.
 
 **Branch:** `feature/ca-de-damages-writes`
 
@@ -1396,14 +1396,14 @@ answers on DEF-073 / DEF-077 if they exist by then).
 Phase 0 (characterization + verify) ──┐
 Phase 1 (scaffold) ───────────────────┴──► Phase 3 (shared domain core)
                                                    │
-                         ┌─────────────────────────┤  (early track: 3b + 3c + 5b unblock
-                         │                         ▼   6a-1/6b-1 — decision 7)
-                         │                 Phase 4 (root use cases)
-                         │                         │
-                         │                         ▼
-                         │                 Phase 5 (root repos + module)
-                         │                         │
-                         └───────────► Phase 6 (child slices, 6a-1/6b-1 first)
+                                                   ▼
+                                           Phase 4 (root use cases)
+                                                   │
+                                                   ▼
+                                           Phase 5 (root repos + module)
+                                                   │
+                                                   ▼
+                                       Phase 6 (child slices)
                                                    │
                                                    ▼
                                        Phase 7 (root routes, API, CSV —
