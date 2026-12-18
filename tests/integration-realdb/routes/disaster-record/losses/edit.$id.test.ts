@@ -19,7 +19,7 @@ import {
 	action as editAction,
 } from "~/routes/$lang+/disaster-record+/edit-sub.$disRecId+/losses+/edit.$id";
 
-// formSave (#667) turns the thrown 404 into this generic form error (DEF-081).
+// formSave (#667) turns the thrown 404 into this generic form error (DEF-047).
 const UNEXPECTED_SAVE_ERROR =
 	"An unexpected error occurred while saving this record.";
 
@@ -273,7 +273,7 @@ describe("edit.$id.tsx", () => {
 			expect(row.value).toBe("Updated in own tenant");
 		});
 
-		it("returns a generic form error, not a 404, for a non-existent id on update (current behaviour, DEF-081)", async () => {
+		it("returns a generic form error, not a 404, for a non-existent id on update (current behaviour, DEF-047)", async () => {
 			const formData = {
 				recordId: testDisasterIds.disasterRecordId,
 				sectorId: testDisasterIds.sectorId,
@@ -292,7 +292,7 @@ describe("edit.$id.tsx", () => {
 			});
 		});
 
-		it("does not update a losses record from another tenant and returns a generic form error (current behaviour, DEF-081)", async () => {
+		it("does not update a losses record from another tenant and returns a generic form error (current behaviour, DEF-047)", async () => {
 			const otherTenantId = await createOtherTenant();
 			const otherResult = await createTestLosses(otherTenantId);
 
