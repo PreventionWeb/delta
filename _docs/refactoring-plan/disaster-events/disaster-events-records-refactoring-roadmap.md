@@ -241,7 +241,7 @@ gaps that remain.
 
 **Step 1 — settle the 37 legacy real-DB failures (done 2026-12-17, `d74b5985`).** Four causes, none
 a security gap: the edit-lock fixtures defaulted to `published` (15); a tenant mismatch returns 403,
-not 401 (5); `formSave` swallows the update 404 (6, DEF-081, plus a check that the other tenant's row
+not 401 (5); `formSave` swallows the update 404 (6, DEF-047, plus a check that the other tenant's row
 is unchanged); settings/assets drift (11). The fully commented-out `disaster-event/delete.$id.test.ts`
 got an `it.todo` pointing to 0a.
 
@@ -1472,7 +1472,7 @@ provisional split, one screen per intent, each with Gate 9 visual parity:
 | 8f     | DR child editors   | sector relations, damages / losses / disruption `formScreen` editors, noneco losses, human-effects editor |
 
 Rules for every Phase 8 intent: `react-aria` design-system components from
-`app/design-system/components/`, semantic tokens only, native `<select>` (DEF-056); **`fieldsDef`
+`app/design-system/components/`, semantic tokens only, native `<select>` (DEF-068); **`fieldsDef`
 stays on the models** because it still drives CSV and the API (copilot-instructions critical
 constraint); no server-side change (Phases 6–7 already moved it).
 
@@ -1598,27 +1598,26 @@ repointed route ships a fix). For an item already fixed on `dev`, the slice keep
 
 ### Register rows
 
-| Row          | Phase / disposition                                                    |
-| ------------ | ---------------------------------------------------------------------- |
-| DEF-001      | 9b (dead `models/event/`)                                              |
-| DEF-011      | Non-goal (no schema change)                                            |
-| DEF-013      | Non-goal (deferred schema option)                                      |
-| DEF-032      | 5a                                                                     |
-| DEF-046      | 4a-2, 5c (= G6)                                                        |
-| DEF-047      | 4a-2 + 7a for DE (shared legacy framework row stays for other domains) |
-| DEF-048      | 4a-1                                                                   |
-| DEF-049      | Not in scope: DE/DR keep legacy approval columns (decision 6)          |
-| DEF-052      | Not in scope: DE/DR keep legacy approval columns (decision 6)          |
-| DEF-053      | Not in scope: DE/DR keep legacy approval columns (decision 6)          |
-| DEF-055      | Non-goal (legacy HIP columns kept)                                     |
-| DEF-056      | 8                                                                      |
-| DEF-068      | Not DE/DR (HE UI); Phase 8 follows the same design system              |
-| DEF-069      | 4e, 7c (one transaction)                                               |
-| DEF-070..073 | Preserved; 9c                                                          |
-| DEF-074      | 7a (if file moves move after commit), else preserved                   |
-| DEF-075..077 | Preserved; 9c                                                          |
-| DEF-078      | 6f (atomic if under unit-of-work)                                      |
-| DEF-079      | Preserved; 9c                                                          |
+| Row          | Phase / disposition                                            |
+| ------------ | -------------------------------------------------------------- |
+| DEF-001      | 9b (dead `models/event/`)                                      |
+| DEF-011      | Non-goal (no schema change)                                    |
+| DEF-013      | Non-goal (deferred schema option)                              |
+| DEF-032      | 5a                                                             |
+| DEF-046      | 4a-2, 5c (= G6)                                                |
+| DEF-047      | 4a-2 + 7a for DE; 6b-2, 6c, 6d, 7c for DR (`formSave` defects) |
+| DEF-048      | 4a-1                                                           |
+| DEF-049      | Not in scope: DE/DR keep legacy approval columns (decision 6)  |
+| DEF-052      | Not in scope: DE/DR keep legacy approval columns (decision 6)  |
+| DEF-055      | Non-goal (legacy HIP columns kept)                             |
+| DEF-062      | 8 (app-wide focus ring)                                        |
+| DEF-068      | Not DE/DR (HE UI); Phase 8 follows the same design system      |
+| DEF-069      | 4e, 7c (one transaction)                                       |
+| DEF-070..073 | Preserved; 9c                                                  |
+| DEF-074      | 4a-1 (root), 6g–6i (sub-entities); closes at 7a                |
+| DEF-075..077 | Preserved; 9c                                                  |
+| DEF-078      | 6f-1 (one transaction)                                         |
+| DEF-079      | Preserved; 9c                                                  |
 
 ### Aggregates (from the ER map)
 
