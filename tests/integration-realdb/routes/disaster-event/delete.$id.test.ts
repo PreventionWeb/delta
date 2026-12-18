@@ -8,16 +8,28 @@ import {
 	buildRouteArgs,
 	createTenant,
 	createTenantWithUser,
+	deleteDisasterEventsByCountryAccounts,
+	deleteLookupRows,
 	deleteRealAuthFixtures,
 	eventRowExists,
 	insertDisasterEvent,
 	insertDisasterRecord,
+	insertDivision,
+	insertLookupRows,
 	mockRealAuthSession,
 	newRealAuthIds,
 	readDisasterEvent,
 } from "./characterization-helpers";
 import { dr } from "~/db.server";
+import { disasterEventAssessmentAttachmentTable } from "~/drizzle/schema/disasterEventAssessmentAttachmentTable";
+import { disasterEventAssessmentSectorTable } from "~/drizzle/schema/disasterEventAssessmentSectorTable";
+import { disasterEventAssessmentTable } from "~/drizzle/schema/disasterEventAssessmentTable";
 import { disasterEventAttachmentTable } from "~/drizzle/schema/disasterEventAttachmentTable";
+import { disasterEventDeclarationAttachmentTable } from "~/drizzle/schema/disasterEventDeclarationAttachmentTable";
+import { disasterEventDeclarationTable } from "~/drizzle/schema/disasterEventDeclarationTable";
+import { disasterEventDivisionTable } from "~/drizzle/schema/disasterEventDivisionTable";
+import { disasterEventResponseAttachmentTable } from "~/drizzle/schema/disasterEventResponseAttachmentTable";
+import { disasterEventResponseTable } from "~/drizzle/schema/disasterEventResponseTable";
 import { disasterEventGeomTable } from "~/drizzle/schema/disasterEventGeomTable";
 import { disasterEventLinkTable } from "~/drizzle/schema/disasterEventLink";
 import { disasterRecordsTable } from "~/drizzle/schema/disasterRecordsTable";
@@ -28,6 +40,9 @@ import {
 	action as deleteAction,
 	loader as deleteLoader,
 } from "~/routes/$lang+/disaster-event+/delete.$id";
+
+// Seeded by migration 20250813075915_populate_category_asset_and_sector_data.
+const PRODUCTIVE_SECTOR_ID = "7d5c9d4f-2e3d-45a1-b8f7-9d31a5f4c82a";
 
 // Auth wrappers stay real; only the session readers are stubbed.
 vi.mock("~/utils/session", async (importOriginal) => {
@@ -360,6 +375,121 @@ describe("disaster-event delete.$id.tsx", () => {
 			expect(geoms).toHaveLength(0);
 			expect(causality).toHaveLength(0);
 			expect(await readDisasterEvent(otherDeId)).toBeDefined();
+		});
+
+		it("cascades sub-entities: declaration, response, assessment (+ sector) with their attachments, and division rows", async () => {
+			const lookups = await insertLookupRows();
+			try {
+				const id = await insertDisasterEvent(testIds.countryAccountId);
+				const divisionId = await insertDivision(
+					testIds.countryAccountId,
+					"Cascade division",
+				);
+				const file = {
+					title: "t",
+					fileKey: "k",
+					fileName: "f.pdf",
+					fileType: "",
+					fileSize: 0,
+				};
+				const [declaration] = await dr
+					.insert(disasterEventDeclarationTable)
+					.values({ disasterEventId: id, type: "national" })
+					.returning({ id: disasterEventDeclarationTable.id });
+				await dr
+					.insert(disasterEventDeclarationAttachmentTable)
+					.values({ disasterEventDeclarationId: declaration.id, ...file });
+				const [response] = await dr
+					.insert(disasterEventResponseTable)
+					.values({
+						disasterEventId: id,
+						responseTypeId: lookups.responseTypeId,
+					})
+					.returning({ id: disasterEventResponseTable.id });
+				await dr
+					.insert(disasterEventResponseAttachmentTable)
+					.values({ disasterEventResponseId: response.id, ...file });
+				const [assessment] = await dr
+					.insert(disasterEventAssessmentTable)
+					.values({
+						disasterEventId: id,
+						assessmentTypeId: lookups.assessmentTypeId,
+					})
+					.returning({ id: disasterEventAssessmentTable.id });
+				await dr.insert(disasterEventAssessmentSectorTable).values({
+					disasterEventAssessmentId: assessment.id,
+					sectorId: PRODUCTIVE_SECTOR_ID,
+				});
+				await dr
+					.insert(disasterEventAssessmentAttachmentTable)
+					.values({ disasterEventAssessmentId: assessment.id, ...file });
+				await dr
+					.insert(disasterEventDivisionTable)
+					.values({ disasterEventId: id, divisionId });
+
+				await callAction(id);
+				orphanEventIds.push(id);
+
+				const counts = {
+					declarations: await dr.$count(
+						disasterEventDeclarationTable,
+						eq(disasterEventDeclarationTable.disasterEventId, id),
+					),
+					declarationAttachments: await dr.$count(
+						disasterEventDeclarationAttachmentTable,
+						eq(
+							disasterEventDeclarationAttachmentTable.disasterEventDeclarationId,
+							declaration.id,
+						),
+					),
+					responses: await dr.$count(
+						disasterEventResponseTable,
+						eq(disasterEventResponseTable.disasterEventId, id),
+					),
+					responseAttachments: await dr.$count(
+						disasterEventResponseAttachmentTable,
+						eq(
+							disasterEventResponseAttachmentTable.disasterEventResponseId,
+							response.id,
+						),
+					),
+					assessments: await dr.$count(
+						disasterEventAssessmentTable,
+						eq(disasterEventAssessmentTable.disasterEventId, id),
+					),
+					assessmentSectors: await dr.$count(
+						disasterEventAssessmentSectorTable,
+						eq(
+							disasterEventAssessmentSectorTable.disasterEventAssessmentId,
+							assessment.id,
+						),
+					),
+					assessmentAttachments: await dr.$count(
+						disasterEventAssessmentAttachmentTable,
+						eq(
+							disasterEventAssessmentAttachmentTable.disasterEventAssessmentId,
+							assessment.id,
+						),
+					),
+					divisions: await dr.$count(
+						disasterEventDivisionTable,
+						eq(disasterEventDivisionTable.disasterEventId, id),
+					),
+				};
+				expect(counts).toEqual({
+					declarations: 0,
+					declarationAttachments: 0,
+					responses: 0,
+					responseAttachments: 0,
+					assessments: 0,
+					assessmentSectors: 0,
+					assessmentAttachments: 0,
+					divisions: 0,
+				});
+			} finally {
+				await deleteDisasterEventsByCountryAccounts([testIds.countryAccountId]);
+				await deleteLookupRows(lookups);
+			}
 		});
 
 		it("removes the tenant attachment directory after the delete", async () => {

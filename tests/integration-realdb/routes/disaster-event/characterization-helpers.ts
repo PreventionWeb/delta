@@ -1,9 +1,18 @@
 import { randomUUID } from "crypto";
+import path from "path";
 import { eq, inArray, or } from "drizzle-orm";
 import { vi } from "vitest";
-import { LoaderFunctionArgs, RouterContextProvider } from "react-router";
+import {
+	ActionFunctionArgs,
+	LoaderFunctionArgs,
+	RouterContextProvider,
+} from "react-router";
 import { dr } from "~/db.server";
 import { apiKeyTable } from "~/drizzle/schema/apiKeyTable";
+import { assessmentTypeTable } from "~/drizzle/schema/assessmentTypeTable";
+import { declarationStatusTable } from "~/drizzle/schema/declarationStatusTable";
+import { divisionTable } from "~/drizzle/schema/divisionTable";
+import { responseTypeTable } from "~/drizzle/schema/responseTypeTable";
 import { disasterEventTable } from "~/drizzle/schema/disasterEventTable";
 import { disasterRecordsTable } from "~/drizzle/schema/disasterRecordsTable";
 import { entityValidationAssignmentTable } from "~/drizzle/schema/entityValidationAssignmentTable";
@@ -169,6 +178,120 @@ export async function insertDisasterRecord(
 	return row.id;
 }
 
+export function buildFormArgs(
+	path: string,
+	params: Record<string, string>,
+	form: Record<string, string>,
+): ActionFunctionArgs {
+	const url = `${BASE_URL}${path}`;
+	return {
+		request: new Request(url, {
+			method: "POST",
+			body: new URLSearchParams(form),
+			headers: { "Content-Type": "application/x-www-form-urlencoded" },
+		}),
+		url: new URL(url),
+		pattern: path,
+		params: { lang: "en", ...params },
+		context: new RouterContextProvider(),
+	};
+}
+
+export function buildApiArgs(
+	path: string,
+	params: Record<string, string>,
+	secret: string,
+	init: { method: "GET" | "POST" | "PUT" | "DELETE"; json?: unknown },
+): ActionFunctionArgs {
+	const url = `${BASE_URL}${path}`;
+	return {
+		request: new Request(url, {
+			method: init.method,
+			headers: { "X-Auth": secret, "Content-Type": "application/json" },
+			body: init.json === undefined ? undefined : JSON.stringify(init.json),
+		}),
+		url: new URL(url),
+		pattern: path,
+		params: { lang: "en", ...params },
+		context: new RouterContextProvider(),
+	};
+}
+
+export type LookupIds = {
+	responseTypeId: string;
+	responseType: string;
+	assessmentTypeId: string;
+	declarationStatusId: string;
+};
+
+// Lookup tables are empty on a fresh test DB; unique names keep parallel data apart.
+export async function insertLookupRows(): Promise<LookupIds> {
+	const suffix = randomUUID();
+	const responseType = `de-char-response-${suffix}`;
+	const [response] = await dr
+		.insert(responseTypeTable)
+		.values({ type: responseType })
+		.returning({ id: responseTypeTable.id });
+	const [assessment] = await dr
+		.insert(assessmentTypeTable)
+		.values({ type: `de-char-assessment-${suffix}` })
+		.returning({ id: assessmentTypeTable.id });
+	const [declaration] = await dr
+		.insert(declarationStatusTable)
+		.values({ status: `de-char-declaration-${suffix}` })
+		.returning({ id: declarationStatusTable.id });
+	return {
+		responseTypeId: response.id,
+		responseType,
+		assessmentTypeId: assessment.id,
+		declarationStatusId: declaration.id,
+	};
+}
+
+// Run after the DEs are gone: the sub-entity FKs to these tables do not cascade.
+export async function deleteLookupRows(ids: LookupIds) {
+	await dr
+		.delete(responseTypeTable)
+		.where(eq(responseTypeTable.id, ids.responseTypeId));
+	await dr
+		.delete(assessmentTypeTable)
+		.where(eq(assessmentTypeTable.id, ids.assessmentTypeId));
+	await dr
+		.delete(declarationStatusTable)
+		.where(eq(declarationStatusTable.id, ids.declarationStatusId));
+}
+
+export async function insertDivision(
+	countryAccountId: string,
+	name: string,
+): Promise<string> {
+	const [row] = await dr
+		.insert(divisionTable)
+		.values({
+			countryAccountsId: countryAccountId,
+			name: { en: name },
+			nationalId: `de-char-${randomUUID()}`,
+			level: 1,
+			geojson: { type: "Point", coordinates: [10, 20] },
+		})
+		.returning({ id: divisionTable.id });
+	return row.id;
+}
+
+// division.country_accounts_id has no cascade; run after the DEs are gone.
+export async function deleteDivisionsByCountryAccounts(
+	countryAccountIds: string[],
+) {
+	if (countryAccountIds.length === 0) return;
+	await dr
+		.delete(divisionTable)
+		.where(inArray(divisionTable.countryAccountsId, countryAccountIds));
+}
+
+export function uploadTenantRoot(countryAccountId: string): string {
+	return path.resolve(process.cwd(), "uploads", `tenant-${countryAccountId}`);
+}
+
 // Mock-free tenant fixtures: importing ../../test-helpers registers its auth mocks file-wide.
 export type RealAuthIds = {
 	userId: string;
@@ -260,6 +383,7 @@ export async function deleteRealAuthFixtures(
 		await dr
 			.delete(organizationTable)
 			.where(inArray(organizationTable.countryAccountsId, tenantIds));
+		await deleteDivisionsByCountryAccounts(tenantIds);
 		await dr
 			.delete(userCountryAccountsTable)
 			.where(inArray(userCountryAccountsTable.countryAccountsId, tenantIds));
