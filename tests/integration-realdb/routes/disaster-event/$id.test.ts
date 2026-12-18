@@ -67,7 +67,8 @@ describe("$id.tsx loader", () => {
 		});
 	});
 
-	it("should return 401 for missing country accounts id", async () => {
+	// Auth is stubbed here; real auth redirects to select-instance first (see detail-access.test.ts).
+	it("loader body throws 401 for a missing country accounts id (unreachable through real auth)", async () => {
 		vi.mocked(getCountryAccountsIdFromSession).mockResolvedValueOnce(
 			null as any,
 		);
