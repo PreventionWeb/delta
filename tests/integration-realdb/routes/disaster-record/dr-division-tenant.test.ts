@@ -150,6 +150,14 @@ describe("DR save: footprint division tenant (G25)", () => {
 
 			expect(await linkedDivisions(id)).toEqual([foreignDivision]);
 		});
+
+		it("drops an unknown division id: the save succeeds and no link is written", async () => {
+			const id = await insertDisasterRecord(testIds.countryAccountId, null);
+
+			await save(id, randomUUID());
+
+			expect(await linkedDivisions(id)).toEqual([]);
+		});
 	});
 
 	describe("JSON API", () => {

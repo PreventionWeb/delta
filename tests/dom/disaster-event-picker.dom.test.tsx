@@ -29,9 +29,16 @@ vi.mock("~/frontend/events/disastereventlist", () => ({
 import Picker from "~/routes/$lang+/disaster-event+/picker";
 
 describe("legacy disaster-event picker (§10.8)", () => {
+	const originalOpener = Object.getOwnPropertyDescriptor(window, "opener");
+
 	afterEach(() => {
 		cleanup();
 		vi.restoreAllMocks();
+		if (originalOpener) {
+			Object.defineProperty(window, "opener", originalOpener);
+		} else {
+			Reflect.deleteProperty(window, "opener");
+		}
 	});
 
 	it("posts the selected event to window.opener with target origin '*' (insecure, current behaviour; §10.8, open)", async () => {

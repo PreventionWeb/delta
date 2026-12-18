@@ -277,7 +277,7 @@ describe("DE edit picker modals", () => {
 			expect((await readDisasterRecord(match)).disasterEventId).toBeNull();
 		});
 
-		it("loader shows another tenant's division name on an own record linked to it (insecure, current behaviour: the record picker's division-name lookup is not tenant-scoped)", async () => {
+		it("loader shows another tenant's division name on an own record linked to it (insecure, current behaviour; G25 read side, fixed by 4d)", async () => {
 			const own = await insertDisasterEvent(testIds.countryAccountId);
 			const record = await insertDisasterRecord(testIds.countryAccountId, null);
 			const foreignName = `Foreign div ${randomUUID().slice(0, 8)}`;
@@ -316,7 +316,7 @@ describe("DE edit picker modals", () => {
 			);
 		});
 
-		it("descendant walk stops at another tenant's event, so a cycle through it is not blocked (insecure, current behaviour; G6, fixed by 4a-2/7a)", async () => {
+		it("descendant walk stops at another tenant's event, so a cycle through it is not blocked (insecure, current behaviour; G6: the links are inserted directly, so 4a-2 must change the cycle walk or retire this pin)", async () => {
 			const a = await insertDisasterEvent(testIds.countryAccountId);
 			const foreign = await insertDisasterEvent(otherTenant.countryAccountId);
 			const x = await insertDisasterEvent(testIds.countryAccountId);
@@ -411,7 +411,7 @@ describe("DE edit picker modals", () => {
 			);
 		});
 
-		it("ancestor walk stops at another tenant's event, so a cycle through it is not blocked (insecure, current behaviour; G6, fixed by 4a-2/7a)", async () => {
+		it("ancestor walk stops at another tenant's event, so a cycle through it is not blocked (insecure, current behaviour; G6: the links are inserted directly, so 4a-2 must change the cycle walk or retire this pin)", async () => {
 			const a = await insertDisasterEvent(testIds.countryAccountId);
 			const foreign = await insertDisasterEvent(otherTenant.countryAccountId);
 			const x = await insertDisasterEvent(testIds.countryAccountId);
