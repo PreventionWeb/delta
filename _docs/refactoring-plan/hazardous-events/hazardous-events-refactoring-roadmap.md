@@ -879,7 +879,7 @@ done first, only this phase.
 
 ---
 
-## Phase M — Data Migration: Backfill, Validation, Rollback ✅ (Pass 3 breakdown complete, 2026-09-01 — execution not started)
+## Phase M — Data Migration: Backfill, Validation, Rollback ✅ (Pass 3 breakdown complete, 2026-09-01 — executed and complete, confirmed by the user 2026-12-18)
 
 **Named "M"** — deliberately not squeezed into the numeric sequence. Starts once Phase
 2's schema exists; runs in **parallel** with Phase 3–6 (it only needs the target schema and the
@@ -3342,7 +3342,7 @@ change merges to `dev`; Phase 7 (cutover and cleanup) follows.
 
 ---
 
-## Phase 7 — Sign-off, Cutover, and Cleanup ✅ (Pass 3 breakdown complete, 2026-09-01 — execution not started)
+## Phase 7 — Sign-off, Cutover, and Cleanup ✅ (Pass 3 breakdown complete, 2026-09-01 — execution not started; runs later, once the team decides the CA code is stable)
 
 **Depends on both Phase 6's gate and Phase M's sign-off gate** — cutover assumes the new
 implementation works end-to-end _and_ the real data behind it is already validated, not that
@@ -3407,6 +3407,9 @@ final check that the old routes are actually gone, not just deprecated in docs.
 
 ### ⬜ 7d — Dead Code Removal
 
+> **Note (2026-12-18):** Only the HE parts of `models/event.ts` can be removed: the DE model
+> functions live there until DE/DR 9b.
+
 **Branch:** `feature/ca-he-dead-code-cleanup`
 
 **Scope:**
@@ -3442,6 +3445,10 @@ removed files); `yarn test:run2` green (confirms no other test depended on them)
 ---
 
 ### ⬜ 7e — Schema Cleanup (drops deferred under Invariant 2) + `hazardousEventTable` Relocation
+
+> **Note (2026-12-18):** Do not drop `hazardous_event.hip_*` (or the HIP crosswalk) while DE/DR,
+> the content pickers and analytics still read them — they stay on those columns by decision
+> (DE/DR non-goal; analytics out of scope).
 
 **Branch:** `feature/ca-he-schema-cleanup`
 

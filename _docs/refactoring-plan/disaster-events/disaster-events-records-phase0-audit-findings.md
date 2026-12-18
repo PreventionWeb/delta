@@ -51,7 +51,7 @@ Paths are under `tests/integration-realdb/routes/` unless shown otherwise.
 
 - **The 37 real-DB failures were drift, not gaps:** fixtures defaulting to `published` against the
   edit lock (15), tenant mismatches now 403 rather than 401 (5), `formSave` turning the update 404
-  into a generic form error (6, **DEF-081**) and settings/assets drift (11).
+  into a generic form error (6, **DEF-047**) and settings/assets drift (11).
 - **The early security track was dropped** (decision 7): its targets were already fixed on `dev`.
 - **Cost totals and the lock rule** got exact-value pins (`cost-totals.test.ts`,
   `tests/unit/frontend/user/canEditDataCollectionRecord.test.ts`).
