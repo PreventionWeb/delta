@@ -343,7 +343,7 @@ category presence outside any transaction), human-effects config.
 **0e — Cost projection (rest):** 0-early item 4 already pins sector-relation create / update / delete,
 damages create / update and the stale totals after damages / disruption delete (DEF-071). Remaining:
 DR create, DR update (it recalculates, `models/disaster_record.ts`), re-link / unlink (DEF-072), DR
-delete, disruption update (DEF-070); draft records counted (DEF-073). Losses never affect the totals
+delete (DEF-070), disruption update; draft records counted (DEF-073). Losses never affect the totals
 (the calculator reads damages, disruption and sector relations only); pin that.
 
 **0f — CSV, API and cross-cutting:** DE / DR CSV import upsert matches import ids within the session
@@ -428,6 +428,18 @@ Findings from 0d to record there:
   other DR child route returns 404.
 - **Shared test cleanup gap:** `deleteDisasterRecordChildren` doesn't delete `noneco_losses`,
   `human_dsg` or the five human-effects data tables.
+
+Findings from 0e to record there:
+
+- **DR create never recalculates:** a newly linked record only reaches the event's totals when
+  something later changes on it or its children.
+- **The calculator has no tenant filter:** a record of another tenant pointing at the event would be
+  counted. The models refuse such a link, so it is not reachable through them today.
+- **For the register review:** disruption update does recalculate (the 0e bullet once mislabelled it
+  DEF-070, which is "DR delete does not recalculate", confirmed); DEF-072's "(DR form, DE form and
+  API)" overstates the API, which cannot unlink, only move a record to another event.
+- **The calculator's comment is wrong:** it says `Number()` "produces NaN"; it returns 0, so no totals
+  are affected.
 
 **Files touched:** new test files beside the existing ones under
 `tests/integration-realdb/routes/{disaster-event,disaster-record}/`, `tests/integration/db/models/`,
