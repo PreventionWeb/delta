@@ -9,6 +9,15 @@ import {
 } from "react-router";
 import { dr } from "~/db.server";
 import { apiKeyTable } from "~/drizzle/schema/apiKeyTable";
+import { assetTable } from "~/drizzle/schema/assetTable";
+import { damagesTable } from "~/drizzle/schema/damagesTable";
+import { disruptionTable } from "~/drizzle/schema/disruptionTable";
+import { hipClusterTable } from "~/drizzle/schema/hipClusterTable";
+import { hipHazardTable } from "~/drizzle/schema/hipHazardTable";
+import { hipTypeTable } from "~/drizzle/schema/hipTypeTable";
+import { humanCategoryPresenceTable } from "~/drizzle/schema/humanCategoryPresenceTable";
+import { lossesTable } from "~/drizzle/schema/lossesTable";
+import { sectorDisasterRecordsRelationTable } from "~/drizzle/schema/sectorDisasterRecordsRelationTable";
 import { assessmentTypeTable } from "~/drizzle/schema/assessmentTypeTable";
 import { declarationStatusTable } from "~/drizzle/schema/declarationStatusTable";
 import { divisionTable } from "~/drizzle/schema/divisionTable";
@@ -161,21 +170,98 @@ export function buildRouteArgs(
 	};
 }
 
+export type DisasterRecordValues = Partial<
+	Omit<
+		typeof disasterRecordsTable.$inferInsert,
+		"id" | "countryAccountsId" | "disasterEventId"
+	>
+>;
+
 export async function insertDisasterRecord(
 	countryAccountId: string,
 	disasterEventId: string | null,
+	values: DisasterRecordValues = {},
 ): Promise<string> {
 	const [row] = await dr
 		.insert(disasterRecordsTable)
 		.values({
-			countryAccountsId: countryAccountId,
-			disasterEventId,
 			approvalStatus: "draft",
 			startDate: "2023-01-01",
 			endDate: "2023-01-02",
+			...values,
+			countryAccountsId: countryAccountId,
+			disasterEventId,
 		})
 		.returning({ id: disasterRecordsTable.id });
 	return row.id;
+}
+
+export async function readDisasterRecord(id: string) {
+	const [row] = await dr
+		.select()
+		.from(disasterRecordsTable)
+		.where(eq(disasterRecordsTable.id, id));
+	return row;
+}
+
+// None of these FKs to disaster_records cascade; assets go last (damages reference them).
+export async function deleteDisasterRecordChildren(
+	countryAccountIds: string[],
+) {
+	if (countryAccountIds.length === 0) return;
+	const records = dr
+		.select({ id: disasterRecordsTable.id })
+		.from(disasterRecordsTable)
+		.where(inArray(disasterRecordsTable.countryAccountsId, countryAccountIds));
+	await dr.delete(damagesTable).where(inArray(damagesTable.recordId, records));
+	await dr.delete(lossesTable).where(inArray(lossesTable.recordId, records));
+	await dr
+		.delete(disruptionTable)
+		.where(inArray(disruptionTable.recordId, records));
+	await dr
+		.delete(sectorDisasterRecordsRelationTable)
+		.where(
+			inArray(sectorDisasterRecordsRelationTable.disasterRecordId, records),
+		);
+	await dr
+		.delete(humanCategoryPresenceTable)
+		.where(inArray(humanCategoryPresenceTable.recordId, records));
+	await dr
+		.delete(assetTable)
+		.where(inArray(assetTable.countryAccountsId, countryAccountIds));
+}
+
+export type HipTriplet = {
+	typeId: string;
+	clusterId: string;
+	hazardId: string;
+};
+
+export async function insertHipTriplet(): Promise<HipTriplet> {
+	const suffix = randomUUID().slice(0, 8);
+	const ids = {
+		typeId: `de-char-type-${suffix}`,
+		clusterId: `de-char-cluster-${suffix}`,
+		hazardId: `de-char-hazard-${suffix}`,
+	};
+	await dr.insert(hipTypeTable).values({ id: ids.typeId, name: { en: "T" } });
+	await dr
+		.insert(hipClusterTable)
+		.values({ id: ids.clusterId, typeId: ids.typeId, name: { en: "C" } });
+	await dr.insert(hipHazardTable).values({
+		id: ids.hazardId,
+		clusterId: ids.clusterId,
+		name: { en: "H" },
+		description: { en: "H" },
+	});
+	return ids;
+}
+
+// Run after the rows referencing these HIP ids are gone.
+export async function deleteHipTriplet(ids: HipTriplet) {
+	await dr.delete(hipHazardTable).where(eq(hipHazardTable.id, ids.hazardId));
+	await dr.delete(hipClusterTable).where(eq(hipClusterTable.id, ids.clusterId));
+	await dr.delete(hipTypeTable).where(eq(hipTypeTable.id, ids.typeId));
 }
 
 export function buildFormArgs(
@@ -366,6 +452,7 @@ export async function deleteRealAuthFixtures(
 	}
 	await deleteDisasterEventsByCountryAccounts(tenantIds, extraEventIds);
 	if (tenantIds.length > 0) {
+		await deleteDisasterRecordChildren(tenantIds);
 		await dr
 			.delete(disasterRecordsTable)
 			.where(inArray(disasterRecordsTable.countryAccountsId, tenantIds));
