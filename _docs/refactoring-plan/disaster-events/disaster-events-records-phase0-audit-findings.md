@@ -37,6 +37,7 @@ production code.
 | G22 approval actions need only `EditData`                                   | Open                                                   | `disaster-record/approval-workflow.test.ts`                                                                                                                                                               |
 | G23 `approvalStatus` is a plain field (form, API, CSV)                      | Open                                                   | `disaster-record/approval-status-field.test.ts`                                                                                                                                                           |
 | G24 DR delete ignores the role / status delete rule                         | Open                                                   | `disaster-record/dr-delete.test.ts`                                                                                                                                                                       |
+| G25 DR save accepts another tenant's division ids                           | Open (fixed in 4d)                                     | `disaster-record/dr-division-tenant.test.ts`                                                                                                                                                              |
 | §10.2 / §10.3 breakdown export and lists                                    | Fixed (`bfd39fad`)                                     | PGlite `tenant-and-projection-boundaries.test.ts`; `api/list-tenant-scoping.test.ts`                                                                                                                      |
 | §10.5 id-only `disasterEventById` and updaters                              | Open (structural; callers check the tenant afterwards) | not pinned on its own                                                                                                                                                                                     |
 | §10.6 CSV import-id lookup across tenants                                   | Fixed (`2c1e359a`)                                     | `disaster-event/csv-import-tenant.test.ts`                                                                                                                                                                |
@@ -147,6 +148,28 @@ API.
   API, CSV and the API upsert's update branch; that branch also writes no audit row.
 - **Other:** HE's `countReferencingDisasterEvents` counts every tenant's events; the analytics page
   returns 403 for another tenant's event while the sector analytics route returns 404.
+
+## 0g gate — picker modals and file routes
+
+The coverage gate found seven DE edit picker modals, the DE temp viewer and both pre-upload routes
+without tests; they are now pinned (`disaster-event/picker-modals.test.ts`, `file-routes.test.ts`,
+`disaster-record/file-pre-upload.test.ts`).
+
+- **Pickers are tenant-scoped and read-only:** every candidate list and search shows only the
+  session tenant's events, records and divisions; the five modal actions only search and write
+  nothing. Every modal needs `EditData`; the temp viewer needs `ViewData` and is never public.
+- **The parent event in the URL is never checked:** another tenant's id, an unknown id or a locked
+  id all return the session tenant's list. Read-only, so low risk.
+- **G25 — DR save accepts another tenant's division ids (confirmed in scope 2026-12-18; fixed in 4d, closes at 7c/7d/7e):** the DR save checks only that
+  each division id exists (`app/backend.server/models/disaster_record.ts`,
+  `inArray(divisionTable.id, …)` with no tenant filter); the DE save drops foreign divisions. The DR
+  records picker then shows the foreign division's name. Pinned by `disaster-record/dr-division-tenant.test.ts`.
+- **G6 in the pickers:** the ancestor and descendant walks stop at another tenant's event, so a cycle
+  through it is still offered. These pins insert the causality rows directly, so they will not flip
+  when 4a-2/7a reject foreign links; that intent must also change the walk or retire them.
+- **Temp files have no owner within a tenant (decided 2026-12-18: fixed in 7f):** a `temp_filename_prev` given as a viewer link deletes
+  any temp file in the tenant's folder, not only the user's own (another tenant's file is not
+  reachable). The bare-filename fallback deletes nothing, so it is effectively dead code.
 
 ---
 

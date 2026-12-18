@@ -216,7 +216,7 @@ All failures are legacy route assertions in 10 files, plus the fully commented-o
 0-early starts by settling each of these 37 against current behaviour (update the test, or flag
 the behaviour), before adding new pins. **Done 2026-12-17** (`d74b5985`): `test:run3` is green.
 
-## Phase 0 — Characterization tests + verification
+## Phase 0 — Characterization tests + verification ✅ (complete 2026-12-18)
 
 Two branches instead of HE's one (decided with the early track, decision 7, and kept after it was
 dropped):
@@ -229,7 +229,7 @@ dropped):
 Test tiers as named in `.github/copilot-instructions.md`: unit + PGlite integration (`yarn test:run2`),
 real-DB integration (`yarn test:run3`), E2E (`yarn test:e2e`). No new `node:test` files.
 
-### ⬜ 0-early — Legacy real-DB failures + revised pins
+### ✅ 0-early — Legacy real-DB failures + revised pins
 
 **Branch:** `test/de-dr-characterization-early` (from `dev`). Merges before 0a–0g.
 
@@ -275,7 +275,7 @@ got an `it.todo` pointing to 0a.
 
 **Test tier:** real-DB integration + unit.
 
-### ⬜ 0a–0g — Remaining characterization
+### ✅ 0a–0g — Remaining characterization
 
 **Branch:** `test/de-dr-characterization` (from `dev`, after 0-early merges). One branch, one commit
 per track (HE Phase 0 precedent). Items already pinned by 0-early are skipped. **Revised 2026-12-18**
@@ -467,6 +467,10 @@ Findings from 0f to record there:
 **Test tier:** real-DB integration (routes), PGlite integration (models / services), unit.
 
 🏁 **Gate:** every row in the coverage table below has a pinning test or an explicit "not testable, why".
+**Gate passed (2026-12-18):** every user operation in the coverage table names its pinning tests,
+and every security item its pins (findings doc). `yarn test:run3` 72 files / 616 tests,
+`yarn test:run2` 326 files / 5772 tests (+1 todo), all green. Findings, decisions and the register
+review: `disaster-events-records-phase0-audit-findings.md`.
 0-early's own gate: Step 1 done and items 1–6 above pinned and green on `dev`.
 
 ---
@@ -842,6 +846,8 @@ DeleteDisasterEvent at the edge.
 **Files:** `application/use-cases/DeleteDisasterEvent.ts` + tests · **Tier:** unit + PGlite.
 
 ### 🔷 4d — Create / Update / Link DisasterRecord
+
+> **Phase 0 decision (2026-12-18):** 4d also fixes **G25**: the DR save must accept only the session tenant's division ids (today it checks only that they exist). Closes at 7c, 7d and 7e.
 
 **Branch:** `feature/ca-de-create-update-record` · **Depends on:** 3b, 3d, 5b, 5b-2
 
@@ -1423,7 +1429,7 @@ Export: column set and order unchanged.
 
 ### 🔷 7f — File viewer, temp viewer, pre-upload and legacy picker
 
-> **Phase 0 decision (2026-12-18):** also fix anonymous access to draft-event attachments: the viewer must check the owning record is published before serving a file to an anonymous visitor (0f finding).
+> **Phase 0 decision (2026-12-18):** also fix anonymous access to draft-event attachments: the viewer must check the owning record is published before serving a file to an anonymous visitor (0f finding). Also give temp files an owner: today a `temp_filename_prev` passed as a viewer link deletes any temp file in the tenant's folder, not only the user's own (0g finding).
 
 **Branch:** `feature/ca-de-files-picker` · **Depends on:** 5d
 
@@ -1539,36 +1545,38 @@ Phase 2 and Phase M: empty (no schema change, no backfill).
 ## Coverage table
 
 Every item maps to at least one phase; none may be left unmapped. Phase 0 characterizes all of them
-first.
+first. The Phase 0 gate (0g) adds where each user operation is pinned; test paths are under
+`tests/integration-realdb/routes/` unless marked PGlite (`tests/integration/routes/`). Security items
+and their pinning tests are listed in `disaster-events-records-phase0-audit-findings.md`.
 
 ### User operations (from the inventory)
 
-| Operation                                                                         | Phase             |
-| --------------------------------------------------------------------------------- | ----------------- |
-| DE list / detail                                                                  | 4b, 7b, 8         |
-| DE create / edit (compose: sub-entities, attachments, links, causality, DR links) | 4a-1..4a-3, 7a, 8 |
-| DE linked-event / linked-record / area / footprint picker modals                  | 4a-2, 5c, 7a      |
-| DE delete                                                                         | 4c, 7b            |
-| DE approval action                                                                | 4f, 7g            |
-| DE CSV import / export                                                            | 7e                |
-| DE JSON API (list/add/update/upsert/fields) + sub-resource APIs                   | 7d, 6g–6i         |
-| DE file viewer / temp viewer / pre-upload, legacy picker                          | 7f                |
-| DR list / detail                                                                  | 4e, 7c, 8         |
-| DR create / edit (+ event link, JSONB attachments)                                | 4d, 7c, 8         |
-| DR delete                                                                         | 4e, 7c            |
-| DR approval action                                                                | 4f, 7g            |
-| DR CSV import / export, JSON API                                                  | 7d, 7e            |
-| Child JSON readers: damage, losses, disruption lists                              | 6b-1              |
-| Child JSON readers: noneco, human-effects                                         | 6e, 6f            |
-| Spatial footprint GeoJSON API                                                     | 7d                |
-| DR content picker (DE / sector / category)                                        | 7c                |
-| Sector relations: delete                                                          | 6a-1              |
-| Sector relations: create / edit / upsert (web + API)                              | 6a-2              |
-| Damages / losses / disruption: list, CSV export                                   | 6b-1              |
-| Damages / losses / disruption: view, edit, delete, CSV import, API writes         | 6b-2, 6c, 6d      |
-| Non-economic losses (create / edit / delete)                                      | 6e                |
-| Human effects (load / save / clear / delete-all / CSV), config                    | 6f-1, 6f-2        |
-| Analytics pages (`analytics+/disaster-events*`)                                   | Non-goal          |
+| Operation                                                                         | Phase             | Pinned by (Phase 0)                                                                                                                                                                         |
+| --------------------------------------------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DE list / detail                                                                  | 4b, 7b, 8         | `disaster-event/{list,detail-access,$id}`                                                                                                                                                   |
+| DE create / edit (compose: sub-entities, attachments, links, causality, DR links) | 4a-1..4a-3, 7a, 8 | `disaster-event/{create-update,edit-action-compose,edit-action-attachments,edit-action-lock,de-causality-tenant,legacy-parent-tenant,edit.$id}`                                             |
+| DE linked-event / linked-record / area / footprint picker modals                  | 4a-2, 5c, 7a      | `disaster-event/picker-modals` (0g gate)                                                                                                                                                    |
+| DE delete                                                                         | 4c, 7b            | `disaster-event/delete.$id`                                                                                                                                                                 |
+| DE approval action                                                                | 4f, 7g            | `disaster-record/approval-workflow` (DE detail action, approved-record rule)                                                                                                                |
+| DE CSV import / export                                                            | 7e                | `disaster-event/{csv-import-tenant,legacy-parent-tenant,cross-cutting-0f}`                                                                                                                  |
+| DE JSON API (list/add/update/upsert/fields) + sub-resource APIs                   | 7d, 6g–6i         | `disaster-event/{sub-resource-api,sub-resource-api-by-id,legacy-parent-tenant,cross-cutting-0f}`, `api/de-dr-api-tenant`; `fields`: not testable (static field definitions, no tenant data) |
+| DE file viewer / temp viewer / pre-upload, legacy picker                          | 7f                | `disaster-event/{cross-cutting-0f,file-routes}`, `disaster-record/file-pre-upload` (0g gate); legacy picker: `tests/dom/disaster-event-picker.dom.test.tsx`                                 |
+| DR list / detail                                                                  | 4e, 7c, 8         | `disaster-record/{main/$id,main/_index,public-visibility}`                                                                                                                                  |
+| DR create / edit (+ event link, JSONB attachments)                                | 4d, 7c, 8         | `disaster-record/{dr-create-update,dr-edit-action,main/edit.$id}`                                                                                                                           |
+| DR delete                                                                         | 4e, 7c            | `disaster-record/{dr-delete,main/delete.$id}`                                                                                                                                               |
+| DR approval action                                                                | 4f, 7g            | `disaster-record/{approval-workflow,approval-status-field}`                                                                                                                                 |
+| DR CSV import / export, JSON API                                                  | 7d, 7e            | `disaster-event/csv-import-tenant` (DE + DR), `api/de-dr-api-tenant`                                                                                                                        |
+| Child JSON readers: damage, losses, disruption lists                              | 6b-1              | `api/list-tenant-scoping`; PGlite `tenant-and-projection-boundaries`                                                                                                                        |
+| Child JSON readers: noneco, human-effects                                         | 6e, 6f            | `disaster-record/{noneco-losses,human-effects-characterization}`                                                                                                                            |
+| Spatial footprint GeoJSON API                                                     | 7d                | `api/spatial-footprint-geojson`                                                                                                                                                             |
+| DR content picker (DE / sector / category)                                        | 7c                | PGlite `tenant-and-projection-boundaries`                                                                                                                                                   |
+| Sector relations: delete                                                          | 6a-1              | `disaster-record/sector-relations/delete`; PGlite `tenant-and-projection-boundaries`                                                                                                        |
+| Sector relations: create / edit / upsert (web + API)                              | 6a-2              | `disaster-record/cost-totals` (web form + API); PGlite `tenant-and-projection-boundaries`                                                                                                   |
+| Damages / losses / disruption: list, CSV export                                   | 6b-1              | `disaster-record/damages/csv-export` and the `_index` tests; PGlite `tenant-and-projection-boundaries`                                                                                      |
+| Damages / losses / disruption: view, edit, delete, CSV import, API writes         | 6b-2, 6c, 6d      | `disaster-record/{damages,losses,disruptions}/*`, `damages/edit-lock`, `disaster-record/cost-projection`; PGlite `tenant-and-projection-boundaries`                                         |
+| Non-economic losses (create / edit / delete)                                      | 6e                | `disaster-record/noneco-losses`                                                                                                                                                             |
+| Human effects (load / save / clear / delete-all / CSV), config                    | 6f-1, 6f-2        | `disaster-record/human-effects/*`, `disaster-record/{human-effects-characterization,human-effects-config}`                                                                                  |
+| Analytics pages (`analytics+/disaster-events*`)                                   | Non-goal          | Non-goal; visibility and tenant checks pinned in `disaster-event/cross-cutting-0f`                                                                                                          |
 
 ### Security items (must-fix scope)
 
@@ -1595,6 +1603,7 @@ repointed route ships a fix). For an item already fixed on `dev`, the slice keep
 | G22   | 4f       | 7g                                                    | Open                                        |
 | G23   | 4a-1, 4d | 7a, 7c, 7d, 7e                                        | Open (confirmed)                            |
 | G24   | 4e       | 7c, 7d                                                | Open                                        |
+| G25   | 4d       | 7c, 7d, 7e                                            | Open (found 2026-12-18)                     |
 
 ### Register rows
 
