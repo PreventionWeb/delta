@@ -297,7 +297,8 @@ and nothing tests the DE/DR edit actions (POST), DR↔DE re-link, the DR API or 
   row stays (DEF-075); no approval guard (DEF-077); an event named as another's legacy parent fails
   on the no-action FK with a generic 500 (DEF-076, verify). Child tables cascade, incl.
   `event_causality`.
-- Detail: public users need a published record and still get 401 without a session tenant cookie;
+- Detail: public users need a published record; without a session tenant cookie the route redirects
+  (302) to `select-instance` (0a: the 401 branch is only reachable with auth stubbed);
   child reads are by DE id after the tenant check. List: login + `ViewDisasterEvents`; users without
   `EditDisasterEvent` see only validated/published; tenant-scoped pagination; filters
   (name, organization, status, HIP, my records, pending my action).
@@ -468,7 +469,7 @@ Findings from 0f to record there:
 
 🏁 **Gate:** every row in the coverage table below has a pinning test or an explicit "not testable, why".
 **Gate passed (2026-12-18):** every user operation in the coverage table names its pinning tests,
-and every security item its pins (findings doc). `yarn test:run3` 72 files / 616 tests,
+and every security item its pins (findings doc). `yarn test:run3` 74 files / 645 tests (after the independent review),
 `yarn test:run2` 326 files / 5772 tests (+1 todo), all green. Findings, decisions and the register
 review: `disaster-events-records-phase0-audit-findings.md`.
 0-early's own gate: Step 1 done and items 1–6 above pinned and green on `dev`.
@@ -1435,8 +1436,8 @@ Export: column set and order unchanged.
 
 ```
 For disaster-event+ and disaster-record+ {file-viewer, file-temp-viewer, file-pre-upload}.tsx and
-disaster-event+/picker.tsx: remove the `const debug = true` logging of session / tenant data
-(§10.8); serve files through IAttachmentStoragePort with the tenant and owning record checked
+disaster-event+/picker.tsx: confirm no session / tenant data is logged (the `const debug = true`
+logging was already removed by `182494ff`, §10.8); serve files through IAttachmentStoragePort with the tenant and owning record checked
 (follow HE 6i's attachment serving); picker.tsx posts to the app's own origin instead of "*"
 (§10.8). No visible change for legitimate users.
 ```
@@ -1607,26 +1608,27 @@ repointed route ships a fix). For an item already fixed on `dev`, the slice keep
 
 ### Register rows
 
-| Row          | Phase / disposition                                            |
-| ------------ | -------------------------------------------------------------- |
-| DEF-001      | 9b (dead `models/event/`)                                      |
-| DEF-011      | Non-goal (no schema change)                                    |
-| DEF-013      | Non-goal (deferred schema option)                              |
-| DEF-032      | 5a                                                             |
-| DEF-046      | 4a-2, 5c (= G6)                                                |
-| DEF-047      | 4a-2 + 7a for DE; 6b-2, 6c, 6d, 7c for DR (`formSave` defects) |
-| DEF-048      | 4a-1                                                           |
-| DEF-049      | Not in scope: DE/DR keep legacy approval columns (decision 6)  |
-| DEF-052      | Not in scope: DE/DR keep legacy approval columns (decision 6)  |
-| DEF-055      | Non-goal (legacy HIP columns kept)                             |
-| DEF-062      | 8 (app-wide focus ring)                                        |
-| DEF-068      | Not DE/DR (HE UI); Phase 8 follows the same design system      |
-| DEF-069      | 4e, 7c (one transaction)                                       |
-| DEF-070..073 | Preserved; 9c                                                  |
-| DEF-074      | 4a-1 (root), 6g–6i (sub-entities); closes at 7a                |
-| DEF-075..077 | Preserved; 9c                                                  |
-| DEF-078      | 6f-1 (one transaction)                                         |
-| DEF-079      | Preserved; 9c                                                  |
+| Row          | Phase / disposition                                                     |
+| ------------ | ----------------------------------------------------------------------- |
+| DEF-001      | 9b (dead `models/event/`)                                               |
+| DEF-011      | Non-goal (no schema change)                                             |
+| DEF-013      | Non-goal (deferred schema option)                                       |
+| DEF-032      | 5a                                                                      |
+| DEF-046      | 4a-2, 5c (= G6)                                                         |
+| DEF-047      | 4a-2 + 7a for DE; 6b-2, 6c, 6d, 7c for DR (`formSave` defects)          |
+| DEF-048      | 4a-1                                                                    |
+| DEF-049      | Not in scope: DE/DR keep legacy approval columns (decision 6)           |
+| DEF-052      | Not in scope: DE/DR keep legacy approval columns (decision 6)           |
+| DEF-055      | Non-goal (legacy HIP columns kept)                                      |
+| DEF-062      | 8 (app-wide focus ring)                                                 |
+| DEF-068      | Not DE/DR (HE UI); Phase 8 follows the same design system               |
+| DEF-069      | 4e, 7c (one transaction)                                                |
+| DEF-070..073 | Preserved; 9c                                                           |
+| DEF-074      | 4a-1 (root), 6g–6i (sub-entities); closes at 7a                         |
+| DEF-075..077 | Preserved; 9c                                                           |
+| DEF-078      | 6f-1 (one transaction)                                                  |
+| DEF-079      | Preserved; 9c                                                           |
+| DEF-082      | 7a (DE omitted-field wipe); 7c also fixes the DR attachments-field wipe |
 
 ### Aggregates (from the ER map)
 
