@@ -411,6 +411,24 @@ Findings from 0c to record there:
 - **`postProcess` creates an empty `disaster-record/<id>/` upload folder on every save,** even with
   no attachments.
 
+Findings from 0d to record there:
+
+- **Non-economic losses lock is web-only (G15):** the web routes refuse locked records, but the API
+  add, update and upsert write to them.
+- **Non-economic-losses GET delete (G14):** an unknown or foreign row id throws "Id is invalid" (500),
+  so the route's `else → 404` branch is unreachable.
+- **Human-effects presence flag is always `true` after a save that changes data:** the loop reads
+  array rows by field name and never finds a value; its comment says the opposite.
+- **Schema drift:** `categories.name_old` is NOT NULL in the database but absent from the Drizzle
+  schema (migration `20260109060059`, drop commented out), so a Drizzle insert into `categories`
+  fails.
+- **Two existing human-effects save tests test nothing** (`human-effects/save.test.ts` "should handle
+  updates" / "should handle deletes" send `data: {}`).
+- **Status codes differ:** the human-effects `_index` loader returns 401 for a foreign record; every
+  other DR child route returns 404.
+- **Shared test cleanup gap:** `deleteDisasterRecordChildren` doesn't delete `noneco_losses`,
+  `human_dsg` or the five human-effects data tables.
+
 **Files touched:** new test files beside the existing ones under
 `tests/integration-realdb/routes/{disaster-event,disaster-record}/`, `tests/integration/db/models/`,
 `tests/unit/services/`. No production code. (The commented-out DE delete test was replaced in 0a.)
@@ -1228,7 +1246,7 @@ EditHumanEffectsCustomDsg at the edge, unchanged).
 displaced, human_category_presence) with Load / Save / Clear / DeleteAll use cases and CSV import /
 export; repoint edit-sub.$disRecId+/human-effects+/{_index,load,save,clear,delete-all-data,
 csv-import,csv-export} and api+/human-effects+/{list,save,clear,category-presence-save}. Every write:
-loadWritableParentRecord (G15; save has no record-tenant check today beyond row ids). DeleteAll
+loadWritableParentRecord (G15; save already refuses another tenant's record with 404, per 0d). DeleteAll
 runs in ONE transaction and stops on the first failure (DEF-078 fixed: today one transaction per
 table, failures ignored, category presence outside any transaction). Removes the inverted
 model -> handler import (models/disaster_record.ts:29) because 4e's record delete calls the
