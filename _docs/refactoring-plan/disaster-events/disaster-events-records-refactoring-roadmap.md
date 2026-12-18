@@ -278,7 +278,9 @@ got an `it.todo` pointing to 0a.
 ### ⬜ 0a–0g — Remaining characterization
 
 **Branch:** `test/de-dr-characterization` (from `dev`, after 0-early merges). One branch, one commit
-per track (HE Phase 0 precedent). Items already pinned by 0-early are skipped. Existing coverage is
+per track (HE Phase 0 precedent). Items already pinned by 0-early are skipped. **Revised 2026-12-18**
+against the 2026-12-17 audit (status column in the bounded-context doc): gaps already fixed on `dev`
+are pinned as their fixed behaviour, gaps still open as current behaviour, labelled insecure. Existing coverage is
 thin: `tests/integration-realdb/routes/disaster-event/delete.$id.test.ts` is entirely commented out,
 and nothing tests the DE/DR edit actions (POST), DR↔DE re-link, the DR API or CSV tenant behaviour.
 
@@ -289,7 +291,7 @@ and nothing tests the DE/DR edit actions (POST), DR↔DE re-link, the DR API or 
   tenant; `oldValues` in the audit row is only `{id}`. The API update path writes no audit row.
 - HE link: a foreign-tenant HE is refused (pinned already by DEF-004 tests; keep).
 - Legacy parent `disaster_event.disaster_event_id` accepts another tenant's event via form, API and
-  CSV (**G7, verify**).
+  CSV (**G7**, confirmed open by the audit; pin as current, labelled insecure).
 - Delete (`DeleteDisasterEvent` permission): one transaction removes validation assignment and
   rejection rows, unlinks this tenant's DRs, deletes the DE; files removed after commit; the `event`
   row stays (DEF-075); no approval guard (DEF-077); an event named as another's legacy parent fails
@@ -329,25 +331,31 @@ and nothing tests the DE/DR edit actions (POST), DR↔DE re-link, the DR API or 
   detail-page `processApprovalStatusActionService`: **no role check** (G22, below); DE validate/publish
   needs an approved same-tenant DR (two copies of the rule); DR last-approved guard on status change;
   return with an empty comment changes the status and then fails.
-- `approvalStatus` is a plain field in `fieldsDefCommon` / `fieldsDefApi` (G23, verify).
+- `approvalStatus` is a plain field in `fieldsDefCommon` / `fieldsDefApi` (**G23**, confirmed open: the
+  web form only stops a data-collector setting `published`; the JSON API and CSV have no guard).
 
 **0d — Remaining DR children:** non-economic losses (incl. G14 GET delete), human effects
 (load / save / clear / delete-all; DEF-078 per-table transactions and ignored `{ok:false}`;
 category presence outside any transaction), human-effects config.
 
-**0e — Cost projection (rest):** DR create, DR update with re-link / unlink, DR delete, losses,
-disruption, breakdown deletes (DEF-070..072); draft records counted (DEF-073).
+**0e — Cost projection (rest):** 0-early item 4 already pins sector-relation create / update / delete,
+damages create / update and the stale totals after damages / disruption delete (DEF-071). Remaining:
+DR create, DR update (it recalculates, `models/disaster_record.ts`), re-link / unlink (DEF-072), DR
+delete, disruption update (DEF-070); draft records counted (DEF-073). Losses never affect the totals
+(the calculator reads damages, disruption and sector relations only); pin that.
 
-**0f — CSV, API and cross-cutting:** DE / DR CSV import upsert matches import ids across tenants
-(§10.6, confirmed: `csv_import.ts:129` passes the non-tenant lookup into the tenant slot); create via
-CSV takes the tenant from the file's `countryAccountsId` column (**G21, verify**); DR API add / update
-/ upsert / delete; `api+/spatial-footprint-geojson.ts` (no tenant filter, reads a dropped column —
+**0f — CSV, API and cross-cutting:** DE / DR CSV import upsert matches import ids within the session
+tenant only (§10.6, fixed `2c1e359a`; pin the fix); CSV create takes the tenant from the session, not
+the file's `countryAccountsId` column (G21, fixed `2c1e359a`; pin the fix); DR API add / update /
+upsert / delete; `api+/spatial-footprint-geojson.ts` (no tenant filter, reads a dropped column —
 verify it is dead); `countryAccountService` clone / delete; analytics reads; HE's
-`countReferencingDisasterEvents`; file viewer / picker (§10.8).
+`countReferencingDisasterEvents`; file viewer (debug logging removed, `182494ff`) and the legacy
+picker's `postMessage(…, "*")` (§10.8, still open; pin as current).
 
-**0g — Verify and synthesise:** G7, G21, G23, DEF-076, §10.3 losses/disruption create, §10.7 (only
-published records visible publicly, never drafts), dead `models/event/` (DEF-001) and legacy
-`DisasterEventForm` function, dead `spatial-footprint-geojson.ts`. Findings doc like HE's
+**0g — Verify and synthesise:** DEF-076, §10.7 (only published records visible publicly, never
+drafts), dead `models/event/` (DEF-001) and legacy `DisasterEventForm` function, dead
+`spatial-footprint-geojson.ts`. G7, G21, G23 and G18 (losses / disruption create) were settled by the
+2026-12-17 audit. Findings doc like HE's
 `hazardous-events-phase0-audit-findings.md`.
 
 **Files touched:** new test files beside the existing ones under
@@ -1457,28 +1465,28 @@ first.
 ### Security items (must-fix scope)
 
 "Built in" is where the fix is coded; "closes at" is where it reaches production (decision 4: only a
-repointed route ships a fix).
+repointed route ships a fix). For an item already fixed on `dev`, the slice keeps the fix.
 
-| Item         | Built in         | Closes at                                             |
-| ------------ | ---------------- | ----------------------------------------------------- |
-| G6           | 4a-2, 5c         | 7a (DE edit), 7d, 7e                                  |
-| G7           | 0g verify → 4a-1 | 7a, 7d, 7e                                            |
-| G13          | 6a-1             | 6a-1                                                  |
-| G14          | 6a-1, 6e         | 6a-1, 6e                                              |
-| G15          | 3c               | 6a-1, 6a-2, 6b-2, 6c–6i, 7a (DE edit), 7c, 7d         |
-| G18          | 3c               | 6b-2, 6c, 6d                                          |
-| G19          | 3c               | 6a-2                                                  |
-| G20          | 3c               | 6a-2                                                  |
-| §10.2        | 6b-1             | 6b-1                                                  |
-| §10.3        | 3c               | 6b-1                                                  |
-| §10.5        | 4b, 4f           | 7b, 7c, 7g                                            |
-| §10.6        | 0g verify → 7e   | 7e                                                    |
-| §10.7        | n/a              | Not a gap: intended (published records may be public) |
-| §10.8        | 7f               | 7f                                                    |
-| G21 (verify) | 4a-1, 4d         | 7e (CSV), 7d (API)                                    |
-| G22          | 4f               | 7g                                                    |
-| G23 (verify) | 4a-1, 4d         | 7a, 7c, 7d, 7e                                        |
-| G24          | 4e               | 7c, 7d                                                |
+| Item  | Built in | Closes at                                             | Status (2026-12-17 audit)                   |
+| ----- | -------- | ----------------------------------------------------- | ------------------------------------------- |
+| G6    | 4a-2, 5c | 7a (DE edit), 7d, 7e                                  | Open                                        |
+| G7    | 4a-1     | 7a, 7d, 7e                                            | Open (confirmed)                            |
+| G13   | 6a-1     | 6a-1                                                  | Fixed `782d6246`                            |
+| G14   | 6a-1, 6e | 6a-1, 6e                                              | Sector delete fixed `782d6246`; noneco open |
+| G15   | 3c       | 6a-1, 6a-2, 6b-2, 6c–6i, 7a (DE edit), 7c, 7d         | Open                                        |
+| G18   | 3c       | 6b-2, 6c, 6d                                          | Fixed `2c1e359a`/`782d6246`                 |
+| G19   | 3c       | 6a-2                                                  | Fixed `782d6246`                            |
+| G20   | 3c       | 6a-2                                                  | Fixed `782d6246`                            |
+| §10.2 | 6b-1     | 6b-1                                                  | Fixed `bfd39fad`                            |
+| §10.3 | 3c       | 6b-1                                                  | Fixed `bfd39fad`                            |
+| §10.5 | 4b, 4f   | 7b, 7c, 7g                                            | Open (structural)                           |
+| §10.6 | 7e       | 7e                                                    | Fixed `2c1e359a`                            |
+| §10.7 | n/a      | Not a gap: intended (published records may be public) | n/a                                         |
+| §10.8 | 7f       | 7f                                                    | Debug fixed `182494ff`; `postMessage` open  |
+| G21   | 4a-1, 4d | 7e (CSV), 7d (API)                                    | Fixed `2c1e359a`                            |
+| G22   | 4f       | 7g                                                    | Open                                        |
+| G23   | 4a-1, 4d | 7a, 7c, 7d, 7e                                        | Open (confirmed)                            |
+| G24   | 4e       | 7c, 7d                                                | Open                                        |
 
 ### Register rows
 
