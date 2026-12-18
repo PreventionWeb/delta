@@ -1289,6 +1289,8 @@ DEF-078.
 
 ### 🔷 6g — Assessment · 🔷 6h — Declaration · 🔷 6i — Response (DE sub-entities)
 
+> **Phase 0 decision (2026-12-18):** 6g also fixes the assessment-sector replace data loss: validate sector ids first and replace in one transaction (0b finding).
+
 **Branches:** `feature/ca-de-assessments`, `feature/ca-de-declarations`, `feature/ca-de-responses` ·
 **Depend on:** 3a, 3c, 5a. 6g also adds `loadReadableParentEvent` / `loadWritableParentEvent` next to
 3c's record functions (same rules: event in the tenant via `IDisasterEventRepository`, approval lock
@@ -1384,6 +1386,8 @@ handlers/disaster_record.ts.
 
 ### 🔷 7d — DE and DR JSON APIs
 
+> **Phase 0 decision (2026-12-18):** also fix `api+/spatial-footprint-geojson.ts`, which fails on every call (`column "spatial_footprint" does not exist`) and breaks the map viewer's lazy loader (0f finding).
+
 **Branch:** `feature/ca-de-json-apis` · **Depends on:** 4a-1, 4d, 4e, 6a-2
 
 ```
@@ -1418,6 +1422,8 @@ Export: column set and order unchanged.
 **Tier:** real-DB (0f flipped) · **Closes:** §10.6, G21, G23, G15 (CSV).
 
 ### 🔷 7f — File viewer, temp viewer, pre-upload and legacy picker
+
+> **Phase 0 decision (2026-12-18):** also fix anonymous access to draft-event attachments: the viewer must check the owning record is published before serving a file to an anonymous visitor (0f finding).
 
 **Branch:** `feature/ca-de-files-picker` · **Depends on:** 5d
 
