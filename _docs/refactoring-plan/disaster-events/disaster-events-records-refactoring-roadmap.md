@@ -349,8 +349,8 @@ delete (DEF-070), disruption update; draft records counted (DEF-073). Losses nev
 **0f — CSV, API and cross-cutting:** DE / DR CSV import upsert matches import ids within the session
 tenant only (§10.6, fixed `2c1e359a`; pin the fix); CSV create takes the tenant from the session, not
 the file's `countryAccountsId` column (G21, fixed `2c1e359a`; pin the fix); DR API add / update /
-upsert / delete; `api+/spatial-footprint-geojson.ts` (no tenant filter, reads a dropped column —
-verify it is dead); `countryAccountService` clone / delete; analytics reads; HE's
+upsert / delete; `api+/spatial-footprint-geojson.ts` (0f: not dead and tenant-scoped, but every
+complete request fails on a dropped column — see the 0g findings); `countryAccountService` clone / delete; analytics reads; HE's
 `countReferencingDisasterEvents`; file viewer (debug logging removed, `182494ff`) and the legacy
 picker's `postMessage(…, "*")` (§10.8, still open; pin as current). Carried over from 0a: an API or CSV
 DE update that sends no footprint (the web/model update deletes the existing geometry), and the
@@ -358,8 +358,7 @@ audit row on the API upsert's update branch (it calls `disasterEventUpdate`, not
 function).
 
 **0g — Verify and synthesise:** DEF-076, §10.7 (only published records visible publicly, never
-drafts), dead `models/event/` (DEF-001) and legacy `DisasterEventForm` function, dead
-`spatial-footprint-geojson.ts`. G7, G21, G23 and G18 (losses / disruption create) were settled by the
+drafts), dead `models/event/` (DEF-001) and legacy `DisasterEventForm` function. G7, G21, G23 and G18 (losses / disruption create) were settled by the
 2026-12-17 audit. Findings doc like HE's `hazardous-events-phase0-audit-findings.md`. Findings from
 0a to record there:
 
@@ -440,6 +439,26 @@ Findings from 0e to record there:
   API)" overstates the API, which cannot unlink, only move a record to another event.
 - **The calculator's comment is wrong:** it says `Number()` "produces NaN"; it returns 0, so no totals
   are affected.
+
+Findings from 0f to record there:
+
+- **Live bug: the spatial-footprint map loader fails on every call.** `api+/spatial-footprint-geojson.ts`
+  is called by `app/components/SpatialFootprintsMapViewer.tsx` (lazy loader) and filters by tenant,
+  but every complete request fails with `column "spatial_footprint" does not exist` (500). The PGlite
+  cross-tenant pin for it in `tenant-and-projection-boundaries.test.ts` passes only because the
+  PGlite test schema likely still has the dropped column (unverified).
+- **§10.7: public analytics counts validated records**, not only published ones (drafts excluded).
+- **Draft-event attachments are readable anonymously** on public tenants: the DE file viewer serves
+  any file in the tenant's folder to an anonymous visitor who knows the file name, with no check of
+  the owning event's status.
+- **Tenant clone is partial:** it copies events, records, record links and disruptions, but not a
+  DE's responses, geometry, assessments, declarations or divisions.
+- **Tenant delete leaves shared `event` rows behind** (like DEF-075), and fails on the FK if another
+  tenant's record links to one of its events (same root as the 0a cross-tenant finding).
+- **DE footprint wipe also applies through the API, CSV and the API upsert's update branch**; that
+  branch also writes no audit row.
+- **Status codes differ:** the analytics page returns 403 for another tenant's event; the sector
+  analytics route returns 404.
 
 **Files touched:** new test files beside the existing ones under
 `tests/integration-realdb/routes/{disaster-event,disaster-record}/`, `tests/integration/db/models/`,
