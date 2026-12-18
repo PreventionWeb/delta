@@ -397,6 +397,20 @@ Findings from 0b to record there:
 - **The three nested attachment modules (responses, assessments, declarations) are near-identical
   copies.**
 
+Findings from 0c to record there:
+
+- **Approval role checks differ by path (G22):** `submit-publish` through the edit form is admin-only
+  (role read from the DB); the detail-page action has no role check at all.
+- **API delete has no role at all:** any key of the tenant deletes a published record (G24); the web
+  route at least needs `EditData`.
+- **A data-collector setting `published` gets a 500:** the check throws a raw `Error` before the
+  save, not a form error (G23).
+- **A DR save without the attachments field overwrites the JSONB `attachments` with `[]`** (the
+  DEF-082 pattern on DR).
+- **DR validation has no linked-event rule:** only the DE side checks for an approved record.
+- **`postProcess` creates an empty `disaster-record/<id>/` upload folder on every save,** even with
+  no attachments.
+
 **Files touched:** new test files beside the existing ones under
 `tests/integration-realdb/routes/{disaster-event,disaster-record}/`, `tests/integration/db/models/`,
 `tests/unit/services/`. No production code. (The commented-out DE delete test was replaced in 0a.)
