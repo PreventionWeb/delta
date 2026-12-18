@@ -316,6 +316,8 @@ and nothing tests the DE/DR edit actions (POST), DR↔DE re-link, the DR API or 
   the new event's costs.
 - JSON sub-resource APIs (assessments, declarations, responses, attachments): parent tenant check via
   `existsByIdAndCountryAccountsId`; attachment API deletes the file before the row, no transaction.
+- Carried over from 0a (needs lookup-table or division fixtures): the save's division-row rewrite,
+  and the cascade of response, assessment, declaration and division rows when a DE is deleted.
 
 **0c — DR core + approval** (`models/disaster_record.ts`; `disaster-record+/{edit.$id,delete.$id,$id}.tsx`;
 `services/*`)
@@ -350,17 +352,30 @@ the file's `countryAccountsId` column (G21, fixed `2c1e359a`; pin the fix); DR A
 upsert / delete; `api+/spatial-footprint-geojson.ts` (no tenant filter, reads a dropped column —
 verify it is dead); `countryAccountService` clone / delete; analytics reads; HE's
 `countReferencingDisasterEvents`; file viewer (debug logging removed, `182494ff`) and the legacy
-picker's `postMessage(…, "*")` (§10.8, still open; pin as current).
+picker's `postMessage(…, "*")` (§10.8, still open; pin as current). Carried over from 0a: an API or CSV
+DE update that sends no footprint (the web/model update deletes the existing geometry), and the
+audit row on the API upsert's update branch (it calls `disasterEventUpdate`, not the update route's
+function).
 
 **0g — Verify and synthesise:** DEF-076, §10.7 (only published records visible publicly, never
 drafts), dead `models/event/` (DEF-001) and legacy `DisasterEventForm` function, dead
 `spatial-footprint-geojson.ts`. G7, G21, G23 and G18 (losses / disruption create) were settled by the
-2026-12-17 audit. Findings doc like HE's
-`hazardous-events-phase0-audit-findings.md`.
+2026-12-17 audit. Findings doc like HE's `hazardous-events-phase0-audit-findings.md`. Findings from
+0a to record there:
+
+- **Test setup:** importing `tests/integration-realdb/test-helpers.ts` turns on its pass-through auth
+  and `logAudit` mocks for the whole test file, even without `setupSessionMocks`. Existing route tests
+  that import it never exercise the real permission and tenant checks (e.g. `$id.test.ts`'s 401 test
+  only reaches the loader's own branch). The 0a files use their own mock-free fixtures.
+- **DE delete with another tenant's record linked:** the delete unlinks only this tenant's records,
+  so a linked record from another tenant blocks it on the FK (same failure as DEF-076).
+- **Dead or duplicate DE code:** `disasterEventDelete` in `models/event.ts` has no callers (and would
+  delete the `event` row); `models/event/disaster_event_create_update.ts` is a diverging copy
+  (DEF-001).
 
 **Files touched:** new test files beside the existing ones under
 `tests/integration-realdb/routes/{disaster-event,disaster-record}/`, `tests/integration/db/models/`,
-`tests/unit/services/`; re-enable or replace the commented-out DE delete test. No production code.
+`tests/unit/services/`. No production code. (The commented-out DE delete test was replaced in 0a.)
 
 **Test tier:** real-DB integration (routes), PGlite integration (models / services), unit.
 
