@@ -241,7 +241,7 @@ describe("DE file routes", () => {
 			).toBe(false);
 		});
 
-		it("temp_filename_prev deletes the session tenant's temp file named by a viewer link's ?name=, whoever uploaded it (current behaviour: temp files have no per-user owner); a bare name deletes nothing", async () => {
+		it("temp_filename_prev deletes the session tenant's temp file named by a viewer link's ?name=, whoever uploaded it, and a bare name deletes nothing (insecure, current behaviour: temp files have no per-user owner; fixed by 7f)", async () => {
 			writeTemp(testIds.countryAccountId, "bare.pdf");
 			writeTemp(testIds.countryAccountId, "someone-else.pdf");
 

@@ -276,7 +276,7 @@ test.describe("he-preview list Delete row action (6l)", () => {
 		await expect(rowFor(page, events.cancelled.name)).toBeVisible();
 	});
 
-	test("a disaster-event-referenced delete shows the DISASTER_EVENT error toast and keeps the row (DEF-003 delete-guard)", async ({
+	test("a disaster-event-referenced delete shows the DISASTER_EVENT error toast and keeps the row (delete-guard variant)", async ({
 		page,
 	}) => {
 		await openList(page);

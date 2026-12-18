@@ -102,7 +102,7 @@ describe("DR approvalStatus as a plain field (G23)", () => {
 	});
 
 	describe("web form", () => {
-		it("a data-collector can create a record as validated (insecure, current behaviour; G23, fixed by 4a-1/7c)", async () => {
+		it("a data-collector can create a record as validated (insecure, current behaviour; G23, fixed by 4d/7c)", async () => {
 			await asRole("data-collector");
 
 			const response = await formCreate("validated");
@@ -122,7 +122,7 @@ describe("DR approvalStatus as a plain field (G23)", () => {
 		});
 
 		it.each(["data-validator", "admin"])(
-			"a %s can create a record as published directly (insecure, current behaviour; G23, fixed by 4a-1/7c)",
+			"a %s can create a record as published directly (insecure, current behaviour; G23, fixed by 4d/7c)",
 			async (role) => {
 				await asRole(role);
 
@@ -136,7 +136,7 @@ describe("DR approvalStatus as a plain field (G23)", () => {
 	});
 
 	describe("JSON API (no role exists for an API key)", () => {
-		it("add stores published (insecure, current behaviour; G23, fixed by 4a-1/7d)", async () => {
+		it("add stores published (insecure, current behaviour; G23, fixed by 4d/7d)", async () => {
 			const secret = await createApiKey(
 				testIds.countryAccountId,
 				testIds.userId,
@@ -159,7 +159,7 @@ describe("DR approvalStatus as a plain field (G23)", () => {
 			);
 		});
 
-		it("update moves a draft record to published (insecure, current behaviour; G23, fixed by 4a-1/7d)", async () => {
+		it("update moves a draft record to published (insecure, current behaviour; G23, fixed by 4d/7d)", async () => {
 			const id = await insertDisasterRecord(testIds.countryAccountId, null);
 			const secret = await createApiKey(
 				testIds.countryAccountId,
@@ -178,7 +178,7 @@ describe("DR approvalStatus as a plain field (G23)", () => {
 		});
 	});
 
-	it("CSV create lets a data-collector import published records (insecure, current behaviour; G23, fixed by 4a-1/7e)", async () => {
+	it("CSV create lets a data-collector import published records (insecure, current behaviour; G23, fixed by 4d/7e)", async () => {
 		await asRole("data-collector");
 		const csv = [
 			"primaryDataSource,originatorRecorderInst,approvalStatus",

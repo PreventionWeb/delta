@@ -11,10 +11,12 @@ import {
 	insertDisasterRecord,
 	mockRealAuthSession,
 	newRealAuthIds,
+	readDisasterEvent,
 	uploadTenantRoot,
 } from "./characterization-helpers";
 import { createTestHazardousEvent } from "./test-helpers";
 import { dr } from "~/db.server";
+import { disasterEventAttachmentTable } from "~/drizzle/schema/disasterEventAttachmentTable";
 import { humanCategoryPresenceTable } from "~/drizzle/schema/humanCategoryPresenceTable";
 import { DrizzleHazardousEventRepository } from "~/domains/hazardous-events/infrastructure/DrizzleHazardousEventRepository.server";
 import { loader as analyticsLoader } from "~/routes/$lang+/analytics+/disaster-events";
@@ -75,6 +77,8 @@ describe("0f cross-cutting: analytics, file viewers, HE reference count", () => 
 	});
 
 	afterEach(async () => {
+		// Console spies only: the session mocks are vi.fn and re-stubbed in beforeEach.
+		vi.restoreAllMocks();
 		fs.rmSync(uploadTenantRoot(testIds.countryAccountId), {
 			recursive: true,
 			force: true,
@@ -100,21 +104,17 @@ describe("0f cross-cutting: analytics, file viewers, HE reference count", () => 
 			const foreign = await insertDisasterEvent(otherTenant.countryAccountId, {
 				approvalStatus: "published",
 			});
-			const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+			vi.spyOn(console, "log").mockImplementation(() => {});
 
 			await expect(analytics(foreign)).rejects.toMatchObject({ status: 403 });
-			consoleLog.mockRestore();
 		});
 
 		it("an unknown event id returns (not throws) a 404", async () => {
-			const consoleError = vi
-				.spyOn(console, "error")
-				.mockImplementation(() => {});
+			vi.spyOn(console, "error").mockImplementation(() => {});
 
 			const response = (await analytics(randomUUID())) as Response;
 
 			expect(response.status).toBe(404);
-			consoleError.mockRestore();
 		});
 
 		it("a public viewer of a published event sees counts and deaths from validated and published records, never drafts", async () => {
@@ -181,7 +181,6 @@ describe("0f cross-cutting: analytics, file viewers, HE reference count", () => 
 			expect(response.headers.get("Content-Type")).toBe("application/pdf");
 			for (const spy of spies) {
 				expect(spy).not.toHaveBeenCalled();
-				spy.mockRestore();
 			}
 		});
 
@@ -198,11 +197,24 @@ describe("0f cross-cutting: analytics, file viewers, HE reference count", () => 
 			).toBe(400);
 		});
 
-		it("DE: an anonymous viewer of a public tenant gets any file in the tenant's folder, with no check of the owning event's status (current behaviour)", async () => {
-			writeUpload(testIds.countryAccountId, "disaster-event/draft-event.pdf");
+		it("DE: an anonymous viewer of a public tenant gets a draft event's attachment, with no check of the owning event's status (insecure, current behaviour; fixed by 7f)", async () => {
+			const draft = await insertDisasterEvent(testIds.countryAccountId);
+			const fileKey = `/uploads/tenant-${testIds.countryAccountId}/disaster-event/${draft}/draft-event.pdf`;
+			writeUpload(
+				testIds.countryAccountId,
+				`disaster-event/${draft}/draft-event.pdf`,
+			);
+			await dr.insert(disasterEventAttachmentTable).values({
+				disasterEventId: draft,
+				fileKey,
+				fileName: "draft-event.pdf",
+				fileType: "application/pdf",
+				fileSize: 26,
+			});
 			await asPublic();
 
-			expect((await deFile("draft-event.pdf")).status).toBe(200);
+			expect((await readDisasterEvent(draft)).approvalStatus).toBe("draft");
+			expect((await deFile(fileKey)).status).toBe(200);
 		});
 
 		it("DR: an unknown loc is 400; loc=record serves the tenant's file; another tenant's file is 404", async () => {

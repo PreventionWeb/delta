@@ -6,6 +6,7 @@ import {
 	beforeEach,
 	afterEach,
 	vi,
+	type MockInstance,
 } from "vitest";
 import { randomUUID } from "crypto";
 import { eq, inArray } from "drizzle-orm";
@@ -349,6 +350,13 @@ describe("DR non-economic losses (0d)", () => {
 	});
 
 	describe("GET delete (delete.ts; G14)", () => {
+		let consoleError: MockInstance | undefined;
+
+		afterEach(() => {
+			consoleError?.mockRestore();
+			consoleError = undefined;
+		});
+
 		it("a plain GET deletes the row and redirects (insecure, current behaviour; G14, fixed by 6e)", async () => {
 			const rowId = await insertNoneco(recordId, categoryId);
 
@@ -366,16 +374,13 @@ describe("DR non-economic losses (0d)", () => {
 			vi.mocked(nonecoLossesDeleteById).mockRejectedValueOnce(
 				new Error("delete failed"),
 			);
-			const consoleError = vi
-				.spyOn(console, "error")
-				.mockImplementation(() => {});
+			consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 
 			const response = (await getDelete(recordId, rowId)) as Response;
 
 			expect(response.status).toBe(302);
 			expect(consoleError).toHaveBeenCalled();
 			expect(await readNoneco(rowId)).toBeDefined();
-			consoleError.mockRestore();
 		});
 
 		it("an unknown id or another tenant's row id throws 'Id is invalid' (500); the 404 branch for a missing row is unreachable", async () => {
