@@ -373,6 +373,30 @@ drafts), dead `models/event/` (DEF-001) and legacy `DisasterEventForm` function,
   delete the `event` row); `models/event/disaster_event_create_update.ts` is a diverging copy
   (DEF-001).
 
+**Register review (decided 2026-12-18):** 0g also reviews every row of the
+[deferred-items register](../deferred-items-register.md) against today's code. Fixed rows are deleted
+(closing means deletion); each open row gets a named DE/DR intent after Phase 0, another domain's
+owner, or "backlog, no plan". Read-only table first, reviewed with the user, then one docs commit.
+
+Findings from 0b to record there:
+
+- **An omitted field wipes data (DEF-082):** the DE edit action reads every sub-entity and link field
+  with a `"[]"` default, so a request that leaves out the declarations, responses, assessments,
+  record-link or causal-link fields deletes those rows. Only links and attachments survive.
+- **G6 extended:** a cycle through another tenant's event is accepted, because the cycle check only
+  looks at this tenant's events.
+- **One foreign DR fails the whole save** ("Failed to link disaster record …"), rather than being
+  skipped.
+- **Unlinking a record leaves the event's totals stale** (another form of DEF-072).
+- **GET lists of responses, assessments and declarations for a foreign event return 200 with `[]`**;
+  only the DE attachments list returns 404.
+- **Deleting a response, assessment or declaration leaves its attachment files on disk:** the
+  attachment rows cascade, but nothing removes the files.
+- **Replacing assessment sectors with an unknown sector id loses data:** the PUT deletes the existing
+  sectors, then fails on the FK with a raw error; with no transaction, the old sectors stay deleted.
+- **The three nested attachment modules (responses, assessments, declarations) are near-identical
+  copies.**
+
 **Files touched:** new test files beside the existing ones under
 `tests/integration-realdb/routes/{disaster-event,disaster-record}/`, `tests/integration/db/models/`,
 `tests/unit/services/`. No production code. (The commented-out DE delete test was replaced in 0a.)
