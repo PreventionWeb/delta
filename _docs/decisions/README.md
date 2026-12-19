@@ -59,3 +59,4 @@ Related ADRs, external standards, or documentation.
 | [ADR-007](ADR-007-success-response-shape.md)              | Success Response Shape — Plain Resource, No Envelope                      | Proposed |
 | [ADR-008](ADR-008-user-content-not-translated.md)         | User-Generated Content Is Not Translated                                  | Proposed |
 | [ADR-009](ADR-009-clean-architecture-module-structure.md) | Clean Architecture Module Structure — Context-First, Layers Nested Inside | Proposed |
+| [ADR-010](ADR-010-super-admin-bounded-context.md)         | Super Admin Bounded Context — Platform Operator Isolation                 | Proposed |
