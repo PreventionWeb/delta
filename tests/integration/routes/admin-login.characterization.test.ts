@@ -283,7 +283,7 @@ describe("admin/login route characterization (baseline before CA migration)", ()
 			expect(JSON.stringify(body)).not.toContain("SSO_AZURE_B2C_TENANT");
 		});
 
-		it("reflects AUTHENTICATION_SUPPORTED combinations and empty-value fallback to form", async () => {
+		it("reflects AUTHENTICATION_SUPPORTED combinations and empty/invalid fallback to form", async () => {
 			setValidEnv({
 				AUTHENTICATION_SUPPORTED: "form,sso_azure_b2c",
 				SSO_AZURE_B2C_TENANT: "tenant",
@@ -321,6 +321,19 @@ describe("admin/login route characterization (baseline before CA migration)", ()
 			expect(body.isFormAuthSupported).toBe(true);
 			expect(body.isSSOAuthSupported).toBe(false);
 			expect(body.hasConfigErrors).toBe(true);
+
+			// Characterization quirk: _configAuthSupported() discards invalid entries and
+			// defaults to ["form"], while validateRequiredEnvVars() only checks emptiness.
+			setValidEnv({
+				AUTHENTICATION_SUPPORTED: "invalid_provider,unknown_mode",
+			});
+			res = (await adminLoginLoader(
+				makeLoaderArgs("http://localhost:3000/en/admin/login"),
+			)) as Response;
+			body = (await res.json()) as Record<string, unknown>;
+			expect(body.isFormAuthSupported).toBe(true);
+			expect(body.isSSOAuthSupported).toBe(false);
+			expect(body.hasConfigErrors).toBe(false);
 		});
 
 		it("falls back to /:lang/admin/country-accounts for unsafe redirectTo values", async () => {
@@ -525,6 +538,28 @@ describe("admin/login route characterization (baseline before CA migration)", ()
 			expect(res.headers.get("Location")).toBe(
 				"/en/admin/fictitious-country-mgmt",
 			);
+		});
+
+		it("rejects unsafe redirectTo URL query values on successful POST login and falls back to /:lang/admin/country-accounts", async () => {
+			const sa = await seedSuperAdmin();
+
+			for (const unsafe of ["https://evil.com", "//evil.com"]) {
+				const { body: loaderBody, cookie } = await issueCsrfFromLoader();
+				const res = (await adminLoginAction(
+					makeActionArgs(
+						`http://localhost:3000/en/admin/login?redirectTo=${encodeURIComponent(unsafe)}`,
+						{
+							email: sa.email,
+							password: sa.password,
+							csrfToken: loaderBody.csrfToken,
+						},
+						{ cookie },
+					),
+				)) as Response;
+
+				expect(res.status).toBe(302);
+				expect(res.headers.get("Location")).toBe("/en/admin/country-accounts");
+			}
 		});
 
 		it("[LEGACY QUIRK — Phase 4a fix] ignores redirectTo when supplied only in FormData", async () => {

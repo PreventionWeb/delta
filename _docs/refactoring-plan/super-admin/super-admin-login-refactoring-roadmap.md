@@ -140,8 +140,8 @@ feature-prototype:
 **Files touched:**
 
 - `tests/integration/routes/admin-login.characterization.test.ts` (new)
-  - `GET /en/admin/login`: authenticated Super Admin redirects to `/en/admin/country-accounts` (or safe `redirectTo`); unauthenticated sets CSRF + `loginOrigin = "admin"` cookie and returns expected flags; missing env vars yield `hasConfigErrors: true` with zero secret/variable-name leakage (complementing `api-access-control.test.ts`); neither `form` nor `sso_azure_b2c` enabled throws; unsafe `redirectTo` (`https://evil.com`, `//evil.com`) falls back to `/${lang}/admin/country-accounts`.
-  - `POST /en/admin/login`: form auth disabled returns 400; missing/mismatched CSRF returns 400; invalid email or wrong password returns 400 with generic credentials error; valid credentials set `__super_admin_session` and redirect (302).
+  - `GET /en/admin/login`: authenticated Super Admin redirects to `/en/admin/country-accounts` (or safe `redirectTo`); unauthenticated sets CSRF + `loginOrigin = "admin"` cookie and returns expected flags; missing env vars yield `hasConfigErrors: true` with zero secret/variable-name leakage (complementing `api-access-control.test.ts`); empty or wholly invalid `AUTHENTICATION_SUPPORTED` falls back to `["form"]` via `config.ts` (empty sets `hasConfigErrors: true`; non-empty wholly invalid leaves `hasConfigErrors: false` — the loader's "no authentication methods" throw is unreachable under current `config.ts`); unsafe `redirectTo` (`https://evil.com`, `//evil.com`) falls back to `/${lang}/admin/country-accounts`.
+  - `POST /en/admin/login`: form auth disabled returns 400; missing/mismatched CSRF returns 400; invalid email or wrong password returns 400 with generic credentials error; valid credentials set `__super_admin_session` and redirect (302); unsafe `redirectTo` query values on POST fall back to `/${lang}/admin/country-accounts`.
   - Tag legacy quirks (e.g., `sessionCookie().getSession()` wiping `__session`, ignored hidden `redirectTo` form input) explicitly so Phase 4a's intentional fixes show clearly in the diff.
 - `tests/e2e/login/admin-login.spec.ts` (new — Playwright, mirroring `tests/e2e/login/login.spec.ts`)
   - Renders `/en/admin/login`, displays error on invalid credentials, logs in a seeded `super_admin_users` account and lands on `/en/admin/country-accounts`, redirects authenticated Super Admin away from `/en/admin/login`, preserves `redirectTo` query flow.
@@ -153,7 +153,7 @@ feature-prototype:
 ### 🏁 Phase 0 Gate
 
 - [ ] `ADR-010` reviewed and signed off by maintainer
-- [ ] `tests/integration/routes/admin-login.characterization.test.ts` and `tests/e2e/login/admin-login.spec.ts` green on `dev`
+- [ ] `tests/integration/routes/admin-login.characterization.test.ts` and `tests/e2e/login/admin-login.spec.ts` green on `feature/926-super-admin-login-refactoring`
 - [ ] Zero production code files modified
 
 ---
