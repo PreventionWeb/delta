@@ -22,10 +22,15 @@ Same conventions as the Notices, Hazardous Events, and Disaster Events roadmaps:
 | ⬜ **Non-OpenSpec task** | Mechanical / docs / characterization-only work against unchanged behavior; create files or run commands directly on its own branch                                                               |
 | 🏁 **Phase gate**        | Explicit "done" criteria before the next phase begins                                                                                                                                            |
 
-Each OpenSpec Intent lives on its own branch and its own PR targeting `dev`, kept small enough for one reviewer.
+Each OpenSpec Intent (and non-OpenSpec task) lives on its own small branch and PR targeting the consolidation branch **`feature/926-super-admin-login-refactoring`** (branched from `dev`, tracking parent issue `#926`), kept small enough for one reviewer. Consolidate back into `dev` in two clean waves (or once at completion if preferred):
+
+- **Wave 1 (Phases 0–4):** Backend Clean Architecture, cookie/redirect hardening, and characterization tests (no UI changes).
+- **Wave 2 (Phases 5–6):** React Aria / DELTA Design System v0.7.5 UI, i18n, final cutover, and dead-code cleanup.
+
+Because `design-system-check.yml` and `i18n-key-check.yml` only auto-trigger on PRs targeting `dev` or `main`, run `yarn test:design`, `yarn i18n:check-missing-keys`, and `yarn check:design-system --base feature/926-super-admin-login-refactoring` locally on sub-PRs, and periodically sync `origin/dev` into `feature/926-super-admin-login-refactoring` to avoid drift on shared files (`CoreModule.server.ts`, `DomainError.ts`, `app/design-system/components/index.ts`).
 
 - OpenSpec branch naming: `feature/ca-sa-<intent-slug>`
-- Non-OpenSpec branch naming: `docs/adr-010-super-admin-bounded-context`, `test/ca-sa-admin-login-characterization`, `refactor/ca-sa-login-cleanup`
+- Non-OpenSpec branch naming: `feature/ca-sa-phase0-baseline` (combines `0a` + `0b`), `docs/adr-010-super-admin-bounded-context`, `test/ca-sa-admin-login-characterization`, `refactor/ca-sa-login-cleanup`
 
 ---
 
