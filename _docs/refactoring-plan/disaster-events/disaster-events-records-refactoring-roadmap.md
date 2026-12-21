@@ -541,7 +541,7 @@ Provisional intents:
 
 - 🔷 3a — `DisasterEvent` root entity + repository port (root fields, `*_override` costs, divisions,
   geometry, attachments, links; causal links via the `event-causality` port)
-- 🔷 3b — `DisasterRecord` root entity + repository port, light version (detailed below). Full fields
+- ✅ 3b — `DisasterRecord` root entity + repository port, light version (detailed below). Full fields
   and validation come with 4d
 - 🔷 3c — Parent-record checks: domain approval lock + tenant-scoped parent load + approval-state read
   port (detailed below). Home of the G15 / G18 / §10.3 fixes
@@ -549,7 +549,7 @@ Provisional intents:
   behind an approval-state port with a legacy-column adapter (decision 6)
 - 🔷 3e — Event cost projection port (detailed below)
 
-### 🔷 3b — DisasterRecord root entity + repository port (light)
+### ✅ 3b — DisasterRecord root entity + repository port (light)
 
 **Branch:** `feature/ca-de-disaster-record-entity`
 
@@ -581,6 +581,9 @@ Zero framework dependencies on the entity.
 **Branch:** `feature/ca-de-parent-guard`
 
 **Depends on:** 3b, 0-early item 5 (the parity table).
+
+**From 3b:** both parent-record functions need an optional `tx`, passed on to `findById`, so a child
+use case can load the parent inside its own transaction.
 
 **Research (2026-11-30) — where each check belongs.** Today's single check
 (`requireDisasterRecordAccess` → `canEditDataCollectionRecord(role, status)`) mixes three different
@@ -680,6 +683,9 @@ Number() line is left for 9b. Use cases call the port inside the same transactio
 **Branch:** `feature/ca-de-disaster-event-entity`
 
 **Depends on:** 1, 0a/0b merged.
+
+**From 3b:** only `create()` follows HE, whose entities have no `rehydrate()`. `rehydrate()` follows 3b:
+it checks structure, not business rules, so older stored rows still load.
 
 **Intent for `/openspec-propose`:**
 
@@ -936,6 +942,10 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 
 **Depends on:** 1, 3b, 3c.
 
+**From 3b:** a malformed id gives `NotFoundError` before any query, as HE's port does. This intent's
+proposal specifies the check. The adapter takes the entity's `tenantId` from the stored row, not from
+the `findById` argument, so a missing tenant filter shows up in tests.
+
 **Intent for `/openspec-propose`:**
 
 ```
@@ -961,7 +971,9 @@ change; Drizzle table imports stay in app/drizzle/schema/ (no table relocation i
 - `app/infrastructure/CoreModule.server.ts` (register the module)
 
 **Test tier:** PGlite integration under `tests/integration/domains/disaster-events/`: same-tenant hit,
-other-tenant and missing id (same `NotFoundError`), approval status read per tenant.
+other-tenant and missing id (same `NotFoundError`), a stored record with no tenant (`NotFoundError`),
+a read through `tx` that sees the transaction's uncommitted change, approval status read per tenant; a
+compile-time check that `findById` cannot be called without `tenantId`.
 
 ### 🔷 5b-2 — Legacy event cost projection adapter
 
