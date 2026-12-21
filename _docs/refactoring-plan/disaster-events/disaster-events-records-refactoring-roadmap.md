@@ -47,8 +47,11 @@ request context, i18n, `domains/shared/attachments/`, `domains/shared/audit-log/
 | 🏁 **Phase gate**        | Explicit "done" criteria before the next phase begins                                                  |
 | 🧱 **Stubbed**           | Not yet detailed — Pass 2 fills it in                                                                  |
 
-Each OpenSpec intent has its own branch and PR to `dev`, small enough for one reviewer (HE lesson: 6d-1
-was too big). Branch naming: `feature/ca-de-<intent-slug>`.
+**Branching (HE's model, from Phase 3 on; decided 2026-12-21).** Each phase has one branch from `dev`,
+`feature/de-ca-phase<N>`. Each intent has its own branch from the phase branch,
+`feature/ca-de-<intent-slug>`, and its PR targets the phase branch, small enough for one reviewer (HE
+lesson: 6d-1 was too big). The phase branch merges to `dev` when the phase is complete, and is kept
+current by rebasing on `dev`, never by merging `dev` into it.
 
 ---
 
@@ -530,7 +533,11 @@ nothing in their workstream depends on DE/DR.
 
 ## Phase 3 — Shared domain core
 
-Layer-phased (decision 1). Provisional intents:
+Layer-phased (decision 1). Order: 3b, 3c, 3e, 3a, 3d. 3a and 3b don't depend on each other; 3b goes
+first because it is small, unblocks 3c (the checks every child slice uses) and settles the entity and
+port conventions before the much larger 3a.
+
+Provisional intents:
 
 - 🔷 3a — `DisasterEvent` root entity + repository port (root fields, `*_override` costs, divisions,
   geometry, attachments, links; causal links via the `event-causality` port)
@@ -555,8 +562,9 @@ rehydrate() factory carrying only what the parent-record checks and the early ch
 tenantId (country_accounts_id) and disasterEventId (nullable). Approval status is NOT a field on
 the entity: it is read through the approval-state port (decision 6), so the entity never holds a
 second copy of it. Define IDisasterRecordRepository in application/ports/ with a single method,
-findByIdInTenant(id, tenantId): returns the record or null, and returns null (never throws) for a
-record that exists in another tenant, so callers cannot tell the two apart. The remaining
+findById(id, tenantId, tx?), following HE's IHazardousEventRepository: returns the record, and throws
+the same NotFoundError whether the id is missing or belongs to another tenant, so callers cannot tell
+the two apart. The remaining
 disaster_records columns, create()/validation, save, list and delete are added by 4d/4e, not here.
 Zero framework dependencies on the entity.
 ```
@@ -580,7 +588,7 @@ concerns, and the guidance places them differently:
 
 | Concern                                                                         | Industry guidance                                                                                                                                                                                                                                                         | HE today                                                                                                                                                  | DE/DR decision                                                                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Tenant ownership** of the parent record (object-level authorization)          | Scope every lookup by object id **and** tenant, on every request, where the resource is loaded, so no entry point (web, API, CSV, jobs) can skip it; a foreign object should look the same as a missing one (OWASP API1 BOLA guidance as summarised by secondary sources) | Use case loads via `repository.findById(id, tenantId)`; miss → `NotFoundError`                                                                            | Same as HE: in the use case, via `IDisasterRecordRepository.findByIdInTenant` → `NotFoundError` (404)                                                                                                                                                      |
+| **Tenant ownership** of the parent record (object-level authorization)          | Scope every lookup by object id **and** tenant, on every request, where the resource is loaded, so no entry point (web, API, CSV, jobs) can skip it; a foreign object should look the same as a missing one (OWASP API1 BOLA guidance as summarised by secondary sources) | Use case loads via `repository.findById(id, tenantId)`; miss → `NotFoundError`                                                                            | Same as HE: in the use case, via `IDisasterRecordRepository.findById` → `NotFoundError` (404)                                                                                                                                                              |
 | **Role permission** ("may this caller edit data at all")                        | Identity and role are application/edge concerns, kept out of the domain model                                                                                                                                                                                             | Presentation guard `requireEditDataPermission` (`roleHasPermission(role, "EditData")`)                                                                    | Same as HE: stays at the edge. Web routes keep `authLoaderWithPerm("EditData")`; the API key's tenant check stays in `apiAuth`                                                                                                                             |
 | **Approval lock** (waiting-for-validation / validated / published can't change) | A state rule about the entity, not about who is asking: belongs with the domain, answered the same for every caller                                                                                                                                                       | `application/editPolicy.ts` `isStatusAwareEditBlocked(role, status)` mixes role and status; moved to the application layer so CSV import shares it (OD-7) | **Approved 2026-12-01 (HE follows via its 6n):** status-only rule in the domain, reusing 6n's `validation-workflow/domain/EditLock.ts` `isEditLocked(status)` via the legacy-to-`Status` mapping; no role input. Enforced in the use case for every caller |
 
@@ -933,7 +941,8 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 ```
 Implement the early-track infrastructure for app/domains/disaster-events/.
 (1) infrastructure/DrizzleDisasterRecordRepository.server.ts implementing IDisasterRecordRepository
-.findByIdInTenant with one query on disaster_records filtered by id AND country_accounts_id.
+.findById with one query on disaster_records filtered by id AND country_accounts_id, throwing
+NotFoundError when no row matches.
 (2) infrastructure/LegacyApprovalStateReader.server.ts implementing IApprovalStateReader from
 disaster_records.approval_status, filtered by tenant (decision 6). (3) Injection tokens next to each
 adapter, following HE's *RepositoryToken.ts pattern. (4) infrastructure/DisasterEventsModule.server.ts
@@ -952,7 +961,7 @@ change; Drizzle table imports stay in app/drizzle/schema/ (no table relocation i
 - `app/infrastructure/CoreModule.server.ts` (register the module)
 
 **Test tier:** PGlite integration under `tests/integration/domains/disaster-events/`: same-tenant hit,
-other-tenant miss (null), missing id (null), approval status read per tenant.
+other-tenant and missing id (same `NotFoundError`), approval status read per tenant.
 
 ### 🔷 5b-2 — Legacy event cost projection adapter
 
