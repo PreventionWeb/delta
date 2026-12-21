@@ -47,7 +47,7 @@ with a structured `ErrorResponse` whose `error.code` is `"FORBIDDEN"` and status
 
 ### Requirement: HE create/edit routes resolve tenant using the same rule as the read-only routes
 
-Both routes SHALL resolve `tenantId` via the HE-local `resolveTenantId` helper (the same one
+Both routes SHALL resolve `tenantId` via the shared `resolveTenantId` helper (the same one
 `hazardous-event-route-adapter` uses), redirecting to `/${lang}/user/select-instance` when no tenant
 can be resolved, before calling any use case.
 

@@ -12,7 +12,7 @@ import { HazardousEventListActions } from "~/domains/hazardous-events/presentati
 import { HazardousEventListHeader } from "~/domains/hazardous-events/presentation/web/HazardousEventListHeader";
 import { parsePagination } from "~/domains/hazardous-events/presentation/web/parsePagination";
 import { parseHazardousEventListFilters } from "~/domains/hazardous-events/presentation/web/parseHazardousEventListFilters";
-import { resolveTenantId } from "~/domains/hazardous-events/presentation/web/resolveTenantId.server";
+import { resolveTenantId } from "~/shared/presentation/resolveTenantId.server";
 import { throwHazardousEventLoaderError } from "~/domains/hazardous-events/presentation/web/throwHazardousEventLoaderError.server";
 import { HazardousEventErrorBoundary } from "~/domains/hazardous-events/presentation/web/HazardousEventErrorBoundary";
 import { requireViewDataPermission } from "~/domains/hazardous-events/presentation/web/requireViewDataPermission.server";

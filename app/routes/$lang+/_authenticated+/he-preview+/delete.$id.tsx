@@ -8,7 +8,7 @@ import { getLanguageAllowDefault } from "~/utils/lang.backend";
 import { getInstance } from "~/middleware/i18next.server";
 import { DomainError } from "~/shared/errors/DomainError";
 import { DeleteHazardousEventUseCase } from "~/domains/hazardous-events/application/use-cases/DeleteHazardousEvent";
-import { resolveTenantId } from "~/domains/hazardous-events/presentation/web/resolveTenantId.server";
+import { resolveTenantId } from "~/shared/presentation/resolveTenantId.server";
 import { requireDeleteRole } from "~/domains/hazardous-events/presentation/web/requestAuthorizationGuards.server";
 import { throwHazardousEventLoaderError } from "~/domains/hazardous-events/presentation/web/throwHazardousEventLoaderError.server";
 import {

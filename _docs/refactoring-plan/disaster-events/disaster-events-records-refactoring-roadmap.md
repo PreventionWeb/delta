@@ -500,7 +500,7 @@ app/domains/disaster-events/
 empty module has nothing to wire, so `DisasterEventsModule` arrives with 5b. DE and DR are not
 registered in `validation-workflow` (decision 6). Independent of Phase 0, so it can run in parallel.
 
-### ⬜ 1b — Lift `resolveTenantId` to `app/shared/`
+### ✅ 1b — Lift `resolveTenantId` to `app/shared/`
 
 **Branch:** `refactor/shared-resolve-tenant-id`
 
