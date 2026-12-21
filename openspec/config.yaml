@@ -104,4 +104,4 @@ rules:
     - "Quality gate 10 of 10: Independent second-opinion review, Claude Code only — its built-in code-review at high effort via a second fresh subagent; other tools use an equivalent platform feature or skip"
     - "If this change adds or modifies any file under app/domains/** that contains real implementation logic (not a type-only interface/port declaration, not a trivial re-export): add a test quality task — invoke test-quality-auditor scoped to the changed files, resolve any real gap found"
     - "After all applicable gates: add a mandatory regression task — yarn test:run2 (full PGlite suite) must pass with no new failures before archiving; pre-existing failures must be confirmed as pre-existing, not assumed"
-    - "Final task after the regression task: run opsx:archive on the same branch before raising the PR."
+    - "Archiving is not a checkbox task: put it as a plain bullet in an untracked `## Workflow follow-up` section at the end of tasks.md. Archive on the same branch, after human approval and before raising the PR."
