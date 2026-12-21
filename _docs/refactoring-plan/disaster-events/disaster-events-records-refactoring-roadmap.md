@@ -478,7 +478,7 @@ review: `disaster-events-records-phase0-audit-findings.md`.
 
 ## Phase 1 — CA scaffold
 
-### ⬜ 1 — Directory scaffold
+### ✅ 1 — Directory scaffold
 
 **Branch:** `feature/ca-de-scaffold`
 
