@@ -16,7 +16,7 @@ import { ProcessWorkflowActionUseCase } from "~/domains/validation-workflow/appl
 import { FindReturnAssigneesUseCase } from "~/domains/validation-workflow/application/use-cases/FindReturnAssignees";
 import { isWorkflowActionAuthorized } from "~/domains/validation-workflow/application/isWorkflowActionAuthorized";
 import { HazardousEventDetailPage } from "~/domains/hazardous-events/presentation/web/HazardousEventDetailPage";
-import { resolveTenantId } from "~/domains/hazardous-events/presentation/web/resolveTenantId.server";
+import { resolveTenantId } from "~/shared/presentation/resolveTenantId.server";
 import { throwHazardousEventLoaderError } from "~/domains/hazardous-events/presentation/web/throwHazardousEventLoaderError.server";
 import { HazardousEventErrorBoundary } from "~/domains/hazardous-events/presentation/web/HazardousEventErrorBoundary";
 import { requireViewDataPermission } from "~/domains/hazardous-events/presentation/web/requireViewDataPermission.server";

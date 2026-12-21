@@ -5,7 +5,7 @@ import { requireUser } from "~/utils/auth";
 import { getInstance } from "~/middleware/i18next.server";
 import { getLanguageAllowDefault } from "~/utils/lang.backend";
 import { ExportHazardousEventsCsvUseCase } from "~/domains/hazardous-events/application/use-cases/ExportHazardousEventsCsv";
-import { resolveTenantId } from "~/domains/hazardous-events/presentation/web/resolveTenantId.server";
+import { resolveTenantId } from "~/shared/presentation/resolveTenantId.server";
 import { requireViewDataPermission } from "~/domains/hazardous-events/presentation/web/requireViewDataPermission.server";
 import { throwHazardousEventLoaderError } from "~/domains/hazardous-events/presentation/web/throwHazardousEventLoaderError.server";
 import {
