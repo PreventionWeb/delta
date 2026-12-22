@@ -87,7 +87,7 @@ current by rebasing on `dev`, never by merging `dev` into it.
    cleared before any Phase 8 UI work starts.
 6. **Approval state stays in the legacy columns, behind a port (decided 2026-11-30).** HE's CA code
    stores approval in `workflow_instance` (validation-workflow), and that needed a Phase M backfill. DE
-   and DR keep their own `approval_status` / submitted / validated / published columns and
+   and DR keep their own `approvalStatus` / submitted / validated / published columns and
    `entity_validation_*`, reached through an approval-state port with a legacy adapter. No backfill, so
    Phase M stays empty. Moving to `workflow_instance` (which pulls in DEF-049 / DEF-052 / DEF-053) is a
    later, separate change: the port makes it an adapter swap.
@@ -543,7 +543,7 @@ Provisional intents:
   geometry, attachments, links; causal links via the `event-causality` port)
 - ✅ 3b — `DisasterRecord` root entity + repository port, light version (detailed below). Full fields
   and validation come with 4d
-- 🔷 3c — Parent-record checks: domain approval lock + tenant-scoped parent load + approval-state read
+- ✅ 3c — Parent-record checks: domain approval lock + tenant-scoped parent load + approval-state read
   port (detailed below). Home of the G15 / G18 / §10.3 fixes
 - 🔷 3d — Approval rules domain services (DE needs an approved DR; last approved DR can't be deleted)
   behind an approval-state port with a legacy-column adapter (decision 6)
@@ -576,7 +576,7 @@ Zero framework dependencies on the entity.
 
 **Test tier:** unit (rehydrate keeps the three fields; empty id / tenant rejected).
 
-### 🔷 3c — Parent-record checks (tenant ownership + approval lock)
+### ✅ 3c — Parent-record checks (tenant ownership + approval lock)
 
 **Branch:** `feature/ca-de-parent-guard`
 
@@ -599,8 +599,10 @@ concerns, and the guidance places them differently:
 before `requireDisasterRecordAccess` runs, and `EditData` is held only by data-collector,
 data-validator and admin (`roles.ts`). For those roles `canEditDataCollectionRecord` reduces to
 "status not locked"; data-viewer, super_admin and no-role callers never pass the `EditData` gate.
-So `EditData && !isEditLocked(status)` equals today's result for every role. The parity test proves
-it over the full role × status table.
+So `EditData && !isEditLocked(status)` equals `EditData && canEditDataCollectionRecord(role, status)`
+for every role. The gate must be on both sides: without it, `canEditDataCollectionRecord` alone is
+true for super_admin and unknown roles on an unlocked record. The parity test proves it over the full
+role × status table.
 
 **Consequence:** the API's status-only lock (decision 8) is no longer a special case. Web and API use
 the same domain rule, and the "actor" union from the earlier draft is dropped.
@@ -618,12 +620,13 @@ validated and published lock; anything else, including unknown values (mapped to
 which matches roles.ts. No role input: role
 permission (EditData) stays at the route edge, as in HE. Child writes and deletes both use this
 rule today, so canDeleteDataCollectionRecord is not ported. Unit test: for every role x status in
-the 0-early parity table, roleHasPermission(role, "EditData") && !isEditLocked(status) equals
-canEditDataCollectionRecord(role, status). (2) application/ports/IApprovalStateReader.ts:
-getRecordApprovalStatus(recordId, tenantId) returning the legacy status string (decision 6: legacy
+the 0-early parity table, roleHasPermission(role, "EditData") && loadWritableParentRecord resolves equals
+roleHasPermission(role, "EditData") && canEditDataCollectionRecord(role, status).
+(2) application/ports/IApprovalStateReader.ts:
+getRecordApprovalStatus(recordId, tenantId, tx?) returning the legacy status string (decision 6: legacy
 columns, read only; writes come with 3d/4f). (3) application/parentRecordAccess.ts, two functions the
 child use cases call, following HE's tenant-scoped-load-in-the-use-case pattern:
-loadReadableParentRecord(recordId, tenantId) and loadWritableParentRecord(recordId, tenantId).
+loadReadableParentRecord(recordId, tenantId, tx?) and loadWritableParentRecord(recordId, tenantId, tx?).
 Missing or other-tenant record -> NotFoundError (today's 404, no tenant leak); locked ->
 AuthorizationError (today's 403, same error type HE uses for its status block). Both return the
 rehydrated DisasterRecord so the caller can check that a child row belongs to it. No presentation
@@ -649,14 +652,14 @@ and `roleHasPermission`).
 [Milan Jovanović — invariants belong in the domain model](https://www.milanjovanovic.tech/blog/what-invariants-are-and-why-a-domain-model-is-the-best-place-to-enforce-them);
 [BOLA — scope every lookup by id and tenant](https://ldamoredev.github.io/cibersecurity-notes/en/cybersecurity/api-security/broken-object-level-authorization.html);
 [Invicti — preventing BOLA in REST APIs](https://www.invicti.com/blog/web-security/how-to-prevent-bola-rest-api);
-OWASP API1:2023 Broken Object Level Authorization (owasp.org/API-Security/editions/2023/en/0xa1-bola/ — to be read directly and quoted in `design.md` before the spec is approved).
+OWASP API1:2023 Broken Object Level Authorization (owasp.org/API-Security/editions/2023/en/0xa1-bola/), read directly and quoted in `ca-de-parent-record-checks` design.md.
 
 ### 🔷 3e — Event cost projection port
 
 **Branch:** `feature/ca-de-cost-projection-port`
 
-**Not on the 6a-1 / 6b-1 path:** the sector-relation delete never recalculates (DEF-071, preserved) and
-CSV export / lists are reads. Needed by 6a-2 and 6b-2.
+**Not on the 6b-1 path:** CSV export / lists are reads. Needed by 6a-1, 6a-2 and 6b-2: the
+sector-relation delete has recalculated since `782d6246`.
 
 **Intent for `/openspec-propose`:**
 
@@ -668,7 +671,8 @@ adapter (5b) wraps the existing updateTotalsUsingDisasterRecordId in
 app/backend.server/models/analytics/disaster-events-cost-calculator.ts unchanged, so the new and
 legacy callers compute identical totals during the transition. This re-homes the 2026-08-21
 cost-rollup proposal as a port only: the calculator itself is not rewritten, its triggers are not
-changed (losses and every delete still don't recalculate: DEF-070..072 preserved), and the dead
+changed (losses and the record, damages and disruption deletes still don't recalculate, an unlink or
+move still leaves the previous event stale: DEF-070..072 preserved), and the dead
 Number() line is left for 9b. Use cases call the port inside the same transaction as their write.
 ```
 
@@ -745,6 +749,9 @@ published by/at AND overwrites validated by/at with the publisher, preserved; re
 needs-revision), plus validation-assignment create/delete and rejection insert, all on the caller's
 transaction and tenant-scoped (today: id-only on the global connection, §10.5).
 ```
+
+**From 3c:** `statusToLegacyApprovalStatus("REJECTED")` returns `""`, which is right for a CSV cell but
+must never be written to the status column: the writer has no REJECTED transition.
 
 **Files touched:**
 
@@ -930,7 +937,7 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 - 🔷 5a — `DrizzleDisasterEventRepository` (+ move `countReferencingDisasterEvents` here from HE, DEF-032)
 - 🔷 5b — `DrizzleDisasterRecordRepository` + approval-state reader + minimal `DisasterEventsModule`
   (detailed below)
-- 🔷 5b-2 — `LegacyEventCostProjectionAdapter` (detailed below; needed by 6a-2 / 6b-2)
+- 🔷 5b-2 — `LegacyEventCostProjectionAdapter` (detailed below; needed by 6a-1 / 6a-2 / 6b-2)
 - 🔷 5c — `event-causality` port extension for DE link listing / sync (CTEs already tenant-scoped;
   `listCurrentDisasterEventLinks` / `createMany` / `deleteById` are not)
 - 🔷 5d — `DisasterEventsModule` wiring completed (unit-of-work, approval-state writes, attachments,
@@ -946,6 +953,10 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 proposal specifies the check. The adapter takes the entity's `tenantId` from the stored row, not from
 the `findById` argument, so a missing tenant filter shows up in tests.
 
+**From 3c:** the approval-state reader rejects with the same `NotFoundError` as `findById` when no row
+matches (never `null` or a default status), takes the optional `tx` and reads through it, and reads the
+column `"approvalStatus"` (camel case, quoted).
+
 **Intent for `/openspec-propose`:**
 
 ```
@@ -954,7 +965,7 @@ Implement the early-track infrastructure for app/domains/disaster-events/.
 .findById with one query on disaster_records filtered by id AND country_accounts_id, throwing
 NotFoundError when no row matches.
 (2) infrastructure/LegacyApprovalStateReader.server.ts implementing IApprovalStateReader from
-disaster_records.approval_status, filtered by tenant (decision 6). (3) Injection tokens next to each
+disaster_records."approvalStatus", filtered by tenant (decision 6). (3) Injection tokens next to each
 adapter, following HE's *RepositoryToken.ts pattern. (4) infrastructure/DisasterEventsModule.server.ts
 providing the two adapters and ITransactionRunner to the child use cases, registered in
 app/infrastructure/CoreModule.server.ts beside HazardousEventsModule. Existing tables only, no schema
@@ -972,14 +983,15 @@ change; Drizzle table imports stay in app/drizzle/schema/ (no table relocation i
 
 **Test tier:** PGlite integration under `tests/integration/domains/disaster-events/`: same-tenant hit,
 other-tenant and missing id (same `NotFoundError`), a stored record with no tenant (`NotFoundError`),
-a read through `tx` that sees the transaction's uncommitted change, approval status read per tenant; a
+a read through `tx` that sees the transaction's uncommitted change, approval status read per tenant and
+returned unchanged, letter case included; a
 compile-time check that `findById` cannot be called without `tenantId`.
 
 ### 🔷 5b-2 — Legacy event cost projection adapter
 
 **Branch:** `feature/ca-de-cost-projection-adapter`
 
-**Depends on:** 3e, 5b.
+**Depends on:** 3e, 5b. 6a-1 also needs this: its delete already recalculates today.
 
 **Intent for `/openspec-propose`:**
 
@@ -1094,23 +1106,24 @@ See decision 7. The slices follow the normal phase order.
 
 **Branch:** `feature/ca-de-sector-relation-delete`
 
-**Depends on:** 0-early, 1b, 3c, 5b.
+**Depends on:** 0-early, 1b, 3c, 3e, 5b, 5b-2.
 
 **Intent for `/openspec-propose`:**
 
 ```
 Replace the server side of app/routes/$lang+/disaster-record+/edit-sec.$disRecId+/delete.ts with a
-DeleteSectorRelation use case in app/domains/disaster-events/. Today the route deletes in a GET
-loader, and deletes damages, losses and disruption rows by sector_id alone, i.e. in every record of
-every tenant (G13), swallowing each step's error (G14). New behaviour: (1) POST action only; GET
-returns 405. (2) The route keeps authLoaderWithPerm("EditData") and takes the tenant from the
+DeleteSectorRelation use case in app/domains/disaster-events/. Since 782d6246 the route already
+deletes in a POST action (GET returns 405), scopes the damages, losses and disruption deletes to the
+record and tenant (G13 fixed) and runs them in one transaction; keep all of that. (1) POST action
+only; GET returns 405. (2) The route keeps authLoaderWithPerm("EditData") and takes the tenant from the
 session; the use case calls loadWritableParentRecord(recordId, tenantId) -> 404 / 403 as today. (3) Load the relation by id AND
 disaster_record_id = recordId; not found -> 404 (today's 401 for a relation of another record
 becomes 404, so no cross-record existence leak). (4) In one ITransactionRunner transaction: delete
 damages, losses and disruption rows WHERE record_id = recordId AND sector_id = relation.sectorId,
 then the relation row. Division and geometry rows go by the existing FK cascades; attachment files
 are not removed (unchanged). (5) Any error rolls the whole delete back and surfaces; nothing is
-swallowed. (6) No cost recalculation, unchanged (DEF-071 preserved). (7) On success redirect to
+swallowed. (6) After the deletes, recalculate the event's costs through
+IEventCostProjection.recalculateForRecord in the same transaction, as today (since 782d6246). (7) On success redirect to
 /disaster-record/edit/:disRecId as today. Ports: ISectorRelationRepository (findInRecord, delete)
 and IBreakdownDeletionPort (deleteByRecordAndSector for the three tables), Drizzle adapters
 registered in DisasterEventsModule. Legacy UI: the delete link at
@@ -1133,8 +1146,8 @@ also loses its only caller and is deleted.
 **Test tier:** unit (use case with fakes); PGlite integration (adapters, rollback on failure);
 real-DB: flip 0-early item 1 — other records' and other tenants' rows survive, GET no longer deletes.
 
-**Security closed:** G13, G14 (sector-relation delete), G15 (delete path). **Preserved:** DEF-071, no
-file cleanup.
+**Security closed:** G13, G14 (sector-relation delete), G15 (delete path). **Preserved:** the
+event-cost recalculation after the delete, no file cleanup.
 
 ### 🔷 6b-1 — Breakdown read side: list, CSV export, API list (§10.2, §10.3)
 
@@ -1194,6 +1207,9 @@ record it in `design.md`.
 **Branch:** `feature/ca-de-sector-relation-writes`
 
 **Depends on:** 6a-1, 5b-2.
+
+**From 3c:** the edit-form loader (`edit-sec.$disRecId+/_index.tsx`) uses `loadWritableParentRecord`,
+because it refuses a locked record on page load today.
 
 **Intent for `/openspec-propose`:**
 
@@ -1279,6 +1295,9 @@ Attachments JSONB and CSV contract unchanged.
 ### 🔷 6e — NonEconomicLoss
 
 **Branch:** `feature/ca-de-noneco-losses` · **Depends on:** 3c, 5b
+
+**From 3c:** the edit-form loader (`non-economic-losses.$id+/_index.tsx`) uses
+`loadWritableParentRecord`, because it refuses a locked record on page load today.
 
 ```
 Add the NonEconomicLoss entity (from models/noneco_losses.ts) and Create / Update / Delete / List
