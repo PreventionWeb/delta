@@ -13,6 +13,7 @@ import {
 	WorkflowInstanceNotFoundError,
 } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import type { Status } from "~/domains/validation-workflow/domain/WorkflowInstance";
+import { legacyApprovalStatusToStatus } from "~/domains/validation-workflow/application/approvalStatusMapping";
 import { EDIT_LOCKED } from "../assertNotEditLocked";
 import { causalConflictKind } from "../causalConflictKind";
 import type { HazardousEventAttachmentInput } from "../dto/HazardousEventAttachmentInput";
@@ -28,7 +29,6 @@ import {
 import { API_IMPORT_ID_CONFLICT } from "../ports/IHazardousEventRepository";
 import type { CreateHazardousEventCommand } from "../use-cases/CreateHazardousEvent";
 import type { UpdateHazardousEventCommand } from "../use-cases/UpdateHazardousEvent";
-import { legacyApprovalStatusToStatus } from "./approvalStatusMapping";
 import { exportRowCells } from "./exportRowCells";
 import {
 	CREATE_PATH_REQUIRED_COLUMNS,

@@ -15,7 +15,7 @@ import {
 import {
 	legacyApprovalStatusToStatus,
 	type ImportableStatus,
-} from "./approvalStatusMapping";
+} from "~/domains/validation-workflow/application/approvalStatusMapping";
 import { stripFormulaGuard } from "./formulaGuard";
 import type { CsvImportMode, MappedColumn } from "./hazardousEventCsvColumns";
 import {
