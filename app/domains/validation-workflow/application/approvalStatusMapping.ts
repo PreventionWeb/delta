@@ -21,14 +21,14 @@ const STATUS_TO_LEGACY: Readonly<Record<Status, string>> = {
 	REJECTED: "",
 };
 
-/** D12, import direction: `null` for a value outside the legacy enum. */
+/** `null` for an unknown value; empty means DRAFT. The match is exact, including letter case. */
 export function legacyApprovalStatusToStatus(
 	value: string,
 ): ImportableStatus | null {
 	return LEGACY_TO_STATUS.get(value) ?? null;
 }
 
-/** D12, export direction: REJECTED is written as an empty cell. */
+/** REJECTED has no legacy value, so it becomes "": valid in a CSV cell, never in a status column. */
 export function statusToLegacyApprovalStatus(status: Status): string {
 	return STATUS_TO_LEGACY[status];
 }
