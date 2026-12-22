@@ -547,7 +547,7 @@ Provisional intents:
   port (detailed below). Home of the G15 / G18 / §10.3 fixes
 - 🔷 3d — Approval rules domain services (DE needs an approved DR; last approved DR can't be deleted)
   behind an approval-state port with a legacy-column adapter (decision 6)
-- 🔷 3e — Event cost projection port (detailed below)
+- ✅ 3e — Event cost projection port (detailed below)
 
 ### ✅ 3b — DisasterRecord root entity + repository port (light)
 
@@ -654,33 +654,36 @@ and `roleHasPermission`).
 [Invicti — preventing BOLA in REST APIs](https://www.invicti.com/blog/web-security/how-to-prevent-bola-rest-api);
 OWASP API1:2023 Broken Object Level Authorization (owasp.org/API-Security/editions/2023/en/0xa1-bola/), read directly and quoted in `ca-de-parent-record-checks` design.md.
 
-### 🔷 3e — Event cost projection port
+### ✅ 3e — Event cost projection port
 
 **Branch:** `feature/ca-de-cost-projection-port`
 
-**Not on the 6b-1 path:** CSV export / lists are reads. Needed by 6a-1, 6a-2 and 6b-2: the
+**Not on the 6b-1 path:** CSV export / lists are reads. Needed by 6a-1, 6a-2, 6b-2, 6d and 4d: the
 sector-relation delete has recalculated since `782d6246`.
 
 **Intent for `/openspec-propose`:**
 
 ```
 Add application/ports/IEventCostProjection.ts with one method,
-recalculateForRecord(tx, disasterRecordId), which recomputes the linked disaster event's *_calc
-cost columns. Tx is a type-only import, same carve-out as ITransactionRunner. The infrastructure
-adapter (5b) wraps the existing updateTotalsUsingDisasterRecordId in
+recalculateForRecord(disasterRecordId, tenantId, tx), which recomputes the linked disaster event's
+*_calc cost columns. Argument rule for DE/DR ports: ids, then tenantId, then tx last; tx? for a
+read that may run alone, tx when the call must be part of a write. Tx is a type-only import, same
+carve-out as ITransactionRunner. The infrastructure adapter (5b-2) wraps the existing
+updateTotalsUsingDisasterRecordId in
 app/backend.server/models/analytics/disaster-events-cost-calculator.ts unchanged, so the new and
 legacy callers compute identical totals during the transition. This re-homes the 2026-08-21
 cost-rollup proposal as a port only: the calculator itself is not rewritten, its triggers are not
-changed (losses and the record, damages and disruption deletes still don't recalculate, an unlink or
-move still leaves the previous event stale: DEF-070..072 preserved), and the dead
-Number() line is left for 9b. Use cases call the port inside the same transaction as their write.
+changed (losses, DR create and delete, damages and disruption deletes still don't recalculate, a
+record's unlink or move to another event still leaves the previous event stale: DEF-070..072
+preserved), and the Number() line, which adds 0, is left for 9b. Use cases call the port inside
+the same transaction as their write.
 ```
 
 **Files touched:**
 
 - `app/domains/disaster-events/application/ports/IEventCostProjection.ts` (new)
 
-**Test tier:** none beyond `tsc`; the adapter is tested in 5b.
+**Test tier:** none beyond `tsc`; the adapter is tested in 5b-2.
 
 ### 🔷 3a — DisasterEvent root entity + repository port
 
@@ -880,8 +883,9 @@ apiImportId) and today's validation (start/end pair and order, HIP triplet compl
 CreateDisasterRecordUseCase, UpdateDisasterRecordUseCase and LinkDisasterRecordUseCase: HIP ids
 looked up as today, the linked event must be in the tenant, footprint rewritten, attachments JSONB
 written inside the transaction with the tenant applied (today after commit, by id only), new
-event's costs recalculated via IEventCostProjection; previous event not recalculated (DEF-072,
-preserved); unlink not guarded (DEF-079, preserved). Tenant only from the command (G21);
+event's costs recalculated via IEventCostProjection on update and link; create does not
+recalculate, as today (decided 2026-12-22); previous event not recalculated (DEF-072, preserved);
+unlink not guarded (DEF-079, preserved). Tenant only from the command (G21);
 approvalStatus not accepted as a field (G23).
 ```
 
@@ -937,7 +941,7 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 - 🔷 5a — `DrizzleDisasterEventRepository` (+ move `countReferencingDisasterEvents` here from HE, DEF-032)
 - 🔷 5b — `DrizzleDisasterRecordRepository` + approval-state reader + minimal `DisasterEventsModule`
   (detailed below)
-- 🔷 5b-2 — `LegacyEventCostProjectionAdapter` (detailed below; needed by 6a-1 / 6a-2 / 6b-2)
+- 🔷 5b-2 — `LegacyEventCostProjectionAdapter` (detailed below; needed by 6a-1 / 6a-2 / 6b-2 / 6d / 4d)
 - 🔷 5c — `event-causality` port extension for DE link listing / sync (CTEs already tenant-scoped;
   `listCurrentDisasterEventLinks` / `createMany` / `deleteById` are not)
 - 🔷 5d — `DisasterEventsModule` wiring completed (unit-of-work, approval-state writes, attachments,
@@ -996,10 +1000,13 @@ compile-time check that `findById` cannot be called without `tenantId`.
 **Intent for `/openspec-propose`:**
 
 ```
-Add infrastructure/LegacyEventCostProjectionAdapter.server.ts implementing IEventCostProjection by
-calling updateTotalsUsingDisasterRecordId(tx, disasterRecordId) from
-disaster-events-cost-calculator.ts with the caller's transaction. Register it with a token in
-DisasterEventsModule. No change to the calculator.
+Add infrastructure/LegacyEventCostProjectionAdapter.server.ts implementing IEventCostProjection.
+Before calling the calculator, read the record by id and tenant through tx with 5b's findById; no
+row -> throw its NotFoundError and write nothing. Otherwise call
+updateTotalsUsingDisasterRecordId(tx, disasterRecordId) from disaster-events-cost-calculator.ts
+with the caller's transaction. The sums stay unfiltered by tenant, and the event's tenant is not
+checked, so totals equal today's. Register it with a token in DisasterEventsModule. No change to
+the calculator.
 ```
 
 **Files touched:**
@@ -1008,7 +1015,18 @@ DisasterEventsModule. No change to the calculator.
 - `app/domains/disaster-events/infrastructure/DisasterEventsModule.server.ts`
 
 **Test tier:** PGlite integration: totals after the adapter call equal totals after a direct legacy
-call on the same data; a rollback of the caller's transaction also rolls back the recalculation.
+call on the same data; a rollback of the caller's transaction also rolls back the recalculation;
+missing, other-tenant and no-tenant records reject with `NotFoundError` and write nothing; an
+unlinked record writes nothing; the totals include a change the caller's `tx` has made but not
+committed; a failed recalculation rejects and rolls back the caller's write; with a record of another
+tenant linked to the event (inserted directly), the sums still include it; a compile-time check that
+`recalculateForRecord` cannot be called without `tenantId` or `tx`.
+
+**Open for this intent's design (from 3e):** (1) A stray `dr` passed as `tx` hangs a PGlite test and in
+production runs outside the save: should the adapter refuse a `tx` that is not a transaction? (2)
+Call `updateTotals(tx, record.disasterEventId)` with the record already read, so a record deleted
+between the two reads cannot produce the calculator's plain `Error`? (3) Inject
+`IDisasterRecordRepository` through its token, not the concrete 5b adapter.
 
 ### 🔷 5a — DisasterEvent repository (+ DEF-032)
 
@@ -1123,7 +1141,8 @@ damages, losses and disruption rows WHERE record_id = recordId AND sector_id = r
 then the relation row. Division and geometry rows go by the existing FK cascades; attachment files
 are not removed (unchanged). (5) Any error rolls the whole delete back and surfaces; nothing is
 swallowed. (6) After the deletes, recalculate the event's costs through
-IEventCostProjection.recalculateForRecord in the same transaction, as today (since 782d6246). (7) On success redirect to
+IEventCostProjection.recalculateForRecord in the same transaction, as today (since 782d6246),
+passing the record id, the session tenant and the transaction. (7) On success redirect to
 /disaster-record/edit/:disRecId as today. Ports: ISectorRelationRepository (findInRecord, delete)
 and IBreakdownDeletionPort (deleteByRecordAndSector for the three tables), Drizzle adapters
 registered in DisasterEventsModule. Legacy UI: the delete link at
@@ -1221,11 +1240,19 @@ Upsert use cases, then repoint the web save (edit-sec.$disRecId+/_index.tsx acti
 upsertRecord on dr with no transaction) and api+/sector-disaster-record-relation+/{add,update,
 upsert,list,fields}. Every write: loadWritableParentRecord on the target record (closes G19: create
 never checked record ownership; closes G20: update's tenant lookup was never awaited), then the
-write and IEventCostProjection.recalculateForRecord in one transaction (web save becomes atomic;
-totals unchanged). apiImportId lookups are tenant-scoped. API writes use the same domain status
-lock (decision 8), so the API now refuses writes to locked records where today it succeeds.
-Field definitions (fieldsDef / fieldsDefApi) stay on the legacy model because they still drive CSV
-and the API docs.
+write and IEventCostProjection.recalculateForRecord in one transaction (totals unchanged). A move
+to another record through the API update and upsert recalculates both records' events today
+(disaster_record__sectors.ts:371-373), so the Update use case and Upsert's update path call the
+port twice; the web save recalculates only the posted record.
+Two concurrent moves between the same two records can deadlock, as today, so the spec must not
+promise that both succeed. Behaviour change: the web save's
+upsertRecord runs the upsert and the recalculation on dr outside any transaction
+(disaster_record__sectors.ts:674-697), and the route swallows any error and redirects as on
+success (edit-sec.$disRecId+/_index.tsx:191). After this slice both run in one transaction and an
+error surfaces; check the web-form pin (cost-totals.test.ts:85) against it. apiImportId lookups
+are tenant-scoped. API writes use the same domain status lock (decision 8), so the API now refuses
+writes to locked records where today it succeeds. Field definitions (fieldsDef / fieldsDefApi) stay
+on the legacy model because they still drive CSV and the API docs.
 ```
 
 **Files touched:**
@@ -1260,7 +1287,10 @@ cases, then repoint edit-sub.$disRecId+/damages+/{edit.$id.tsx, delete.$id.tsx, 
 csv-import.tsx} and api+/damage+/{add,update,upsert}. Every write: loadWritableParentRecord on the
 record (closes G18: damagesCreate never checked that recordId belongs to the session tenant; closes
 G15 for damages). Create and update recalculate costs through IEventCostProjection in the same
-transaction, as today; delete still doesn't (DEF-071 preserved). Attachments: keep the current
+transaction, as today; a move calls the port for both records, as today (damages.ts:819-821).
+Two concurrent moves between the same two records can deadlock, as today, so the spec must not
+promise that both succeed. Damages
+delete still doesn't (DEF-071 preserved). Attachments: keep the current
 ContentRepeaterUploadFile flow and JSONB shape; verify server-side that stored attachment paths
 cannot point outside the record's upload area (no client-supplied paths). CSV import keeps the
 current column contract.
@@ -1285,7 +1315,10 @@ models/<losses | disruption>.ts, Create / Update / Delete / Get use cases, repoi
 edit-sub.$disRecId+/<losses | disruptions>+/{edit.$id.tsx, delete.$id.tsx, $id.tsx, csv-import.tsx}
 and api+/<losses | disruption>+/{add,update,upsert}. Every write: loadWritableParentRecord (G15,
 and G18 if 0g confirms create ignores the tenant). Cost recalculation exactly as today: disruption
-create/update recalculate, losses never does, deletes never do (DEF-071, preserved).
+create/update recalculate, and a disruption move calls the port for both records
+(disruption.ts:621-623).
+Two concurrent moves between the same two records can deadlock, as today, so the spec must not
+promise that both succeed. Losses never does, deletes never do (DEF-071, preserved).
 Attachments JSONB and CSV contract unchanged.
 ```
 
@@ -1541,10 +1574,10 @@ of `models/event.ts` and the legacy `models/event/` folder (DEF-001); the supers
 `models/human_effects/*` **except `fieldsDef*`**, which stay; `handlers/disaster_record.ts`,
 `handlers/human_effects.ts`, `handlers/events/disasterEventLayoutListing.ts`; DE/DR repositories in
 `app/db/queries/` and the DE functions of `eventCausalityRepository.ts`; the near-copy
-`routes/**.server.ts` API files; `services/disaster-event/*`; the 7a switch; the dead `Number()` line
-in the cost calculator; `spatial-footprint-geojson.ts` if not already removed. Shared legacy pieces
-still used by HE's legacy routes (`approvalWorkflowService.ts`, `formSave`, CSV plumbing) are only
-trimmed of their DE/DR branches.
+`routes/**.server.ts` API files; `services/disaster-event/*`; the 7a switch; the `Number()` line
+that adds 0 in the cost calculator; `spatial-footprint-geojson.ts` if not already removed. Shared
+legacy pieces still used by HE's legacy routes (`approvalWorkflowService.ts`, `formSave`, CSV
+plumbing) are only trimmed of their DE/DR branches.
 
 ### ⬜ 9c — Hand-over
 
