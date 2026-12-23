@@ -539,8 +539,8 @@ port conventions before the much larger 3a.
 
 Provisional intents:
 
-- 🔷 3a — `DisasterEvent` root entity + repository port (root fields, `*_override` costs, divisions,
-  geometry, attachments, links; causal links via the `event-causality` port)
+- ✅ 3a — `DisasterEvent` root entity + repository port (root fields, `*_override` costs, divisions,
+  geometry, attachments, links; detailed below). Causal links come with 4a-2 and 5c
 - ✅ 3b — `DisasterRecord` root entity + repository port, light version (detailed below). Full fields
   and validation come with 4d
 - ✅ 3c — Parent-record checks: domain approval lock + tenant-scoped parent load + approval-state read
@@ -685,7 +685,7 @@ the same transaction as their write.
 
 **Test tier:** none beyond `tsc`; the adapter is tested in 5b-2.
 
-### 🔷 3a — DisasterEvent root entity + repository port
+### ✅ 3a — DisasterEvent root entity + repository port
 
 **Branch:** `feature/ca-de-disaster-event-entity`
 
@@ -701,18 +701,25 @@ Create the DisasterEvent aggregate root in app/domains/disaster-events/domain/Di
 following HE's HazardousEvent shape (private constructor, static create() and rehydrate(), zero
 framework dependencies). Fields: id, tenantId, hazardousEventId (nullable), legacy parent
 disasterEventId (nullable), recordingOrganizationId, HIP hazard/cluster/type ids (legacy columns
-kept, decision 3), nationalDisasterId, nameNational, glide, nameGlobalOrRegional, the start/end
-date, date-time and local-date fields, durationDays, official-warning fields, dataSource, the
+kept, decision 3), nationalDisasterId, otherId1-otherId3, nameNational, glide, nameGlobalOrRegional,
+the start/end date, date-time and local-date fields, durationDays, official-warning fields, dataSource, the
 economic and response/humanitarian amounts, the four *_Override cost columns, apiImportId,
 legacyData, created/updated attribution; plus the spatial footprint (divisions + geometries) and
 attachments and links (disaster_event_attachment, disaster_event_link) as parts of the root, since
 the form always saves them together. NOT on the entity: the four *_Calc cost columns (owned by the
-cost projection, 3e) and the approval columns (decision 6: approval-state port). Validation is
-ported from current behaviour only (no new rules). Define IDisasterEventRepository in
-application/ports/ mirroring IHazardousEventRepository: findById(id, tenantId, tx?) throwing
-NotFoundError for missing or other-tenant ids, findAll/countAll (list filters from 0a), insert
-(also writes the empty `event` supertype row, as today), update, delete, findByIdForUpdate,
-findIdByApiImportId(importId, tenantId), findExportRows(tenantId), existsInTenant(id, tenantId).
+cost projection, 3e) and the approval columns (decision 6: approval-state port). One date rule
+(option B, decided 2026-12-22; DEF-086 tracks unifying the format with HE's): the format is DE's
+current one (YYYY, YYYY-MM or YYYY-MM-DD, years 0000-9999, real calendar days only), the order is
+HE's (the start's first day must not be after the end's last day; equal dates pass), and an empty
+date is allowed. create() applies it, rehydrate() never does, and an update applies it only to the
+dates it sets. No other field rule moves into the entity: the rest is per-path parsing, kept by 7a,
+7d and 7e. Define IDisasterEventRepository in application/ports/ with five methods:
+findById(id, tenantId, tx?) throwing NotFoundError for missing or other-tenant ids,
+existsInTenant(id, tenantId, tx?), insert(entity, tx) (also writes the empty `event` supertype row,
+as today), update(entity, parts, tx) and delete(id, tenantId, tx) (keeps the `event` row, DEF-075).
+Moved to the intent that first calls them: findAll/countAll to 4b, findIdByApiImportId to 7d,
+findExportRows and DisasterEventExportRow to 7e, DisasterEventDto to 4a-1, and findByIdForUpdate to
+4a-1 if it locks the row.
 Same-tenant rules for hazardousEventId and the legacy parent are checked by the use cases (4a-1)
 through this port, not by the entity.
 ```
@@ -720,10 +727,11 @@ through this port, not by the entity.
 **Files touched:**
 
 - `app/domains/disaster-events/domain/DisasterEvent.ts` + `.test.ts` (new)
+- `app/domains/disaster-events/domain/DisasterEventDates.ts` + `.test.ts` (new)
 - `app/domains/disaster-events/application/ports/IDisasterEventRepository.ts` (new)
-- `app/domains/disaster-events/application/dto/DisasterEventDto.ts`, `DisasterEventExportRow.ts` (new)
 
-**Test tier:** unit (factory, rehydrate, field ports from 0a).
+**Test tier:** unit (both factories, structure checks, the date rule). The port is type-only; its
+scenarios are tested in 5a.
 
 ### 🔷 3d — Approval rules + approval-state writer port
 
@@ -805,6 +813,20 @@ parts of the root; files are saved through IAttachmentStoragePort after commit, 
 **Tier:** unit + PGlite integration · **Closes:** DEF-048 dedupe, G7, G21 (DE), G23 (DE), DEF-074
 (root) · **Preserved:** `event` row on create, validation, HIP columns.
 
+**From 3a (2026-12-22):**
+
+- The `validate` in "Current behaviour" is HE's (`event.ts:528`, only caller `:606`). DE's other
+  field rules are per-path parsing, kept by 7a, 7d and 7e.
+- The hazardous-event tenant check needs a lookup of HE data, not `IDisasterEventRepository`. Only
+  the legacy-parent check (G7) uses `existsInTenant`.
+- Build the updated event with `rehydrate()`, never `create()`. Call `assertDisasterEventDateFormat`
+  on each date the command sets and `assertDisasterEventDateOrder` on the resulting pair, and
+  neither when no date is set.
+- Add `findByIdForUpdate` if the update writes merged values, because an API or CSV update is
+  partial today.
+- Add `DisasterEventDto` if the use cases return event data. Pass `update`'s part flags from the
+  command: `true` only when the request carries the attachments or links field.
+
 ### 🔷 4a-2 — Sync DE causal links
 
 **Branch:** `feature/ca-de-causal-links` · **Depends on:** 4a-1, 5c
@@ -853,6 +875,10 @@ without tenant, then tenant-scoped reads).
 
 **Files:** `application/use-cases/{GetDisasterEventById,ListDisasterEvents}.ts` + tests ·
 **Tier:** unit + PGlite · **Closes:** §10.5 (read).
+
+**From 3a (2026-12-22):** adds `findAll` and `countAll` to `IDisasterEventRepository` with today's
+filters, as a list projection that includes the approval status (not on the entity), and extends
+`DisasterEventDto` (4a-1) for detail and list.
 
 ### 🔷 4c — Delete DisasterEvent
 
@@ -1037,7 +1063,8 @@ Implement DrizzleDisasterEventRepository.server.ts for IDisasterEventRepository 
 existing tables, every query tenant-scoped (today several DE reads and child repositories are keyed
 by id only, 0a). insert writes the empty `event` row then disaster_event, as today. The footprint
 reuses today's geometry handling (ST_MakeValid(ST_GeomFromGeoJSON)); division ids are checked
-against the tenant (today: id only). DEF-032: expose countByHazardousEventId(heId) through a small
+against the tenant (the model checks the id only; the form route already filters by tenant,
+edit.$id.tsx:297-301). DEF-032: expose countByHazardousEventId(heId) through a small
 DE-owned port, IDisasterEventReferenceQuery, and repoint HE's DeleteHazardousEventUseCase to it;
 remove countReferencingDisasterEvents from IHazardousEventRepository and its Drizzle class. Same
 query as today (count of disaster_event rows with that hazardous_event_id, tenant deliberately not
@@ -1050,6 +1077,23 @@ imports the DE port token.
 `IHazardousEventRepository.ts`, `DrizzleHazardousEventRepository.server.ts`, `DeleteHazardousEvent.ts`,
 `HazardousEventsModule.server.ts` (DEF-032 move) · **Tier:** PGlite integration (tenant scoping,
 the DEF-032 count incl. cross-tenant, existing HE delete tests unchanged) · **Closes:** DEF-032.
+
+**From 3a (2026-12-22):** add the port spec's scenarios to the test list:
+
+- the not-found cases, including a malformed id before any query and a row with no tenant;
+- `existsInTenant`;
+- the `event` row written on insert and kept on delete;
+- the stored event returned by `insert` and `update`;
+- the tenant division filter;
+- `update` leaving the creation, approval and `*_calc` columns;
+- the part flags;
+- the four concurrency scenarios;
+- the duplicate import id;
+- a blocked delete.
+
+Unlike HE's adapter (`DrizzleHazardousEventRepository.server.ts:962`), 5a's delete keeps the
+`event` row. The entity's duplicate-division check is case-sensitive while `uuid` is not, so the
+adapter lowercases division ids before writing them.
 
 ### 🔷 5c — `event-causality` port extension for DE links
 
@@ -1432,6 +1476,10 @@ hidden route, since the UI and URL don't change.
 for create / edit / cycle error · **Closes:** G6, G7, G15 (DE edit), G21/G23 (form), DEF-047,
 DEF-074.
 
+**From 3a (2026-12-22):** the form takes the domain date rule, approved change (a): it starts
+accepting valid mixed-precision ranges such as `2026-05` to `2026`. Keep today's error field and
+message (`endDate`, "End date cannot be before start date", `validate.ts:295-299`).
+
 ### 🔷 7b — DE detail, list and delete routes
 
 **Branch:** `feature/ca-de-detail-list-delete-routes` · **Depends on:** 4b, 4c
@@ -1485,6 +1533,16 @@ tenant-scoped.
 **Tier:** real-DB API tests (new: there are none for the DR API today) · **Closes:** G15, G21,
 G23, G24 (API).
 
+**From 3a (2026-12-22):**
+
+- Adds `findIdByApiImportId` to `IDisasterEventRepository` and the 5a adapter (7e reuses it), and
+  decides its empty-id rule.
+- Decides how the per-attachment API reaches the root's attachments: single-row writes, plus the
+  10 MB total that only it checks.
+- Add, upsert and update take the date rule, approved change (b): they start refusing an end before
+  the start when they set the dates. They still refuse empty dates.
+- DEF-082's footprint-wipe fix for the API lands here.
+
 ### 🔷 7e — DE and DR CSV import / export
 
 **Branch:** `feature/ca-de-csv` · **Depends on:** 4a-1, 4d
@@ -1500,6 +1558,13 @@ Export: column set and order unchanged.
 ```
 
 **Tier:** real-DB (0f flipped) · **Closes:** §10.6, G21, G23, G15 (CSV).
+
+**From 3a (2026-12-22):**
+
+- Adds `findExportRows` and `DisasterEventExportRow` to the port and the 5a adapter, with today's
+  column set and order.
+- CSV create and upsert take approved change (a); CSV update takes change (b).
+- DEF-082's footprint-wipe fix for CSV lands here.
 
 ### 🔷 7f — File viewer, temp viewer, pre-upload and legacy picker
 
