@@ -545,8 +545,9 @@ Provisional intents:
   and validation come with 4d
 - ✅ 3c — Parent-record checks: domain approval lock + tenant-scoped parent load + approval-state read
   port (detailed below). Home of the G15 / G18 / §10.3 fixes
-- 🔷 3d — Approval rules domain services (DE needs an approved DR; last approved DR can't be deleted)
-  behind an approval-state port with a legacy-column adapter (decision 6)
+- ✅ 3d — Approval rules domain services (DE needs an approved DR; last approved DR can't be deleted)
+  and the approval-state writer port (detailed below). Its legacy-column adapter comes with 5d
+  (decision 6)
 - ✅ 3e — Event cost projection port (detailed below)
 
 ### ✅ 3b — DisasterRecord root entity + repository port (light)
@@ -733,7 +734,7 @@ through this port, not by the entity.
 **Test tier:** unit (both factories, structure checks, the date rule). The port is type-only; its
 scenarios are tested in 5a.
 
-### 🔷 3d — Approval rules + approval-state writer port
+### ✅ 3d — Approval rules + approval-state writer port
 
 **Branch:** `feature/ca-de-approval-rules`
 
@@ -749,16 +750,21 @@ published only if at least one same-tenant linked disaster record is validated o
 updateDisasterEventStatusService in disasterEventService.ts). (2) domain/LastApprovedRecordRule.ts:
 when a record is validated/published, linked to a validated/published event, and is that event's
 only such record, it may not be deleted or moved back to a non-approved status (today:
-deleteAllDataByDisasterRecordId L967-1015, its copy at L844-892, and
+deleteAllDataByDisasterRecordId at disaster_record.ts:970-1018; its copy disasterRecordsDeleteById
+at :847-895, which has no production caller and which 9b removes; and
 updateDisasterRecordStatusService L91-116). Unlinking such a record is NOT guarded today (DEF-079,
 preserved: the rule is not applied on unlink). Both rules are pure functions over plain inputs;
 use cases load the inputs. (3) Extend the approval-state port (decision 6) with
-application/ports/IApprovalStateWriter.ts: setStatus(entity, id, tenantId, transition, actingUserId,
-tx) with today's column effects per transition (submit-validation sets waiting-for-validation +
-submitted by/at; submit-draft clears attribution; validate sets validated by/at; publish sets
-published by/at AND overwrites validated by/at with the publisher, preserved; return sets
-needs-revision), plus validation-assignment create/delete and rejection insert, all on the caller's
-transaction and tenant-scoped (today: id-only on the global connection, §10.5).
+application/ports/IApprovalStateWriter.ts: setStatus(entityId, entityType, tenantId, transition,
+actingUserId, tx) with today's column effects per transition, each also setting updated_at
+(submit-for-validation sets waiting-for-validation + submitted by/at; reset-to-draft sets draft
+and clears all attribution; validate, from the detail page, sets validated by/at and clears
+published by/at; validate-from-form, from the edit form, sets validated by/at and keeps published
+by/at; publish sets published by/at AND overwrites validated by/at with the publisher, preserved;
+return sets needs-revision and clears validated and published by/at), plus validation-assignment
+create/delete and rejection insert, all on the caller's transaction and tenant-scoped (today:
+id-only; the edit form's status write already runs on its tx, but its assignment writes and all
+the detail page's writes use the global connection, §10.5).
 ```
 
 **From 3c:** `statusToLegacyApprovalStatus("REJECTED")` returns `""`, which is right for a CSV cell but
@@ -769,7 +775,8 @@ must never be written to the status column: the writer has no REJECTED transitio
 - `app/domains/disaster-events/domain/{EventApprovalRule,LastApprovedRecordRule}.ts` + tests (new)
 - `app/domains/disaster-events/application/ports/IApprovalStateWriter.ts` (new)
 
-**Test tier:** unit (each rule's truth table, including the unlink case that stays unguarded).
+**Test tier:** unit (each rule's truth table; the unguarded unlink is pinned at type level, not as a
+truth-table case).
 
 ## Phase 4 — Root use cases
 
@@ -896,11 +903,15 @@ DeleteDisasterEvent at the edge.
 
 **Files:** `application/use-cases/DeleteDisasterEvent.ts` + tests · **Tier:** unit + PGlite.
 
+**From 3d (2026-12-23):** delete the event's assignment rows through
+`IApprovalStateWriter.deleteValidationAssignments`, and its rejection rows through
+`deleteRejections`, which 4e adds to the port.
+
 ### 🔷 4d — Create / Update / Link DisasterRecord
 
 > **Phase 0 decision (2026-12-18):** 4d also fixes **G25**: the DR save must accept only the session tenant's division ids (today it checks only that they exist). Closes at 7c, 7d and 7e.
 
-**Branch:** `feature/ca-de-create-update-record` · **Depends on:** 3b, 3d, 5b, 5b-2
+**Branch:** `feature/ca-de-create-update-record` · **Depends on:** 3b, 5b, 5b-2
 
 ```
 Extend DisasterRecord (3b) with the remaining disaster_records fields (location, dates, warning,
@@ -940,9 +951,19 @@ waiting-for-validation, validated, published), consistent with decision 8 (decis
 **Files:** `application/use-cases/{GetDisasterRecordById,ListDisasterRecords,DeleteDisasterRecord}.ts`
 and tests · **Tier:** unit + PGlite · **Closes:** DEF-069, G24.
 
+**From 3d (2026-12-23):**
+
+- Call `assertNotLastApprovedRecord(input, { kind: "delete" })` inside the transaction.
+- If 4e comes before 4f, add the two reads the rules need to `IApprovalStateReader`: the statuses
+  of the tenant's records linked to an event, as `{ id, status }`, and the status of a record's
+  linked event within the tenant, or `null` for none, a missing one or another tenant's.
+- Delete the validation rows through `IApprovalStateWriter.deleteValidationAssignments`, and add
+  `deleteRejections` to that port for the rejection rows, which 3d's writer does not cover.
+
 ### 🔷 4f — Approval actions for DE and DR
 
-**Branch:** `feature/ca-de-approval-actions` · **Depends on:** 3d, 5d
+**Branch:** `feature/ca-de-approval-actions` · **Depends on:** 3d (tested against fakes; 5d implements
+the adapters after it)
 
 ```
 Add ProcessDisasterApprovalActionUseCase covering both entry points today: the form's workflow
@@ -961,6 +982,40 @@ role (holders of ValidateData), checked in the use case (G22, approved 2026-12-0
 **Files:** `application/use-cases/ProcessDisasterApprovalAction.ts`,
 `application/ports/IApprovalNotificationPort.ts` + tests · **Tier:** unit + PGlite ·
 **Closes:** §10.5 (write), G22.
+
+**From 3d (2026-12-23):**
+
+- Derive each rule's target status from the `ApprovalTransition` with an exhaustive map, never an
+  `as` cast: `statusToLegacyApprovalStatus` returns a plain `string`.
+- Writes per action, in one transaction:
+
+  | Action                    | `setStatus` transition  | Row writes                                            |
+  | ------------------------- | ----------------------- | ----------------------------------------------------- |
+  | Form `submit-validation`  | `submit-for-validation` | `createValidationAssignments`, one per validator      |
+  | Form `submit-draft`       | `reset-to-draft`        | `deleteValidationAssignments`                         |
+  | Form `submit-validate`    | `validate-from-form`    | `deleteValidationAssignments`                         |
+  | Form `submit-publish`     | `publish`               | `deleteValidationAssignments`                         |
+  | Detail validate / publish | `validate` / `publish`  | `deleteValidationAssignments`                         |
+  | Detail return             | `return`                | `insertRejection`, then `deleteValidationAssignments` |
+
+- The form's `submit-return` is not modelled (decided 2026-12-23). Once 7a and 7c check the lock in
+  the action (G15), it is unreachable; the 0c pin `approval-workflow.test.ts:212-230` flips then.
+- Apply `assertNotLastApprovedRecord` with a status change either on the detail page's return only,
+  as today, or before every DR transition away from approval. Both give the same result on every
+  path that is reachable once the action checks the lock.
+- Check before calling the writer, which checks none of these: `assertEventMayBeApproved` before an
+  event's `validate`, `validate-from-form` and `publish`; the role (G22: validator or admin on the
+  detail page, admin for the form's publish); that the user belongs to the tenant; the form path's
+  from-status preconditions (`shouldProcess`); a non-empty comment before `return`; at least one
+  validator for `submit-for-validation`.
+- Security fix: check that every validator belongs to the tenant. Today a crafted POST can assign
+  another tenant's user, who then gets the e-mail.
+- Decide what an unknown validator id does. The port rejects it, which rolls back the transaction;
+  today's code skips the rows, still changes the status and still sends the e-mail.
+- DEF-085's trigger fires here. It now also covers the rules' check-then-write race: two
+  transactions can each return one of an event's two approved records, or validate an event while
+  its only approved record is returned.
+- If 4f comes before 4e, add the two reads the rules need to `IApprovalStateReader` (see 4e).
 
 ## Phase 5 — Root repositories + module wiring
 
@@ -1129,6 +1184,16 @@ record-children deletion adapter used by 4e. Import EventCausalityModule.
 **Files:** `infrastructure/DisasterEventsModule.server.ts`, `LegacyApprovalStateWriter.server.ts`,
 `ApprovalNotificationAdapter.server.ts`, `DrizzleRecordChildrenDeletionAdapter.server.ts` + tokens ·
 **Tier:** PGlite integration (each adapter), a NestJS context test that every use case resolves.
+
+**From 3d (2026-12-23):** the approval-state writer adapter writes the stored entity types
+(`disaster_event`, `disaster_records`), and `deleteValidationAssignments` also deletes a record's
+rows stored as `disaster_record`. Every method first checks that the owning entity is in the
+tenant, with the same `NotFoundError` for a missing entity and another tenant's, and writes
+nothing otherwise. `setStatus` takes "now" from the database clock, one value per call. The adapter
+also implements the rule-input reads and `deleteRejections` once 4e or 4f adds them.
+`createValidationAssignments` returns without writing for an empty validator list (the Drizzle insert
+throws on `values([])`), and `deleteValidationAssignments` resolves when there are no rows. The
+concurrency outcomes assume PostgreSQL's default READ COMMITTED isolation.
 
 ---
 
@@ -1473,8 +1538,8 @@ default flips in a follow-up commit; the switch is removed in 9b. A smaller safe
 hidden route, since the UI and URL don't change.
 
 **Tier:** unit (orchestration with fakes), PGlite, real-DB (0b flipped where fixed), Playwright E2E
-for create / edit / cycle error · **Closes:** G6, G7, G15 (DE edit), G21/G23 (form), DEF-047,
-DEF-074.
+for create / edit / cycle error · **Closes:** G6, G7, G15 (DE edit), G21/G23 (form), §10.5 (write),
+DEF-047, DEF-074.
 
 **From 3a (2026-12-22):** the form takes the domain date rule, approved change (a): it starts
 accepting valid mixed-precision ranges such as `2026-05` to `2026`. Keep today's error field and
@@ -1493,7 +1558,7 @@ id-only child repository reads, disasterEventLayoutListing.
 ```
 
 **Tier:** real-DB (existing detail / list tests green; the commented-out delete test replaced by
-0a's) · **Closes:** §10.5 (read).
+0a's) · **Closes:** §10.5 (read and write).
 
 ### 🔷 7c — DR create / edit, detail, list and delete routes
 
@@ -1510,7 +1575,7 @@ handlers/disaster_record.ts.
 ```
 
 **Tier:** real-DB (existing `main/*` tests green, 0c flipped where fixed), Playwright E2E ·
-**Closes:** G15 (DR edit), G23 (form), G24 (web), DEF-069.
+**Closes:** G15 (DR edit), G23 (form), G24 (web), §10.5 (write), DEF-069.
 
 ### 🔷 7d — DE and DR JSON APIs
 
@@ -1531,7 +1596,7 @@ tenant-scoped.
 ```
 
 **Tier:** real-DB API tests (new: there are none for the DR API today) · **Closes:** G15, G21,
-G23, G24 (API).
+G23, G24 (API), §10.5 (write: DR delete).
 
 **From 3a (2026-12-22):**
 
@@ -1734,7 +1799,7 @@ repointed route ships a fix). For an item already fixed on `dev`, the slice keep
 | G20   | 3c       | 6a-2                                                  | Fixed `782d6246`                            |
 | §10.2 | 6b-1     | 6b-1                                                  | Fixed `bfd39fad`                            |
 | §10.3 | 3c       | 6b-1                                                  | Fixed `bfd39fad`                            |
-| §10.5 | 4b, 4f   | 7b, 7c, 7g                                            | Open (structural)                           |
+| §10.5 | 4b, 4f   | 7a, 7b, 7c, 7d, 7g                                    | Open (structural)                           |
 | §10.6 | 7e       | 7e                                                    | Fixed `2c1e359a`                            |
 | §10.7 | n/a      | Not a gap: intended (published records may be public) | n/a                                         |
 | §10.8 | 7f       | 7f                                                    | Debug fixed `182494ff`; `postMessage` open  |
@@ -1746,27 +1811,29 @@ repointed route ships a fix). For an item already fixed on `dev`, the slice keep
 
 ### Register rows
 
-| Row          | Phase / disposition                                                     |
-| ------------ | ----------------------------------------------------------------------- |
-| DEF-001      | 9b (dead `models/event/`)                                               |
-| DEF-011      | Non-goal (no schema change)                                             |
-| DEF-013      | Non-goal (deferred schema option)                                       |
-| DEF-032      | 5a                                                                      |
-| DEF-046      | 4a-2, 5c (= G6)                                                         |
-| DEF-047      | 4a-2 + 7a for DE; 6b-2, 6c, 6d, 7c for DR (`formSave` defects)          |
-| DEF-048      | 4a-1                                                                    |
-| DEF-049      | Not in scope: DE/DR keep legacy approval columns (decision 6)           |
-| DEF-052      | Not in scope: DE/DR keep legacy approval columns (decision 6)           |
-| DEF-055      | Non-goal (legacy HIP columns kept)                                      |
-| DEF-062      | 8 (app-wide focus ring)                                                 |
-| DEF-068      | Not DE/DR (HE UI); Phase 8 follows the same design system               |
-| DEF-069      | 4e, 7c (one transaction)                                                |
-| DEF-070..073 | Preserved; 9c                                                           |
-| DEF-074      | 4a-1 (root), 6g–6i (sub-entities); closes at 7a                         |
-| DEF-075..077 | Preserved; 9c                                                           |
-| DEF-078      | 6f-1 (one transaction)                                                  |
-| DEF-079      | Preserved; 9c                                                           |
-| DEF-082      | 7a (DE omitted-field wipe); 7c also fixes the DR attachments-field wipe |
+| Row          | Phase / disposition                                                                                                  |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- |
+| DEF-001      | 9b (dead `models/event/`)                                                                                            |
+| DEF-011      | Non-goal (no schema change)                                                                                          |
+| DEF-013      | Non-goal (deferred schema option)                                                                                    |
+| DEF-032      | 5a                                                                                                                   |
+| DEF-046      | 4a-2, 5c (= G6)                                                                                                      |
+| DEF-047      | 4a-2 + 7a for DE; 6b-2, 6c, 6d, 7c for DR (`formSave` defects)                                                       |
+| DEF-048      | 4a-1                                                                                                                 |
+| DEF-049      | Not in scope: DE/DR keep legacy approval columns (decision 6)                                                        |
+| DEF-052      | Not in scope: DE/DR keep legacy approval columns (decision 6)                                                        |
+| DEF-055      | Non-goal (legacy HIP columns kept)                                                                                   |
+| DEF-062      | 8 (app-wide focus ring)                                                                                              |
+| DEF-068      | Not DE/DR (HE UI); Phase 8 follows the same design system                                                            |
+| DEF-069      | 4e, 7c (one transaction)                                                                                             |
+| DEF-070..073 | Preserved; 9c                                                                                                        |
+| DEF-074      | 4a-1 (root), 6g–6i (sub-entities); closes at 7a                                                                      |
+| DEF-075..077 | Preserved; 9c                                                                                                        |
+| DEF-078      | 6f-1 (one transaction)                                                                                               |
+| DEF-079      | Preserved; 9c                                                                                                        |
+| DEF-082      | 7a (DE omitted-field wipe); 7c also fixes the DR attachments-field wipe                                              |
+| DEF-085      | Extended by 3d to cover the approval rules' race (`ca-de-approval-rules` design D11); trigger unchanged, fires at 4f |
+| DEF-086      | 3a keeps DE's date rule; one shared rule at HE 7f                                                                    |
 
 ### Aggregates (from the ER map)
 
