@@ -8119,5 +8119,10 @@
         "id": "analysis.data_based_on_validated_published_records",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:1574",
         "translation": "Приказани подаци заснивају се на провереним и објављеним записима."
+    },
+    {
+        "id": "access_management.resend_email",
+        "description": "File: app/pages/AccessManagementPage.tsx:184",
+        "translation": "Поново пошаљите позивницу путем е-поште"
     }
 ]

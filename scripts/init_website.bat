@@ -31,8 +31,11 @@ IF %ERRORLEVEL% NEQ 0 (
 
 REM Install dependencies
 ECHO Installing dependencies...
-CALL yarn install --production
-IF %ERRORLEVEL% NEQ 0 (
+SET "HUSKY=0"
+CALL yarn install --frozen-lockfile --production
+SET "INSTALL_ERR=%ERRORLEVEL%"
+SET "HUSKY="
+IF %INSTALL_ERR% NEQ 0 (
     ECHO Error: Failed to install dependencies with yarn.
     pause
     EXIT /B 1

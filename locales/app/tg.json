@@ -7931,5 +7931,10 @@
         "id": "analysis.data_based_on_validated_published_records",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:1574",
         "translation": "Маълумоти нишондодашуда бар асоси сабтҳои тасдиқшуда ва нашршуда мебошад."
+    },
+    {
+        "id": "access_management.resend_email",
+        "description": "File: app/pages/AccessManagementPage.tsx:184",
+        "translation": "Имкони дубора фиристодани почтаи даъватнома"
     }
 ]

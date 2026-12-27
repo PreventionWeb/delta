@@ -20,7 +20,7 @@ if errorlevel 1 (
 echo Database "%DB_NAME%" created successfully.
 echo Restoring schema...
 
-psql -h %DB_HOST% -p %DB_PORT% -U %PGUSERNAME% -W -d "%DB_NAME%" ^
+psql -h %DB_HOST% -p %DB_PORT% -U %PGUSERNAME% -W --set ON_ERROR_STOP=on -d "%DB_NAME%" ^
      -f dts_database\dts_db_schema.sql
 
 if errorlevel 1 (

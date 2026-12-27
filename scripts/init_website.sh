@@ -25,7 +25,7 @@ fi
 
 # Install dependencies
 echo "Installing dependencies..."
-yarn install --production
+HUSKY=0 yarn install --frozen-lockfile --production
 if [ $? -ne 0 ]; then
     echo "Error: Failed to install dependencies with yarn."
     exit 1

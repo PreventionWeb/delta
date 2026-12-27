@@ -26,7 +26,7 @@ if "%DB_HOST%"=="" set DB_HOST=localhost
 echo.
 
 :: Run SQL upgrade script
-psql -U %PGUSERNAME% -d %DB_NAME% -h %DB_HOST% --set ON_ERROR_STOP=on -f "dts_database/upgrade_database.sql"
+psql -U %PGUSERNAME% -d %DB_NAME% -h %DB_HOST% --single-transaction --set ON_ERROR_STOP=on -f "dts_database/upgrade_database.sql"
 
 if %ERRORLEVEL% neq 0 (
     echo Database upgrade failed.

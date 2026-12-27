@@ -1,6 +1,6 @@
 {
 	"name": "undrr-delta",
-	"version": "0.3.3",
+	"version": "0.3.4",
 	"description": "desc",
 	"type": "module",
 	"main": "vite.config.js",
@@ -38,6 +38,7 @@
 		"check:design-system": "tsx scripts/check-design-system.ts",
 		"check:workflow-integrity": "tsx scripts/check-workflow-integrity.ts",
 		"check:he-attachments-migration": "tsx scripts/check-he-attachments-migration.ts",
+		"i18n:check-scopes": "tsx scripts/check-i18n-scopes.ts",
 		"build:css": "sass source/scss:public/assets/css"
 	},
 	"keywords": [],
@@ -153,7 +154,7 @@
 		"tsc": "^2.0.4",
 		"tsx": "^4.21.0",
 		"typescript": "5.9.3",
-		"vite": "^7.3.7",
+		"vite": "^7.3.8",
 		"vitest": "^4.1.10",
 		"yaml": "2.9.0"
 	},
@@ -179,7 +180,7 @@
 		"postcss": "^8.5.18",
 		"minimatch": "^10.2.3",
 		"yaml": "^2.9.0",
-		"vite": "^7.3.7",
+		"vite": "^7.3.8",
 		"vitest": "^4.1.10"
 	}
 }

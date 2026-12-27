@@ -8637,5 +8637,10 @@
         "id": "analysis.data_based_on_validated_published_records",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:1574",
         "translation": "Los datos que se muestran se basan en registros validados y publicados."
+    },
+    {
+        "id": "access_management.resend_email",
+        "description": "File: app/pages/AccessManagementPage.tsx:184",
+        "translation": "Reenviar correo electrónico de invitación"
     }
 ]

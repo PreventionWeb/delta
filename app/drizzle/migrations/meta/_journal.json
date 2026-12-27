@@ -488,22 +488,43 @@
 		{
 			"idx": 69,
 			"version": "7",
+			"when": 1796817600000,
+			"tag": "20261209120000_disable_legacy_super_admin_password",
+			"breakpoints": true
+		},
+		{
+			"idx": 70,
+			"version": "7",
 			"when": 1796891700000,
 			"tag": "20261210153500_repair_workflow_instance_and_history",
 			"breakpoints": true
 		},
 		{
-			"idx": 70,
+			"idx": 71,
 			"version": "7",
 			"when": 1796895900000,
 			"tag": "20261210164500_backfill_spatial_observation_time",
 			"breakpoints": true
 		},
 		{
-			"idx": 71,
+			"idx": 72,
 			"version": "7",
 			"when": 1796980800000,
 			"tag": "20261211162000_migrate_hazardous_event_attachments",
+			"breakpoints": true
+		},
+		{
+			"idx": 73,
+			"version": "7",
+			"when": 1797320724000,
+			"tag": "20261215074524_update_version_no_to_0_3_4",
+			"breakpoints": true
+		},
+		{
+			"idx": 74,
+			"version": "7",
+			"when": 1797390000000,
+			"tag": "20261216030000_disable_published_super_admin_seeds",
 			"breakpoints": true
 		}
 	]
