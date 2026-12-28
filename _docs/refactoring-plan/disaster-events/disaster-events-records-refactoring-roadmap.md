@@ -778,6 +778,19 @@ must never be written to the status column: the writer has no REJECTED transitio
 **Test tier:** unit (each rule's truth table; the unguarded unlink is pinned at type level, not as a
 truth-table case).
 
+### ✅ Shared guards (2026-12-28)
+
+The copied `assertNonEmptyString`, `isInvalidDate`, `cloneDate` and `cloneRequiredDate` helpers now live
+once in `app/domains/shared/domain/{assertNonEmptyString,dateGuards}.ts`, used by DE/DR, HE and
+`validation-workflow`. Phase 4 use cases import them from there.
+
+🏁 **Phase 3 gate:** before the phase PR to `dev`, on the phase branch rebased on the latest `dev`:
+
+- `yarn tsc` passes, and no Phase 3 file imports the database, Drizzle, NestJS or React Router at
+  runtime (`import type { Tx }` is allowed). Its tests are unit tests with no PGlite.
+- `yarn test:run2` (it includes the DOM project) and `yarn test:run3` pass.
+- `yarn test:e2e` fails nothing beyond the 16 specs that already fail on `dev` (DEF-083, DEF-084).
+
 ## Phase 4 — Root use cases
 
 4a is split three ways (HE lesson: keep intents small). The full DE compose (one form submission
