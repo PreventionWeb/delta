@@ -17,6 +17,7 @@ import { ENTITY_TYPE_AUDIT_TABLE_NAME } from "../entityTypeAuditTableName";
 import type { ILogger } from "~/shared/logging/ILogger";
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 import { AuthorizationError, ValidationError } from "~/shared/errors";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 
 interface ProcessWorkflowActionCommandBase {
 	entityId: string;
@@ -141,14 +142,8 @@ export class ProcessWorkflowActionUseCase {
 	async execute(
 		command: ProcessWorkflowActionCommand,
 	): Promise<WorkflowInstanceDto> {
-		// Fail fast, not swallowed later as a silent WARN by Decision 6's own tolerated-failure
-		// catch; inlined to avoid importing HE's assertNonEmptyString (Decision 3).
-		if (
-			typeof command.tenantId !== "string" ||
-			command.tenantId.trim().length === 0
-		) {
-			throw new ValidationError("tenantId must not be empty");
-		}
+		// Fail fast, or Decision 6's tolerated-failure catch would reduce this to a WARN.
+		assertNonEmptyString(command.tenantId, "tenantId");
 
 		// Authoritative here, not just at the route layer (SOLID review, DIP finding) -- every
 		// caller gets the invariant; composeWorkflowAction.server.ts's own check just skips a lookup.

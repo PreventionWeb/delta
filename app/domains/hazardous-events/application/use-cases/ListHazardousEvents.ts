@@ -9,7 +9,7 @@ import type { ISpecificHazardTaxonomyRepository } from "../ports/ISpecificHazard
 import type { Status } from "~/domains/validation-workflow/domain/WorkflowInstance";
 import type { ILogger } from "~/shared/logging/ILogger";
 import { ValidationError } from "~/shared/errors";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 
 /** Use-case-facing filter shape -- presentation imports this, never the repository-facing
  * `HazardousEventRepositoryFilters` (design.md Decision 3's naming/layering note). */

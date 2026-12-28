@@ -2,7 +2,7 @@ import type { Readable } from "node:stream";
 import type { IHazardousEventRepository } from "../ports/IHazardousEventRepository";
 import type { IHazardousEventAttachmentRepository } from "../ports/IHazardousEventAttachmentRepository";
 import type { IHazardousEventAttachmentStorageService } from "../ports/IHazardousEventAttachmentStorageService";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 import { NotFoundError } from "~/shared/errors";
 
 export interface DownloadHazardousEventAttachmentCommand {
