@@ -12,7 +12,8 @@ import type { GetWorkflowInstanceByEntityUseCase } from "~/domains/validation-wo
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { ValidationError } from "~/shared/errors";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
+import { isInvalidDate } from "~/domains/shared/domain/dateGuards";
 import { assertNotEditLocked } from "../assertNotEditLocked";
 
 /**
@@ -34,12 +35,6 @@ export interface RecordSpatialObservationCommand {
 	/** When provided alongside `auditAction` and `auditLogPort`, records an audit_logs entry. */
 	actingUserId?: string;
 	auditAction?: string;
-}
-
-/** Same predicate as SpatialObservation.ts's own isInvalidDate -- redefined locally to keep each
- * entity/use-case file independently auditable. */
-function isInvalidDate(value: unknown): boolean {
-	return !(value instanceof Date) || Number.isNaN(value.getTime());
 }
 
 /** Crash-safe only -- a malformed element must still fail via SpatialObservation.create()'s

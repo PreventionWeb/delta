@@ -2,7 +2,7 @@ import type { IHazardousEventRepository } from "../ports/IHazardousEventReposito
 import type { IDivisionRepository } from "../ports/IDivisionRepository";
 import type { SpatialObservationWithDivisionsDto } from "../dto/SpatialObservationDto";
 import { toSpatialObservationDto } from "../dto/SpatialObservationDto";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 
 export interface ListSpatialObservationsQuery {
 	tenantId: string;

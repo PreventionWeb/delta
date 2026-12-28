@@ -1,7 +1,7 @@
 import type { IHazardousEventRepository } from "../ports/IHazardousEventRepository";
 import type { IHazardousEventAttachmentRepository } from "../ports/IHazardousEventAttachmentRepository";
 import type { HazardousEventAttachmentDto } from "./AddHazardousEventAttachment";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 
 export interface ListHazardousEventAttachmentsQuery {
 	tenantId: string;

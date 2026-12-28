@@ -11,6 +11,7 @@ import {
 	type Status,
 	type WorkflowInstanceProps,
 } from "../app/domains/validation-workflow/domain/WorkflowInstance";
+import { isInvalidDate } from "../app/domains/shared/domain/dateGuards";
 import { ValidationError } from "../app/shared/errors";
 
 export type OutputFormat = "text" | "markdown" | "json";
@@ -368,10 +369,6 @@ function getPair(
 		case "published":
 			return [props.publishedByUserId, props.publishedAt];
 	}
-}
-
-function isInvalidDate(value: unknown): boolean {
-	return !(value instanceof Date) || Number.isNaN(value.getTime());
 }
 
 function collectBrokenRules(props: WorkflowInstanceProps): string[] {

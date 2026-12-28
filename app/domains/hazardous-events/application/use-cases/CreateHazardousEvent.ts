@@ -32,7 +32,7 @@ import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import type { Tx } from "~/db.server";
 import { ValidationError } from "~/shared/errors";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 import { assertAttachmentInputsAllowed } from "../attachmentInputPolicy";
 
 /** Input for CreateHazardousEventUseCase; omits id/createdAt/updatedAt/submittedByUserId/submittedAt/updatedByUserId -- generated or defaulted internally. */

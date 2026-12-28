@@ -1,4 +1,6 @@
 import { ValidationError } from "~/shared/errors";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
+import { cloneDate, isInvalidDate } from "~/domains/shared/domain/dateGuards";
 import {
 	assertDisasterEventDateFormat,
 	assertDisasterEventDateOrder,
@@ -83,20 +85,6 @@ export interface DisasterEventProps {
 	readonly geometries: readonly DisasterEventGeometryProps[];
 	readonly attachments: readonly DisasterEventAttachmentProps[];
 	readonly links: readonly DisasterEventLinkProps[];
-}
-
-function assertNonEmptyString(value: unknown, fieldName: string): void {
-	if (typeof value !== "string" || value.trim().length === 0) {
-		throw new ValidationError(`${fieldName} must not be empty`);
-	}
-}
-
-function isInvalidDate(value: unknown): boolean {
-	return !(value instanceof Date) || Number.isNaN(value.getTime());
-}
-
-function cloneDate(date: Date | null): Date | null {
-	return date === null ? null : new Date(date.getTime());
 }
 
 // Uuid columns only: text references such as the HIP ids keep "".
