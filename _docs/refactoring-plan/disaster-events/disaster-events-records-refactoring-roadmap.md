@@ -199,9 +199,10 @@ planning is complete and before 0-early starts, so DE/DR's 3c follows a pattern 
     event with no workflow row.
   - `he-preview-error-boundary.spec.ts` not-found tests: `login()` now waits for the post-login
     page to settle, so React Router's `/__manifest` fetch is no longer aborted.
-  - **Open, intermittent:** `he-preview-filters.spec.ts` "Clear resets every filter field's
-    displayed value" timed out once waiting for the cleared URL; passed 3/3 alone. Not
-    investigated. Same for the error-boundary copy-button test (failed once on 2026-12-04).
+  - **Fixed 2026-12-28 (both were test timing, not app bugs):** `he-preview-filters.spec.ts` "Clear
+    resets every filter field's displayed value" clicked a "Specific hazard" option while React Aria
+    still hid the list, which it does for 0.6 s on touch-screen machines. The error-boundary
+    copy-button test clicked before the page had hydrated.
 
 **✅ Prerequisite — real-DB tier provisions its own database (2026-12-10, before 0-early).**
 Implemented in OpenSpec change `test-realdb-self-provisioning` (archived as
@@ -790,6 +791,11 @@ once in `app/domains/shared/domain/{assertNonEmptyString,dateGuards}.ts`, used b
   runtime (`import type { Tx }` is allowed). Its tests are unit tests with no PGlite.
 - `yarn test:run2` (it includes the DOM project) and `yarn test:run3` pass.
 - `yarn test:e2e` fails nothing beyond the 16 specs that already fail on `dev` (DEF-083, DEF-084).
+
+**Gate passed (2026-12-28)** and merged to `dev`: `yarn tsc` clean, `yarn test:run2` 333 files / 6461 tests
+(+1 todo), `yarn test:run3` 74 files / 645 tests, all green. `yarn test:e2e`: 73 passed, 18 failed: the
+16 known specs plus two timing-dependent tests that Phase 3 did not cause. One failed 10/10 on `dev`
+too; the other passed 10/10 when repeated. Both were fixed the same day (see the HE 6n prerequisite notes).
 
 ## Phase 4 — Root use cases
 
