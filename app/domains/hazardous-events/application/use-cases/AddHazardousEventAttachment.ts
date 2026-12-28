@@ -12,7 +12,7 @@ import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports
 import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { HAZARDOUS_EVENT_AUDIT_TABLE_NAME } from "../dto/HazardousEventDto";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 import { assertNotEditLocked } from "../assertNotEditLocked";
 import { ValidationError } from "~/shared/errors";
 

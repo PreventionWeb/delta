@@ -22,7 +22,7 @@ import {
 	ConflictError,
 	NotFoundError,
 } from "~/shared/errors";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 import { isStatusAwareDeleteBlocked } from "../editPolicy";
 
 export interface DeleteHazardousEventCommand {

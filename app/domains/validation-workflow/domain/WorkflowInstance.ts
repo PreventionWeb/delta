@@ -1,4 +1,9 @@
 import { ConflictError, ValidationError } from "~/shared/errors";
+import {
+	cloneDate,
+	cloneRequiredDate,
+	isInvalidDate,
+} from "~/domains/shared/domain/dateGuards";
 
 /** Canonical definition — infrastructure (workflowInstanceTable.ts, workflowHistoryTable.ts) imports this; the dependency runs one way only (design.md Decision 9). */
 export const ENTITY_TYPE_VALUES = ["HE", "DE", "DR"] as const;
@@ -86,25 +91,6 @@ const REQUIRED_NULL: Record<Status, readonly PairName[]> = {
 	REJECTED: [],
 	PUBLISHED: [],
 };
-
-/** True when `value` isn't a real Date instant: `instanceof` catches a non-Date value (e.g. a
- * bad DB row), NaN-time catches a syntactically-real-but-invalid Date (e.g.
- * `new Date("garbage")`). Takes `unknown`, not `Date`, so the `instanceof` disjunct can't later
- * be "simplified away" as unreachable — every call site's static type already claims `Date`,
- * which is exactly the claim this guard exists to distrust (design.md Decision 9). */
-function isInvalidDate(value: unknown): boolean {
-	return !(value instanceof Date) || Number.isNaN(value.getTime());
-}
-
-/** Defends the immutability guarantee (design.md Decision 2) against a caller mutating a returned Date in place. */
-function cloneDate(date: Date | null): Date | null {
-	return date === null ? null : new Date(date.getTime());
-}
-
-/** Same as cloneDate, for the two fields (createdAt/updatedAt) that are never null. */
-function cloneRequiredDate(date: Date): Date {
-	return new Date(date.getTime());
-}
 
 /** Construct only via `create()` — enforces valid `entityType`/`status` and cross-field consistency before the instance exists. */
 export class WorkflowInstance {

@@ -1,15 +1,9 @@
-import { ValidationError } from "~/shared/errors";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 
 export interface DisasterRecordProps {
 	readonly id: string;
 	readonly tenantId: string;
 	readonly disasterEventId: string | null;
-}
-
-function assertNonEmptyString(value: unknown, fieldName: string): void {
-	if (typeof value !== "string" || value.trim().length === 0) {
-		throw new ValidationError(`${fieldName} must not be empty`);
-	}
 }
 
 function emptyToNull(value: string | null): string | null {

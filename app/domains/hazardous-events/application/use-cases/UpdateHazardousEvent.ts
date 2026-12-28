@@ -38,7 +38,7 @@ import type { Tx } from "~/db.server";
 import type { ILogger } from "~/shared/logging/ILogger";
 import type { ITransactionRunner } from "~/shared/persistence/ITransactionRunner";
 import { ConcurrentModificationError, ValidationError } from "~/shared/errors";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 import { assertNotEditLocked } from "../assertNotEditLocked";
 import { assertAttachmentInputsAllowed } from "../attachmentInputPolicy";
 
