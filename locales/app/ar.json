@@ -8640,10 +8640,5 @@
         "id": "analysis.data_based_on_validated_published_records",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:1574",
         "translation": "تستند البيانات المعروضة إلى سجلات تم التحقق من صحتها ونشرها"
-    },
-    {
-        "id": "access_management.resend_email",
-        "description": "File: app/pages/AccessManagementPage.tsx:184",
-        "translation": "إعادة إرسال رسالة الدعوة عبر البريد الإلكتروني"
     }
 ]

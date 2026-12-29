@@ -112,7 +112,7 @@ describe("/i18n/:lang/:scope resource route", () => {
 		expect(authRes.headers.get("Vary")).toBe("Cookie");
 
 		const payload = await authRes.json();
-		expect(payload["access_management.resend_email"]).toBeDefined();
+		expect(payload["settings.access_mgmnt.resend_invitation"]).toBeDefined();
 		expect(Object.keys(payload).filter((k) => k.startsWith("admin."))).toEqual(
 			[],
 		);
