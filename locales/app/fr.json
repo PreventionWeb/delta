@@ -22,7 +22,7 @@
     {
         "id": "analysis.affiliated_records",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:655",
-        "translation": "Données associées"
+        "translation": "Enregistrement(s) associé(s)"
     },
     {
         "id": "analysis.age_group_distribution_tooltip",
@@ -37,7 +37,7 @@
     {
         "id": "analysis.applying_filters",
         "description": "Button label while filters are being applied File: frontend/analytics/hazards/sections/HazardFilters.tsx:299",
-        "translation": "Applique..."
+        "translation": "En cours..."
     },
     {
         "id": "analysis.aria_label_loading_data",
@@ -62,7 +62,7 @@
     {
         "id": "analysis.damage",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:1277",
-        "translation": "Dommages"
+        "translation": "Dommage"
     },
     {
         "id": "analysis.damage_id",
@@ -87,7 +87,7 @@
     {
         "id": "analysis.dashboard_description",
         "description": "File: frontend/analytics/sectors/sections/ImpactOnSector.tsx:430",
-        "translation": "Ce tableau de bord présente les données d'impact agrégées pour le secteur sélectionné, y compris tous ses sous-secteurs."
+        "translation": "Ce tableau de bord présente les impacts cumulés pour le secteur sélectionné, y compris tous ses sous-secteurs."
     },
     {
         "id": "analysis.data_based_on_published_records",
@@ -102,7 +102,7 @@
     {
         "id": "analysis.date_format_error_database",
         "description": "File: frontend/analytics/sectors/sections/ImpactOnSector.tsx:275",
-        "translation": "Le système a rencontré un problème avec le format de la date. Veuillez contacter votre administrateur pour résoudre ce problème de la base de données."
+        "translation": "Le système a rencontré un problème avec le format de la date. Veuillez contacter votre administrateur pour résoudre ce problème."
     },
     {
         "id": "analysis.dead_icon",
@@ -127,7 +127,7 @@
     {
         "id": "analysis.details_of_effects",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:1350",
-        "translation": "Détails des effets"
+        "translation": "Détails des dégats"
     },
     {
         "id": "analysis.disability_poverty_distribution_tooltip",
@@ -152,7 +152,7 @@
     {
         "id": "analysis.disaster_record_id",
         "description": "File: routes/$lang+/analytics+/disaster-events.sector.tsx:361",
-        "translation": "ID de l'impact de la catastrophe"
+        "translation": "ID de l'enregistrement de la catastrophe"
     },
     {
         "id": "analysis.disaster_summary.damages",
@@ -202,7 +202,7 @@
     {
         "id": "analysis.distribution_of_affected_people_by_gender",
         "description": "File: frontend/analytics/hazards/sections/HumanAffects.tsx:353",
-        "translation": "Répartition des personnes affectées par sexe"
+        "translation": "Répartition des personnes affectées par genre"
     },
     {
         "id": "analysis.distribution_of_impacts_geographic_levels",
@@ -222,7 +222,7 @@
     {
         "id": "analysis.effect_details",
         "description": "File: frontend/analytics/sectors/sections/EffectDetails.tsx:124",
-        "translation": "Détails de l'effet"
+        "translation": "Détails des dégats"
     },
     {
         "id": "analysis.effect_details_description",
@@ -247,7 +247,7 @@
     {
         "id": "analysis.events_over_time_tooltip",
         "description": "File: frontend/analytics/sectors/sections/ImpactOnSector.tsx:498",
-        "translation": "Distribution des événements dans le temps montrant la fréquence et les tendances"
+        "translation": "La distribution des événements dans le temps montre la fréquence et les tendances"
     },
     {
         "id": "analysis.failed_to_fetch_geographic_data",
@@ -272,7 +272,7 @@
     {
         "id": "analysis.geographic_impact_view",
         "description": "File: frontend/analytics/hazards/sections/HazardImpactMap.tsx:116",
-        "translation": "Vue de l'impact géographique"
+        "translation": "Aperçu de l'impact géographique"
     },
     {
         "id": "analysis.geographic_level",
@@ -287,7 +287,7 @@
     {
         "id": "analysis.hazard_impact_description",
         "description": "File: frontend/analytics/sectors/sections/ImpactByHazard.tsx:522",
-        "translation": "Analyse de la façon dont les différents risques affectent ce secteur"
+        "translation": "Analyse de la façon dont les différents aléas affectent ce secteur"
     },
     {
         "id": "analysis.hazard_type",
@@ -297,7 +297,7 @@
     {
         "id": "analysis.hazards_analysis",
         "description": "File: routes/$lang+/analytics+/hazards.tsx:409",
-        "translation": "Analyse des risques"
+        "translation": "Analyse des aléas"
     },
     {
         "id": "analysis.homeless_people",
@@ -317,12 +317,12 @@
     {
         "id": "analysis.human_effects.children_adults_and_seniors_affected_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:1124",
-        "translation": "Enfants, adultes et personnes âgées affectés est le nombre d'enfants, d'adultes et de personnes âgées qui ont été affectés par la catastrophe."
+        "translation": "Enfants, adultes et personnes âgées affectés est le nombre d'enfants, d'adultes et de personnes âgées qui sont affectés par la catastrophe."
     },
     {
         "id": "analysis.human_effects.death_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:848",
-        "translation": "Le nombre de décès est le nombre de personnes décédées à la suite de la catastrophe."
+        "translation": "Les décès sont le nombre de personnes décédées à la suite de la catastrophe."
     },
     {
         "id": "analysis.human_effects.displaced_tooltip",
@@ -5232,12 +5232,12 @@
     {
         "id": "admin.manage_country_accounts_super_admin",
         "description": "File: routes/$lang+/admin+/country-accounts.tsx:225",
-        "translation": "Gérer les comptes nationaux - Administrateur principal"
+        "translation": "Gérer les comptes nationaux - Super Administrateur"
     },
     {
         "id": "admin.max_n_characters",
         "description": "Maximum character limit for input, currently set to 20 File: routes/$lang+/admin+/country-accounts.tsx:436",
-        "translation": "Max {n} de caractères"
+        "translation": "Max {n} caractères"
     },
     {
         "id": "admin.password_placeholder",
@@ -5247,7 +5247,7 @@
     {
         "id": "admin.primary_admin_email",
         "description": "File: routes/$lang+/admin+/country-accounts.tsx:275",
-        "translation": "Courriel de l'administrateur principal"
+        "translation": "Courriel du premier administrateur"
     },
     {
         "id": "admin.required_config_missing_in_env_file",
@@ -5272,7 +5272,7 @@
     {
         "id": "admin.signin_admin_management",
         "description": "File: routes/$lang+/admin+/login.tsx:461",
-        "translation": "Se connecter - Gestion administrative"
+        "translation": "Se connecter - Administration et Gestion"
     },
     {
         "id": "admin.signin_enter_credentials_or_use_sso",
@@ -5287,7 +5287,7 @@
     {
         "id": "admin.signin_with_azure_b2c_sso",
         "description": "File: routes/$lang+/admin+/login.tsx:494",
-        "translation": "Se connecter avec Azure authentification unique"
+        "translation": "Se connecter avec Azure B2C SSO"
     },
     {
         "id": "admin.system_config_errors",
@@ -5927,12 +5927,12 @@
     {
         "id": "analysis.damage_in_currency",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:710",
-        "translation": "Dommages in {currency}"
+        "translation": "Dommage en {currency}"
     },
     {
         "id": "analysis.damage_in_sector_and_currency",
         "description": "Title showing total damage for a specific sector and currency. Placeholders {sector_name} and {currency} are replaced. File: routes/$lang+/analytics+/disaster-events.sector.tsx:227",
-        "translation": "Dommages dans {sector_name} en {currency}"
+        "translation": "Dommage dans {sector_name} en {currency}"
     },
     {
         "id": "analysis.damages_in_currency_due_to_hazard",
@@ -5942,7 +5942,7 @@
     {
         "id": "analysis.date_range",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:687",
-        "translation": "Date : de {startDate} à {endDate}"
+        "translation": "Date : de {startDate} à {endDate}"
     },
     {
         "id": "analysis.detailed_effects_in_sector",
@@ -5957,27 +5957,27 @@
     {
         "id": "analysis.effect_details_in_sector",
         "description": "Title for effect details in a specific sector. {sector} is the name of the sector. File: frontend/analytics/sectors/sections/EffectDetails.tsx:147",
-        "translation": "Détails de l'effet dans le secteur {sector}"
+        "translation": "Détails des dégats dans le secteur {sector}"
     },
     {
         "id": "analysis.effect_details_in_subsector_and_sector",
         "description": "Title for effect details in a subsector under a main sector. {subsector} is the subsector name, {sector} is the main sector name. File: frontend/analytics/sectors/sections/EffectDetails.tsx:133",
-        "translation": "Détails de l'effet dans {subsector} (Secteur {sector})"
+        "translation": "Détails des dégats dans {subsector} (Secteur {sector})"
     },
     {
         "id": "analysis.hazard_events_distribution_tooltip",
         "description": "Tooltip describing the distribution of events for a given hazard over time. File: frontend/analytics/hazards/sections/ImpactByHazard.tsx:160",
-        "translation": "Distribution des événements {hazard} dans le temps montrant la fréquence et les tendances."
+        "translation": "Présenter seulement les désastres causés par l'aléa {hazard} qui ont une date de debut enregistrée."
     },
     {
         "id": "analysis.hazard_impacts_across_country",
         "description": "Header showing hazard name with the generic word \"country\" when no specific geographic name is provided. {hazard} is the hazard name. File: frontend/analytics/hazards/sections/HazardImpactMap.tsx:103",
-        "translation": "{hazard} impacts dans le pays"
+        "translation": "Impact de l'aléa {hazard} à travers le pays"
     },
     {
         "id": "analysis.hazard_impacts_across_geographic",
         "description": "Header showing hazard name and a specific geographic area. {hazard} is the hazard name, {geographic} is the area name. File: frontend/analytics/hazards/sections/HazardImpactMap.tsx:94",
-        "translation": "{hazard} impacts à / au {geographic}"
+        "translation": "Impact de l'aléa {hazard} à / au {geographic}"
     },
     {
         "id": "analysis.impact_in_sector",
@@ -6782,11 +6782,11 @@
     },
     {
         "id": "admin.resend_email",
-        "translation": "Envoyer à nouveau l'email d'invitation"
+        "translation": "Renvoyer le message d'invitation"
     },
     {
         "id": "admin.resend_invitation_confirm_message",
-        "translation": "Voulez-vous envoyer à nouveau l'e-mail d'invitation à l'administrateur principal ?"
+        "translation": "Voulez-vous renvoyer le message d'invitation au premier administrateur ?"
     },
     {
         "id": "api_keys.session_secret",
@@ -7315,7 +7315,7 @@
     {
         "id": "admin.select_currency",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/new.tsx:329",
-        "translation": "Sélectionnez une devise"
+        "translation": "Sélectionner une devise"
     },
     {
         "id": "common.cannot_save_record",
@@ -8620,6 +8620,6 @@
     {
         "id": "analysis.data_based_on_validated_published_records",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:1574",
-        "translation": "Les données présentées ici reposent sur des données validées et publiées."
+        "translation": "Les données présentées ici reposent sur les données validées et publiées."
     }
 ]
