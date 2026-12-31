@@ -1272,7 +1272,7 @@
     {
         "id": "common.no",
         "description": "No (false) File: frontend/events/disastereventform.tsx:364",
-        "translation": "Non"
+        "translation": "Numéro"
     },
     {
         "id": "common.no_data",
@@ -1312,7 +1312,7 @@
     {
         "id": "common.official_warning",
         "description": "Row label for official warning data File: frontend/events/disastereventform.tsx:388",
-        "translation": "Avertissement officiel"
+        "translation": "Alerte de source officielle"
     },
     {
         "id": "common.option",
@@ -1407,7 +1407,7 @@
     {
         "id": "common.save",
         "description": "File: frontend/form.tsx:1828",
-        "translation": "Économiser"
+        "translation": "Enregistrer"
     },
     {
         "id": "common.save_changes",
@@ -1417,7 +1417,7 @@
     {
         "id": "common.savesubmit",
         "description": "Label for save submit action File: frontend/events/hazardeventform.tsx:311",
-        "translation": "Sauvegarder ou soumettre"
+        "translation": "Enregistrer ou soumettre"
     },
     {
         "id": "common.search_uuid",
@@ -1447,7 +1447,7 @@
     {
         "id": "common.select_item_placeholder",
         "description": "File: frontend/analytics/hazards/sections/HazardFilters.tsx:236",
-        "translation": "Sélectionner l'article"
+        "translation": "Sélectionner un élement"
     },
     {
         "id": "common.select_role",
@@ -1467,7 +1467,7 @@
     {
         "id": "common.status_legend",
         "description": "File: routes/$lang+/settings+/access-mgmnt+/_index.tsx:209",
-        "translation": "Légende du statut"
+        "translation": "Légende des statuts"
     },
     {
         "id": "common.success",
@@ -1487,7 +1487,7 @@
     {
         "id": "common.to",
         "description": "To date File: frontend/components/DisasterRecordsFilter.tsx:229",
-        "translation": "Pour"
+        "translation": "A"
     },
     {
         "id": "common.to_date",
@@ -1532,7 +1532,7 @@
     {
         "id": "common.uploading_please_wait",
         "description": "Message shown while file is uploading File: components/ContentRepeater/index.tsx:1722",
-        "translation": "Téléchargement, veuillez patienter..."
+        "translation": "Téléversement, veuillez patienter..."
     },
     {
         "id": "common.uuid",
@@ -1547,7 +1547,7 @@
     {
         "id": "common.view",
         "description": "File: frontend/events/hazardeventlist.tsx:60",
-        "translation": "Voir"
+        "translation": "Afficher"
     },
     {
         "id": "common.yes",
@@ -1562,7 +1562,7 @@
     {
         "id": "disaster_event.add",
         "description": "File: frontend/events/disastereventform.tsx:815",
-        "translation": "Ajouter un événement catastrophique"
+        "translation": "Ajouter une catastrophique"
     },
     {
         "id": "disaster_event.all_disaster_events",
@@ -1572,12 +1572,12 @@
     {
         "id": "disaster_event.count_header",
         "description": "Header text showing total number of disaster events and instance name. {total} is the number of events, {instance_name} is the name of the current instance. File: frontend/events/disastereventlist.tsx:98",
-        "translation": "{total} événements catastrophiques dans {instance_name}"
+        "translation": "{total} catastrophe dans {instance_name}"
     },
     {
         "id": "disaster_event.damages_subtotal_local_currency",
         "description": "Label for damages sub‑total in local currency File: frontend/events/disastereventform.tsx:469",
-        "translation": "Dommages et intérêts (sous-total) - en termes monétaires - monnaie locale"
+        "translation": "Dommages (sous-total) - en termes monétaires - monnaie locale"
     },
     {
         "id": "disaster_event.disaster_declaration",
@@ -1602,7 +1602,7 @@
     {
         "id": "disaster_event.duration_days_description",
         "description": "File: frontend/events/disastereventform.tsx:330",
-        "translation": "Durée (des effets directs de l'événement) - en jours"
+        "translation": "Durée (impacts directs de l'événement) - en jours"
     },
     {
         "id": "disaster_event.early_action",
@@ -1617,12 +1617,12 @@
     {
         "id": "disaster_event.effects",
         "description": "File: frontend/events/disastereventform.tsx:452",
-        "translation": "Effets"
+        "translation": "Impacts"
     },
     {
         "id": "disaster_event.effects_total_usd",
         "description": "Label for total monetary effects (damages + losses) in USD File: frontend/events/disastereventform.tsx:445",
-        "translation": "Effets (dommages + pertes) total (en termes monétaires - USD)"
+        "translation": "Impacts (dommages + pertes) total (en termes monétaires - USD)"
     },
     {
         "id": "disaster_event.end_date_local",
@@ -1632,12 +1632,12 @@
     {
         "id": "disaster_event.error_loading_events",
         "description": "File: frontend/analytics/sectors/sections/Filters.tsx:181",
-        "translation": "Erreurs de chargement"
+        "translation": "Erreurs de chargement des évènements"
     },
     {
         "id": "disaster_event.failed_to_load_events",
         "description": "File: frontend/analytics/sectors/sections/Filters.tsx:182",
-        "translation": "Échec du chargement des événements de catastrophe. Veuillez réessayer plus tard."
+        "translation": "Échec du chargement des catastrophes. Veuillez réessayer plus tard."
     },
     {
         "id": "disaster_event.glide_number",
@@ -3322,7 +3322,7 @@
     {
         "id": "common.new_record_created",
         "description": "File: backend.server/handlers/form/form.ts:290",
-        "translation": "Création d'un nouvel enregistrement"
+        "translation": "Nouvel enregistrement créé"
     },
     {
         "id": "common.none",
@@ -3337,7 +3337,7 @@
     {
         "id": "common.parent_id",
         "description": "File: routes/$lang+/disaster-record+/content-picker-config.tsx:282",
-        "translation": "Identité du parent"
+        "translation": "Identifiant de l'évenement parent"
     },
     {
         "id": "common.record_deleted",
@@ -3367,7 +3367,7 @@
     {
         "id": "common.successfully_saved",
         "description": "File: services/validationWorkflowRejectionService.ts:61",
-        "translation": "Sauvegarde réussie"
+        "translation": "Enregistrement réussi"
     },
     {
         "id": "common.successfully_updated",
@@ -3382,7 +3382,7 @@
     {
         "id": "common.user_no_instance_assigned",
         "description": "File: backend.server/models/event.ts:1290",
-        "translation": "L'utilisateur n'a pas d'instance assignée."
+        "translation": "Aucune instance n'est attribuée à l'utilisateur."
     },
     {
         "id": "common.year",
@@ -3417,7 +3417,7 @@
     {
         "id": "content_repeater.btn_clear",
         "description": "File: components/ContentRepeater/controls/mapper/index.tsx:303",
-        "translation": "Clair"
+        "translation": "Effacer"
     },
     {
         "id": "content_repeater.btn_save_coordinates",
@@ -3432,7 +3432,7 @@
     {
         "id": "content_repeater.location_search_placeholder",
         "description": "File: components/ContentRepeater/controls/mapper/index.tsx:184",
-        "translation": "Tapez le lieu et entrez pour effectuer une recherche"
+        "translation": "Taper le lieu puis appuyer sur Entrer pour effectuer une recherche"
     },
     {
         "id": "content_repeater.mapper_dialog_title",
@@ -4192,7 +4192,7 @@
     {
         "id": "common.no_data_found",
         "description": "File: frontend/data_screen.tsx:90",
-        "translation": "Aucune donnée n'a été trouvée"
+        "translation": "Aucune donnée trouvée"
     },
     {
         "id": "common.organizations",
@@ -4227,17 +4227,17 @@
     {
         "id": "common.table_view",
         "description": "File: routes/$lang+/settings+/geography+/_index.tsx:296",
-        "translation": "Table view"
+        "translation": "Affichage tableau"
     },
     {
         "id": "common.tree_view",
         "description": "File: routes/$lang+/settings+/geography+/_index.tsx:282",
-        "translation": "Vue de l'arbre"
+        "translation": "Vue arborescente"
     },
     {
         "id": "common.upload_and_import",
         "description": "File: routes/$lang+/settings+/geography+/upload.tsx:119",
-        "translation": "Téléchargement et importation"
+        "translation": "Téléversement et importation"
     },
     {
         "id": "common.upload_csv",
@@ -5002,7 +5002,7 @@
     {
         "id": "common.national_id",
         "description": "File: backend.server/models/asset.ts:24",
-        "translation": "Carte d'identité nationale"
+        "translation": "Identifiant National"
     },
     {
         "id": "common.notes",
@@ -5017,7 +5017,7 @@
     {
         "id": "common.sectors",
         "description": "File: routes/$lang+/settings+/assets+/_index.tsx:38",
-        "translation": "Secteur(s)"
+        "translation": "Secteurs"
     },
     {
         "id": "user.back_to_user_settings",
@@ -5332,7 +5332,7 @@
     {
         "id": "common.signin",
         "description": "File: routes/$lang+/admin+/login.tsx:617",
-        "translation": "S'inscrire"
+        "translation": "Créer un compte"
     },
     {
         "id": "common.complete",
@@ -6167,7 +6167,7 @@
     {
         "id": "common.sign-in",
         "description": "File: routes/$lang+/user+/login.tsx:249",
-        "translation": "S'inscrire"
+        "translation": "Créer un compte"
     },
     {
         "id": "hazardous_events.list",
@@ -6492,7 +6492,7 @@
     {
         "id": "common.provide_comments",
         "description": "File: frontend/form.tsx:1717",
-        "translation": "Fournissez des commentaires sur les modifications à apporter à cet enregistrement"
+        "translation": "Veuillez formuler vos commentaires concernant les modifications à apporter à cette donnée."
     },
     {
         "id": "common.publish_undrr_instance",
@@ -6512,27 +6512,27 @@
     {
         "id": "common.request_entry_validation",
         "description": "File: frontend/events/hazardeventform.tsx:527",
-        "translation": "Demander la validation de cette entrée"
+        "translation": "Demander la validation de cette saisie"
     },
     {
         "id": "common.return_record",
         "description": "File: frontend/form.tsx:1481",
-        "translation": "Enregistrement de retour"
+        "translation": "Renvoyer la saisie"
     },
     {
         "id": "common.return_with_comments",
         "description": "File: frontend/form.tsx:1697",
-        "translation": "Retour avec commentaires"
+        "translation": "Renvoi avec commentaires"
     },
     {
         "id": "common.return_with_comments_description",
         "description": "File: frontend/form.tsx:1700",
-        "translation": "Cet événement sera renvoyé à son auteur afin qu'il y apporte des modifications et le soumette à nouveau pour approbation."
+        "translation": "Cet événement sera renvoyé à son auteur afin d'y apporter des modifications et le resoumettre pour validation."
     },
     {
         "id": "common.returned_to_submitter_for_changes",
         "description": "File: frontend/form.tsx:1544",
-        "translation": "L'événement ci-dessous a été renvoyé à son auteur pour modification"
+        "translation": "L'événement ci-dessous a été renvoyé à son auteur pour modification."
     },
     {
         "id": "common.returned_with_comments",
@@ -6562,7 +6562,7 @@
     {
         "id": "common.store_for_future_editing",
         "description": "File: frontend/events/hazardeventform.tsx:506",
-        "translation": "Enregistrer cette entrée pour modification ultérieure"
+        "translation": "Garder cette saisie pour de futures modifications"
     },
     {
         "id": "common.submit_for_validation",
@@ -6577,7 +6577,7 @@
     {
         "id": "common.unsaved_changes_warning",
         "description": "File: frontend/events/hazardeventform.tsx:478",
-        "translation": "Si vous quittez cette page, votre travail ne sera pas enregistré."
+        "translation": "Si vous quittez cette page, vos modifications ne seront pas enregistrées."
     },
     {
         "id": "common.validate",
@@ -6587,7 +6587,7 @@
     {
         "id": "common.validate_and_publish_record",
         "description": "File: frontend/form.tsx:1480",
-        "translation": "Valider et publier l'enregistrement"
+        "translation": "Valider et publier la saisie"
     },
     {
         "id": "common.validate_description",
@@ -6597,12 +6597,12 @@
     {
         "id": "common.validate_or_return_instructions",
         "description": "File: frontend/form.tsx:1614",
-        "translation": "Sélectionnez une option ci-dessous pour valider ou rejeter l'enregistrement de données. Une fois sélectionné, le statut de l'enregistrement sera mis à jour dans la liste."
+        "translation": "Sélectionnez une option ci-dessous pour valider ou rejeter les données saisies. Une fois sélectionné, le statut de la saisie sera mis à jour dans la liste."
     },
     {
         "id": "common.validate_record",
         "description": "File: frontend/form.tsx:1479",
-        "translation": "Valider l'enregistrement"
+        "translation": "Valider la saisie"
     },
     {
         "id": "common.validated_and_ready_to_publish",
@@ -6612,12 +6612,12 @@
     {
         "id": "common.view_all_events",
         "description": "File: frontend/form.tsx:1597",
-        "translation": "Voir tous les événements"
+        "translation": "Afficher tous les événements"
     },
     {
         "id": "common.view_this_event",
         "description": "File: frontend/form.tsx:1588",
-        "translation": "Voir cet événement"
+        "translation": "Afficher cet événement"
     },
     {
         "id": "disaster_record.back",
@@ -6889,12 +6889,12 @@
     {
         "id": "content_repeater.file_upload_error",
         "description": "File: app/components/ContentRepeater/PreUploadFile.tsx:186",
-        "translation": "Une erreur s'est produite lors du traitement du téléchargement du fichier."
+        "translation": "Une erreur s'est produite lors du téléversement du fichier."
     },
     {
         "id": "content_repeater.file_upload_max_size_error",
         "description": "{maxSizeMB} is replaced with the max file size in MB. File: app/components/ContentRepeater/PreUploadFile.tsx:69",
-        "translation": "Une erreur s'est produite lors du traitement du téléchargement du fichier ; la taille du fichier dépasse la limite de {maxSizeMB} Mo"
+        "translation": "Une erreur s'est produite lors du téléversement du fichier ; la taille du fichier dépasse la limite de {maxSizeMB} Mo"
     },
     {
         "id": "geographies.edit_division_subtitle",
@@ -7243,15 +7243,15 @@
     },
     {
         "id": "disaster_event.attachments.helper.size_limits",
-        "translation": "Taille maximale des pièces jointes : 10 Mo."
+        "translation": "Taille maximale des pièces jointes : 10 Mo."
     },
     {
         "id": "disaster_event.attachments.helper.accepted_types",
-        "translation": "Formats acceptés : PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, JPG, PNG, GIF, WEBP, MP3, WAV, M4A, MP4, MOV."
+        "translation": "Formats acceptés : PDF, DOC, DOCX, XLS, XLSX, PPT, PPTX, JPG, PNG, GIF, WEBP, MP3, WAV, M4A, MP4, MOV."
     },
     {
         "id": "disaster_event.attachments.cta",
-        "translation": "Glissez-déposez ou cliquez pour télécharger"
+        "translation": "Cliquez pour téléverser ou Glissez et déposez"
     },
     {
         "id": "upload_files",
@@ -7330,12 +7330,12 @@
     {
         "id": "common.no_users_available",
         "description": "File: app/frontend/components/data-collection/View.tsx:337",
-        "translation": "Aucun utilisateur n'est disponible pour être affecté."
+        "translation": "Aucun utilisateur n'est disponible pour être cette affectation."
     },
     {
         "id": "common.notify",
         "description": "File: app/frontend/components/data-collection/View.tsx:311",
-        "translation": "M'avertir"
+        "translation": "Notifier"
     },
     {
         "id": "common.opening",
@@ -7350,7 +7350,7 @@
     {
         "id": "common.return_with_comments_description_to_user",
         "description": "File: app/frontend/components/data-collection/View.tsx:278",
-        "translation": "Ce document vous sera renvoyé accompagné d'un commentaire vous invitant à y apporter des modifications et à le soumettre à nouveau pour approbation."
+        "translation": "Ceci sera renvoyé avec un commentaire pour y apporter des modifications et le resoumettre pour validation."
     },
     {
         "id": "common.select_users",
@@ -7365,7 +7365,7 @@
     {
         "id": "common.upload_zip",
         "description": "File: app/routes/$lang+/settings+/geography+/_layout.tsx:564",
-        "translation": "Télécharger le fichier ZIP"
+        "translation": "Téléverser le fichier ZIP"
     },
     {
         "id": "copied",
@@ -7400,12 +7400,12 @@
     {
         "id": "disaster_event.cycle_conflicts",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.tsx:764",
-        "translation": "Événements contradictoires :"
+        "translation": "Événements contradictoires :"
     },
     {
         "id": "disaster_event.form.add_affected_areas",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4183",
-        "translation": "Ajouter les zones concernées"
+        "translation": "Ajouter les zones affectées"
     },
     {
         "id": "disaster_event.form.add_assessment",
@@ -7430,17 +7430,17 @@
     {
         "id": "disaster_event.form.additional_details_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4700",
-        "translation": "Consigner les réponses, les évaluations et les déclarations officielles relatives à cette catastrophe."
+        "translation": "Documenter les réponses, les évaluations et les déclarations officielles relatives à cette catastrophe."
     },
     {
         "id": "disaster_event.form.assessments_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4770",
-        "translation": "Document relatif aux analyses des besoins et aux évaluations"
+        "translation": "Documenter les analyses des besoins et les évaluations"
     },
     {
         "id": "disaster_event.form.copy_uuid",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3926",
-        "translation": "Copier l'UUID de l'événement de sinistre"
+        "translation": "Copier l'UUID de la catastrophe"
     },
     {
         "id": "disaster_event.form.date_format_label",
@@ -7500,7 +7500,7 @@
     {
         "id": "disaster_event.form.hazard_and_timing",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3965",
-        "translation": "Risque et moment choisi"
+        "translation": "Aléa et chronologie"
     },
     {
         "id": "disaster_event.form.hazard_and_timing_description",
@@ -7510,12 +7510,12 @@
     {
         "id": "disaster_event.form.hazard_cluster_observed",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4023",
-        "translation": "Groupe de risques (observé)"
+        "translation": "Groupe d'aléas (observé)"
     },
     {
         "id": "disaster_event.form.hazard_type_observed",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3984",
-        "translation": "Type de risque (observé)"
+        "translation": "Type d'aléas (observé)"
     },
     {
         "id": "disaster_event.form.linked_disaster_events",
@@ -8270,7 +8270,7 @@
     {
         "id": "common.provide_comments_for_return",
         "description": "File: app/frontend/components/data-collection/View.tsx:115",
-        "translation": "Veuillez formuler vos commentaires concernant les modifications à apporter à cette fiche"
+        "translation": "Veuillez formuler vos commentaires concernant les modifications à apporter à cette donnée."
     },
     {
         "id": "common.something_went_wrong",
@@ -8280,12 +8280,12 @@
     {
         "id": "disaster_event.attachments.cta_click_to_upload",
         "description": "File: app/frontend/disaster-event/DisasterEventAttachment.tsx:293",
-        "translation": "Cliquez ici pour télécharger"
+        "translation": "Cliquez ici pour téléverser"
     },
     {
         "id": "disaster_event.attachments.cta_drag_and_drop",
         "description": "File: app/frontend/disaster-event/DisasterEventAttachment.tsx:302",
-        "translation": "ou par glisser-déposer"
+        "translation": "ou glisser et déposer"
     },
     {
         "id": "disaster_event.form.add_link",
@@ -8345,12 +8345,12 @@
     {
         "id": "disaster_event.event_start_from",
         "description": "File: app/frontend/disaster-event/DisasterEventsPage.tsx:717",
-        "translation": "Début de l'événement à partir de"
+        "translation": "L'évènement commence le"
     },
     {
         "id": "disaster_event.event_start_to",
         "description": "File: app/frontend/disaster-event/DisasterEventsPage.tsx:737",
-        "translation": "Début de l'événement à"
+        "translation": "L'évènement commence à"
     },
     {
         "id": "disaster_event.form.add_selected",
@@ -8360,7 +8360,7 @@
     {
         "id": "disaster_event.form.closing_dialog",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:355",
-        "translation": "Boîte de dialogue de fermeture"
+        "translation": "Fermeture de la boîte de dialogue"
     },
     {
         "id": "disaster_event.form.edit_spatial_footprint",
@@ -8769,5 +8769,37 @@
     {
         "id": "common.missing_id",
         "translation": "Identifiant manquant"
+    },
+    {
+        "id": "common.next_page",
+        "translation": "Page suivante"
+    },
+    {
+        "id": "common.page_x_of_y",
+        "translation": "Page {page} sur {totalPages}"
+    },
+    {
+        "id": "common.pagination_page",
+        "translation": "Page {page} sur {totalPages}"
+    },
+    {
+        "id": "common.previous_page",
+        "translation": "Page précédente"
+    },
+    {
+        "id": "common.required_parens",
+        "translation": "(Obligatoire)"
+    },
+    {
+        "id": "common.rows_per_page",
+        "translation": "Lignes par page"
+    },
+    {
+        "id": "common.unknown_error",
+        "translation": "Erreur inconnue"
+    },
+    {
+        "id": "common.users",
+        "translation": "Utilisateurs"
     }
 ]
