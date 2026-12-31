@@ -152,7 +152,7 @@
     {
         "id": "analysis.disaster_record_id",
         "description": "File: routes/$lang+/analytics+/disaster-events.sector.tsx:361",
-        "translation": "ID de l'enregistrement de la catastrophe"
+        "translation": "ID d'impacts de catastrophe"
     },
     {
         "id": "analysis.disaster_summary.damages",
@@ -207,7 +207,7 @@
     {
         "id": "analysis.distribution_of_impacts_geographic_levels",
         "description": "File: frontend/analytics/sectors/sections/ImpactMap.tsx:222",
-        "translation": "Répartition des impacts entre les différents niveaux géographiques"
+        "translation": "Répartition des impacts entre les différentes échelles géographiques"
     },
     {
         "id": "analysis.duration_days",
@@ -247,7 +247,7 @@
     {
         "id": "analysis.events_over_time_tooltip",
         "description": "File: frontend/analytics/sectors/sections/ImpactOnSector.tsx:498",
-        "translation": "La distribution des événements dans le temps montre la fréquence et les tendances"
+        "translation": "La répartition des événements dans le temps montre la fréquence et les tendances"
     },
     {
         "id": "analysis.failed_to_fetch_geographic_data",
@@ -277,7 +277,7 @@
     {
         "id": "analysis.geographic_level",
         "description": "File: frontend/analytics/hazards/sections/HazardFilters.tsx:223",
-        "translation": "Niveau géographique"
+        "translation": "Échelle géographique"
     },
     {
         "id": "analysis.hazard_cluster",
@@ -322,22 +322,22 @@
     {
         "id": "analysis.human_effects.death_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:848",
-        "translation": "Les décès sont le nombre de personnes décédées à la suite de la catastrophe."
+        "translation": "Décès est le nombre de personnes décédées à la suite de la catastrophe."
     },
     {
         "id": "analysis.human_effects.displaced_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:975",
-        "translation": "Le nombre de personnes déplacées est le nombre de personnes qui ont été déplacées à la suite de la catastrophe."
+        "translation": "Personnes déplacées est le nombre de personnes déplacées à la suite de la catastrophe."
     },
     {
         "id": "analysis.human_effects.injured_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:878",
-        "translation": "Blessés est le nombre de personnes qui ont été blessées à la suite de la catastrophe."
+        "translation": "Blessés est le nombre de personnes blessées à la suite de la catastrophe."
     },
     {
         "id": "analysis.human_effects.men_and_women_affected_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:1018",
-        "translation": "Le nombre d'hommes et de femmes affectés est le nombre d'hommes et de femmes qui ont été affectés par la catastrophe."
+        "translation": "Hommes et de Femmes affectés est le nombre d'hommes et de femmes affectés par la catastrophe."
     },
     {
         "id": "analysis.human_effects.missing_tooltip",
@@ -347,17 +347,17 @@
     {
         "id": "analysis.human_effects.people_directly_affected_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:943",
-        "translation": "Personnes directement affectées (anciennement DesInventar) sont le nombre de personnes directement affectées par la catastrophe."
+        "translation": "Personnes directement affectées (DesInventar) sont le nombre de personnes directement affectées par la catastrophe."
     },
     {
         "id": "analysis.human_effects.persons_with_disabilities_and_living_in_poverty_affected_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:1074",
-        "translation": "Personnes handicapées et vivant dans la pauvreté affectées est le nombre de personnes handicapées et vivant dans la pauvreté qui ont été affectées par la catastrophe."
+        "translation": "Personnes handicapées et vivant dans la pauvreté affectées est le nombre de personnes handicapées et vivant dans la pauvreté affectées par la catastrophe."
     },
     {
         "id": "analysis.human_effects.total_people_affected_tooltip",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:811",
-        "translation": "Le nombre total de personnes affectées est la somme des blessés, des disparus, des personnes directement affectées et des personnes déplacées"
+        "translation": "Le nombre total de personnes affectées est la somme des blessés, disparus, déplacées et des personnes directement affectées"
     },
     {
         "id": "analysis.impact_by_geographic_level",
@@ -382,7 +382,7 @@
     {
         "id": "analysis.injured_icon",
         "description": "Alt text for the icon that represents injured people File: frontend/analytics/hazards/sections/HumanAffects.tsx:191",
-        "translation": "Icône de personnes blessées"
+        "translation": "Icône pour les personnes blessées"
     },
     {
         "id": "analysis.injuries",
@@ -392,12 +392,12 @@
     {
         "id": "analysis.internally_displaced_icon",
         "description": "File: frontend/analytics/hazards/sections/HumanAffects.tsx:330",
-        "translation": "Icone pour personnes Déplacées internes"
+        "translation": "Icone pour les personnes Déplacées internes"
     },
     {
         "id": "analysis.invalid_data_structure",
         "description": "File: frontend/analytics/sectors/sections/ImpactByHazard.tsx:373",
-        "translation": "Structure de données non valide reçue du serveur"
+        "translation": "Structure des données non valide reçues du serveur"
     },
     {
         "id": "analysis.legend",
@@ -427,7 +427,7 @@
     {
         "id": "analysis.losses_id",
         "description": "File: routes/$lang+/analytics+/disaster-events.sector.tsx:458",
-        "translation": "ID des pertes"
+        "translation": "Identifiant des pertes"
     },
     {
         "id": "analysis.men_and_women_affected",
@@ -447,7 +447,7 @@
     {
         "id": "analysis.most_damaging_events",
         "description": "File: frontend/analytics/sectors/sections/MostDamagingEvents.tsx:123",
-        "translation": "Événements les plus dommageables"
+        "translation": "Événements les plus dévastateurs"
     },
     {
         "id": "analysis.most_damaging_events_description",
@@ -512,7 +512,7 @@
     {
         "id": "analysis.no_impact_data_for_filters",
         "description": "File: frontend/analytics/sectors/sections/ImpactOnSector.tsx:321",
-        "translation": "Aucune donnée d'impact n'est disponible pour les filtres sélectionnés."
+        "translation": "Aucune donnée sur les impacts n'est disponible pour les filtres sélectionnés."
     },
     {
         "id": "analysis.no_loss_records_details",
@@ -562,32 +562,32 @@
     {
         "id": "analysis.number_of_people_affected",
         "description": "File: routes/$lang+/analytics+/disaster-events.sector.tsx:548",
-        "translation": "Nombre de personnes touchées"
+        "translation": "Nombre de personnes affectées"
     },
     {
         "id": "analysis.number_of_users_affected",
         "description": "File: routes/$lang+/analytics+/disaster-events.sector.tsx:545",
-        "translation": "Nombre d'utilisateurs concernés"
+        "translation": "Nombre d'utilisateurs affectés"
     },
     {
         "id": "analysis.people_affected",
         "description": "File: frontend/analytics/sectors/sections/EffectDetails.tsx:407",
-        "translation": "Personnes concernées"
+        "translation": "Personnes affectées"
     },
     {
         "id": "analysis.people_directly_affected",
         "description": "Label for people directly affected by the hazard File: frontend/analytics/hazards/sections/HumanAffects.tsx:255",
-        "translation": "Personnes directement concernées"
+        "translation": "Personnes directement affectées"
     },
     {
         "id": "analysis.people_directly_affected_old_desinventar",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:934",
-        "translation": "Personnes directement concernées (anciennement DesInventar)"
+        "translation": "Personnes directement affectées (DesInventar)"
     },
     {
         "id": "analysis.persons_with_disabilities_and_living_in_poverty_affected",
         "description": "File: frontend/analytics/hazards/sections/HumanAffects.tsx:377",
-        "translation": "Personnes handicapées et vivant dans la pauvreté touchées"
+        "translation": "Personnes handicapées et vivant dans la pauvreté affectées"
     },
     {
         "id": "analysis.please_select_filters_to_view_geographic_impact",
@@ -607,17 +607,17 @@
     {
         "id": "analysis.recovery",
         "description": "File: frontend/analytics/sectors/sections/EffectDetails.tsx:277",
-        "translation": "Récupération"
+        "translation": "Relèvement"
     },
     {
         "id": "analysis.recovery_cost",
         "description": "File: routes/$lang+/analytics+/disaster-events.sector.tsx:381",
-        "translation": "Coût de la récupération"
+        "translation": "Coût du relèvement"
     },
     {
         "id": "analysis.recovery_need",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:1313",
-        "translation": "Besoin de récupération"
+        "translation": "Besoin de relèvement"
     },
     {
         "id": "analysis.repair_replacement",
@@ -637,22 +637,22 @@
     {
         "id": "analysis.search_by_geographic_level_placeholder",
         "description": "File: frontend/analytics/sectors/sections/Filters.tsx:979",
-        "translation": "Tapez pour rechercher par niveau géographique..."
+        "translation": "Tapez pour rechercher par échelle géographique..."
     },
     {
         "id": "analysis.search_by_hazard_cluster_placeholder",
         "description": "File: frontend/analytics/sectors/sections/Filters.tsx:951",
-        "translation": "Tapez pour rechercher par groupe de dangers..."
+        "translation": "Tapez pour rechercher par groupe d'aléas..."
     },
     {
         "id": "analysis.search_by_hazard_type_placeholder",
         "description": "File: frontend/analytics/sectors/sections/Filters.tsx:941",
-        "translation": "Type pour rechercher par type de danger..."
+        "translation": "Type pour rechercher par type d'aléas..."
     },
     {
         "id": "analysis.search_by_specific_hazard_placeholder",
         "description": "File: frontend/analytics/sectors/sections/Filters.tsx:961",
-        "translation": "Tapez pour rechercher un danger spécifique..."
+        "translation": "Tapez pour rechercher un aléa spécifique..."
     },
     {
         "id": "analysis.search_disaster_events",
@@ -697,12 +697,12 @@
     {
         "id": "analysis.select_hazard_cluster",
         "description": "File: frontend/analytics/hazards/sections/HazardFilters.tsx:177",
-        "translation": "Sélectionner un groupe de risques"
+        "translation": "Sélectionner un groupe d'aléas"
     },
     {
         "id": "analysis.select_hazard_type_first",
         "description": "File: frontend/analytics/hazards/sections/HazardFilters.tsx:80",
-        "translation": "Veuillez d'abord sélectionner un type de danger."
+        "translation": "Veuillez sélectionner d'abord un type d'aléa."
     },
     {
         "id": "analysis.select_sector",
@@ -717,7 +717,7 @@
     {
         "id": "analysis.select_sector_to_view_hazard_impact",
         "description": "File: frontend/analytics/sectors/sections/ImpactByHazard.tsx:335",
-        "translation": "Veuillez sélectionner un secteur pour consulter les données sur l'impact des risques."
+        "translation": "Veuillez sélectionner un secteur pour consulter les données sur l'impact des aléas."
     },
     {
         "id": "analysis.select_sector_to_view_impact",
@@ -727,7 +727,7 @@
     {
         "id": "analysis.select_specific_hazard",
         "description": "File: frontend/analytics/hazards/sections/HazardFilters.tsx:205",
-        "translation": "Sélectionner un danger spécifique"
+        "translation": "Sélectionner un aléa spécifique"
     },
     {
         "id": "analysis.select_sub_sector",
@@ -737,12 +737,12 @@
     {
         "id": "analysis.specific_hazard",
         "description": "File: frontend/analytics/hazards/sections/HazardFilters.tsx:192",
-        "translation": "Risque spécifique"
+        "translation": "Aléa spécifique"
     },
     {
         "id": "analysis.start",
         "description": "File: frontend/analytics/hazards/sections/ImpactByHazard.tsx:40",
-        "translation": "Démarrage"
+        "translation": "Commencer"
     },
     {
         "id": "analysis.sub_sector",
@@ -757,7 +757,7 @@
     {
         "id": "analysis.total_damage",
         "description": "File: frontend/analytics/sectors/sections/EffectDetails.tsx:263",
-        "translation": "Dommages totaux"
+        "translation": "Total des dommages"
     },
     {
         "id": "analysis.total_damages",
@@ -792,12 +792,12 @@
     {
         "id": "analysis.total_losses_monetary_value_of_losses_caused_by_hazards",
         "description": "File: frontend/analytics/hazards/sections/DamagesAndLoses.tsx:163",
-        "translation": "Valeur monétaire totale des pertes causées par les aléas"
+        "translation": "Valeur monétaire totale des pertes causées par aléas"
     },
     {
         "id": "analysis.total_monetary_value_of_damages_caused_by_hazards",
         "description": "File: frontend/analytics/hazards/sections/DamagesAndLoses.tsx:72",
-        "translation": "Valeur monétaire totale des dommages causés par les risques"
+        "translation": "Valeur monétaire totale des dommages causés par aléas"
     },
     {
         "id": "analysis.total_number_of_assets",
@@ -827,17 +827,17 @@
     {
         "id": "analysis.total_people_affected",
         "description": "File: frontend/analytics/hazards/sections/HumanAffects.tsx:95",
-        "translation": "Nombre total de personnes touchées"
+        "translation": "Nombre total de personnes affectées"
     },
     {
         "id": "analysis.total_people_affected_tooltip",
         "description": "File: frontend/analytics/hazards/sections/HumanAffects.tsx:101",
-        "translation": "Le nombre total de personnes touchées est la somme des blessés, des disparus, des personnes directement touchées et des personnes déplacées"
+        "translation": "Le nombre total de personnes affectées est la somme des blessés, disparus, déplacés et des personnes directement affectées"
     },
     {
         "id": "analysis.total_people_directly_affected",
         "description": "File: frontend/analytics/hazards/sections/HumanAffects.tsx:267",
-        "translation": "Nombre total de personnes directement touchées"
+        "translation": "Nombre total de personnes directement affectées"
     },
     {
         "id": "analysis.type",
@@ -847,7 +847,7 @@
     {
         "id": "analysis.users_affected",
         "description": "File: frontend/analytics/sectors/sections/EffectDetails.tsx:400",
-        "translation": "Utilisateurs concernés"
+        "translation": "Utilisateurs affectés"
     },
     {
         "id": "analysis.view_detailed_info_sector",
@@ -862,17 +862,17 @@
     {
         "id": "analysis.welcome_disaster_events_dashboard",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:634",
-        "translation": "Bienvenue sur le tableau de bord des événements de catastrophe ! 🌟"
+        "translation": "Bienvenue sur le tableau de bord des catastrophes ! 🌟"
     },
     {
         "id": "analysis.welcome_hazard_dashboard",
         "description": "File: routes/$lang+/analytics+/hazards.tsx:448",
-        "translation": "Bienvenue sur le tableau de bord des risques ! 🌟"
+        "translation": "Bienvenue sur le tableau de bord des aléas ! 🌟"
     },
     {
         "id": "analysis.welcome_to_sectors_dashboard",
         "description": "File: routes/$lang+/analytics+/sectors.tsx:747",
-        "translation": "Bienvenue sur le tableau de bord des secteurs ! 🌟"
+        "translation": "Bienvenue sur le tableau de bord des secteurs ! 🌟"
     },
     {
         "id": "analysis.zero_impact_confirmed",
@@ -882,12 +882,12 @@
     {
         "id": "approval_status.draft",
         "description": "Approval status field: draft File: frontend/approval.ts:39",
-        "translation": "Projet"
+        "translation": "Brouillon"
     },
     {
         "id": "approval_status.label",
         "description": "Label for the approval status field File: frontend/approval.ts:30",
-        "translation": "Statut de l'enregistrement"
+        "translation": "Statut de la saisie"
     },
     {
         "id": "approval_status.needs_revision",
@@ -917,7 +917,7 @@
     {
         "id": "attachments.enter_url",
         "description": "Placeholder for URL input field File: frontend/attachmentsFormView.tsx:177",
-        "translation": "Entrez l'URL"
+        "translation": "Saisir l'URL"
     },
     {
         "id": "attachments.file_or_url",
@@ -927,7 +927,7 @@
     {
         "id": "attachments.file_upload",
         "description": "File: frontend/attachmentsFormView.tsx:164",
-        "translation": "Téléchargement de fichiers"
+        "translation": "Téléversement de fichiers"
     },
     {
         "id": "attachments.link",
@@ -972,7 +972,7 @@
     {
         "id": "audit_log.time",
         "description": "Label for the timestamp of the audit log entry File: components/AuditLogHistory.tsx:74",
-        "translation": "L'heure"
+        "translation": "Heure"
     },
     {
         "id": "audit_log_history",
@@ -1007,7 +1007,7 @@
     {
         "id": "common.add_new_record",
         "description": "File: routes/$lang+/disaster-record+/edit.$id.tsx:280",
-        "translation": "Ajouter un nouvel enregistrement"
+        "translation": "Ajouter un nouvel impact"
     },
     {
         "id": "common.apply",
@@ -1042,12 +1042,12 @@
     {
         "id": "common.change",
         "description": "Label for change action link or button File: frontend/events/hazardeventform.tsx:554",
-        "translation": "Changer"
+        "translation": "Modifier"
     },
     {
         "id": "common.clear",
         "description": "Button label to clear filters or input File: frontend/components/list-page-disasterevents-filters.tsx:191",
-        "translation": "Clair"
+        "translation": "Effacer"
     },
     {
         "id": "common.close_dialog",
@@ -1057,7 +1057,7 @@
     {
         "id": "common.collapse_all",
         "description": "File: components/TreeView.tsx:851",
-        "translation": "Tout réduire"
+        "translation": "Tout replier"
     },
     {
         "id": "common.country",
@@ -1072,7 +1072,7 @@
     {
         "id": "common.created",
         "description": "Label for creation date File: frontend/events/disastereventlist.tsx:59",
-        "translation": "Créée"
+        "translation": "Créé"
     },
     {
         "id": "common.created_at",
@@ -1087,7 +1087,7 @@
     {
         "id": "common.currency",
         "description": "File: routes/$lang+/settings+/system.tsx:231",
-        "translation": "Monnaie"
+        "translation": "Devise"
     },
     {
         "id": "common.data_source",
@@ -1107,7 +1107,7 @@
     {
         "id": "common.date_to",
         "description": "Date to File: frontend/events/hazardevent-filters.tsx:330",
-        "translation": "Pour"
+        "translation": "A"
     },
     {
         "id": "common.delete",
@@ -1127,12 +1127,12 @@
     {
         "id": "common.edit",
         "description": "File: components/ContentRepeater/index.tsx:1363",
-        "translation": "Editer"
+        "translation": "Modifier"
     },
     {
         "id": "common.edit_item",
         "description": "File: components/ContentRepeater/index.tsx:1466",
-        "translation": "Modifier l'article"
+        "translation": "Modifier l'élément"
     },
     {
         "id": "common.email",
@@ -1177,7 +1177,7 @@
     {
         "id": "common.expand_all",
         "description": "File: components/TreeView.tsx:840",
-        "translation": "Tout développer"
+        "translation": "Tout déplier"
     },
     {
         "id": "common.failed_to_load_data",
@@ -1217,7 +1217,7 @@
     {
         "id": "common.id",
         "description": "File: frontend/form.tsx:1642",
-        "translation": "ID"
+        "translation": "Identifiant"
     },
     {
         "id": "common.invalid_date_range",
@@ -1232,7 +1232,7 @@
     {
         "id": "common.legacy_data",
         "description": "File: frontend/disaster-record/form.tsx:148",
-        "translation": "Données historiques"
+        "translation": "Anciennes données"
     },
     {
         "id": "common.linking_parameter",
@@ -1592,7 +1592,7 @@
     {
         "id": "disaster_event.disaster_record",
         "description": "File: frontend/components/DisasterRecordsFilter.tsx:182",
-        "translation": "Dossier de catastrophe"
+        "translation": "Impacts des catastrophes"
     },
     {
         "id": "disaster_event.duration_days",
@@ -1747,12 +1747,12 @@
     {
         "id": "disaster_event.recording_organization",
         "description": "File: frontend/components/list-page-disasterevents-filters.tsx:91",
-        "translation": "Organisme d'enregistrement"
+        "translation": "Institution responsable de la saisie"
     },
     {
         "id": "disaster_event.records_affiliated",
         "description": "File: frontend/events/disastereventlist.tsx:55",
-        "translation": "Dossiers affiliés"
+        "translation": "Impacts associés à cet évènement"
     },
     {
         "id": "disaster_event.recovery_needs_local_currency_override",
@@ -1857,7 +1857,7 @@
     {
         "id": "disaster_record.count_header",
         "description": "Header text showing total number of disaster records and instance name. {total_items} is the number of records, {instance_name} is the name of the current instance. File: routes/$lang+/disaster-record+/_index.tsx:102",
-        "translation": "{total_items} dossiers liés à des catastrophes dans {instance_name}"
+        "translation": "{total_items} Impacts des catastrophes dans {instance_name}"
     },
     {
         "id": "disaster_record.data_collector",
@@ -1872,7 +1872,7 @@
     {
         "id": "disaster_record.local_warning_instructions",
         "description": "File: frontend/disaster-record/form.tsx:67",
-        "translation": "Avertissement local et instructions locales (actions recommandées)"
+        "translation": "Alertes et conseils au niveau local (actions recommandées)"
     },
     {
         "id": "disaster_record.location_description",
@@ -1892,7 +1892,7 @@
     {
         "id": "disaster_record.recording_institution",
         "description": "File: frontend/disaster-record/form.tsx:112",
-        "translation": "Institution d'enregistrement"
+        "translation": "Institution responsable de la saisie"
     },
     {
         "id": "disaster_record.validated_by",
@@ -1902,22 +1902,22 @@
     {
         "id": "disaster_records",
         "description": "File: frontend/disaster-record/form.tsx:277",
-        "translation": "Dossiers de catastrophe"
+        "translation": "Impacts des catastrophes"
     },
     {
         "id": "disaster_records.add",
         "description": "File: frontend/disaster-record/form.tsx:279",
-        "translation": "Ajouter des enregistrements de catastrophes"
+        "translation": "Ajouter des impacts de catastrophes"
     },
     {
         "id": "disaster_records.edit",
         "description": "File: frontend/disaster-record/form.tsx:278",
-        "translation": "Modifier le registre des catastrophes"
+        "translation": "Modifier l'impact des catastrophes"
     },
     {
         "id": "disaster_records.showing_filtered_of_total",
         "description": "Shows how many disaster events are displayed. {filtered} is the number of matching events, {total} is the total number of events. File: routes/$lang+/disaster-record+/_index.tsx:140",
-        "translation": "Affichage de {filtered} de {total} dossier(s) de catastrophe"
+        "translation": "Affichage de {filtered} de {total} impact(s) de catastrophe"
     },
     {
         "id": "event.add",
@@ -2362,7 +2362,7 @@
     {
         "id": "nav.disaster_records",
         "description": "File: frontend/header/header.tsx:100",
-        "translation": "Dossiers de catastrophe"
+        "translation": "Impacts des catastrophes"
     },
     {
         "id": "nav.events",
@@ -2382,7 +2382,7 @@
     {
         "id": "nav.geographic_levels",
         "description": "File: frontend/header/header.tsx:327",
-        "translation": "Niveaux géographiques"
+        "translation": "Échelles géographiques"
     },
     {
         "id": "nav.hazardous_events",
@@ -2872,12 +2872,12 @@
     {
         "id": "spatial_footprint.geographic_level",
         "description": "File: frontend/spatialFootprintFormView.tsx:113",
-        "translation": "Niveau géographique"
+        "translation": "Échelle géographique"
     },
     {
         "id": "spatial_footprint.geographic_levels",
         "description": "File: frontend/spatialFootprintFormView.tsx:286",
-        "translation": "Niveaux géographiques"
+        "translation": "Échelles géographiques"
     },
     {
         "id": "spatial_footprint.item_type",
@@ -2922,7 +2922,7 @@
     {
         "id": "spatial_footprint.select_geographic_level",
         "description": "File: frontend/spatialFootprintFormView.tsx:258",
-        "translation": "Sélectionner le niveau géographique"
+        "translation": "Sélectionner l'échelle géographique"
     },
     {
         "id": "user_forgot_password.email_sending_failure",
@@ -3162,7 +3162,7 @@
     {
         "id": "common.back_to_disaster_record",
         "description": "File: routes/$lang+/disaster-record+/edit-sec.$disRecId+/_index.tsx:186",
-        "translation": "Retour à l'historique des catastrophes"
+        "translation": "Retour à l'impact des catastrophes"
     },
     {
         "id": "common.column_width.medium",
@@ -3217,12 +3217,12 @@
     {
         "id": "common.field_required",
         "description": "File: backend.server/models/event.ts:104",
-        "translation": "Le champ est obligatoire."
+        "translation": "Ce champ est obligatoire."
     },
     {
         "id": "common.field_required_null",
         "description": "File: backend.server/models/event.ts:83",
-        "translation": "Ce champ est obligatoire. Dans le cas contraire, la valeur est nulle."
+        "translation": "Ce champ est obligatoire. En absence de données, met 0 comme valeur."
     },
     {
         "id": "common.field_start_before_end",
@@ -3397,7 +3397,7 @@
     {
         "id": "common_err_msg.not_allowed_to_update_record",
         "description": "File: services/hazardousEventService.ts:29",
-        "translation": "Vous n'êtes pas autorisé à mettre à jour cet enregistrement"
+        "translation": "Vous n'êtes pas autorisé à mettre à jour cette donnée"
     },
     {
         "id": "common_err_msg.record_not_found",
@@ -3407,12 +3407,12 @@
     {
         "id": "common_err_msg.rejected_by_userid_required",
         "description": "File: services/validationWorkflowRejectionService.ts:36",
-        "translation": "Rejeté par UserId est requis"
+        "translation": "Rejeté par l'identifiant de l'utilisateur est requis"
     },
     {
         "id": "common_err_msg.rejection_comments_required",
         "description": "File: services/validationWorkflowRejectionService.ts:45",
-        "translation": "Les commentaires de rejet sont obligatoires"
+        "translation": "Les raisons du rejet sont obligatoires"
     },
     {
         "id": "content_repeater.btn_clear",
@@ -3462,7 +3462,7 @@
     {
         "id": "disaster_records.disaster_records_sectors",
         "description": "File: routes/$lang+/disaster-record+/edit-sec.$disRecId+/_index.tsx:180",
-        "translation": "Dossiers de catastrophes : Secteurs"
+        "translation": "Impacts des catastrophes : Secteurs"
     },
     {
         "id": "email.validation_workflow.body_needs_revision_html",
@@ -4122,7 +4122,7 @@
     {
         "id": "api_keys.no_users_available",
         "description": "File: frontend/api_key.tsx:86",
-        "translation": "Aucun utilisateur n'est disponible pour l'attribution. Veuillez d'abord ajouter des utilisateurs dans la section Gestion de l'accès."
+        "translation": "Aucun utilisateur n'est disponible. Veuillez d'abord ajouter des utilisateurs dans la section Gestion de l'accès."
     },
     {
         "id": "api_keys.secret",
@@ -4147,7 +4147,7 @@
     {
         "id": "assets.no_assets_add_first",
         "description": "File: frontend/damages.tsx:266",
-        "translation": "Pas d'actifs, ajouter d'abord un actif."
+        "translation": "Pas d'actifs, ajoute d'abord un actif."
     },
     {
         "id": "common.api_key",
@@ -4247,7 +4247,7 @@
     {
         "id": "disaster_record.asset",
         "description": "File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/damages+/_index.tsx:146",
-        "translation": "Bien"
+        "translation": "Actif"
     },
     {
         "id": "disaster_record.damage",
@@ -4262,17 +4262,17 @@
     {
         "id": "disaster_record.damage_section_title",
         "description": "File: routes/$lang+/disaster-record+/edit-sec.$disRecId+/_index.tsx:248",
-        "translation": "Dommages"
+        "translation": "Dommage"
     },
     {
         "id": "disaster_record.damages",
         "description": "File: frontend/damages.tsx:349",
-        "translation": "Dommages et intérêts"
+        "translation": "Dommages"
     },
     {
         "id": "disaster_record.damages.add_label",
         "description": "File: frontend/damages.tsx:357",
-        "translation": "Ajouter des dégâts"
+        "translation": "Ajouter des dommages"
     },
     {
         "id": "disaster_record.damages.amount_of_units",
@@ -4287,17 +4287,17 @@
     {
         "id": "disaster_record.damages.assets",
         "description": "File: backend.server/models/damages.ts:172",
-        "translation": "Biens"
+        "translation": "Actifs"
     },
     {
         "id": "disaster_record.damages.comment",
         "description": "File: backend.server/models/damages.ts:148",
-        "translation": "Commentaires"
+        "translation": "Commentaire"
     },
     {
         "id": "disaster_record.damages.currency",
         "description": "File: backend.server/models/damages.ts:53",
-        "translation": "Monnaie"
+        "translation": "Devise"
     },
     {
         "id": "disaster_record.damages.duration_days",
@@ -4312,22 +4312,22 @@
     {
         "id": "disaster_record.damages.edit_label",
         "description": "File: frontend/damages.tsx:353",
-        "translation": "Éditer les dommages"
+        "translation": "Modifier les dommages"
     },
     {
         "id": "disaster_record.damages.number_of_people_affected",
         "description": "File: backend.server/models/damages.ts:140",
-        "translation": "Nombre de personnes touchées"
+        "translation": "Nombre de personnes affectées"
     },
     {
         "id": "disaster_record.damages.number_of_users_affected",
         "description": "File: backend.server/models/damages.ts:132",
-        "translation": "Nombre d'utilisateurs concernés"
+        "translation": "Nombre d'utilisateurs affectés"
     },
     {
         "id": "disaster_record.damages.override",
         "description": "File: backend.server/models/damages.ts:107",
-        "translation": "Annulation"
+        "translation": "Remplacer"
     },
     {
         "id": "disaster_record.damages.partially_damaged_asset_name",
@@ -4337,27 +4337,27 @@
     {
         "id": "disaster_record.damages.total_damage_amount",
         "description": "File: backend.server/models/damages.ts:189",
-        "translation": "Nombre total de biens touchés (partiellement endommagés + totalement détruits)"
+        "translation": "Nombre total d'actifs affectés (partiellement endommagés + totalement détruits)"
     },
     {
         "id": "disaster_record.damages.total_recovery",
         "description": "File: backend.server/models/damages.ts:206",
-        "translation": "Coût total de la récupération ({currency})"
+        "translation": "Coût total du relèvement ({currency})"
     },
     {
         "id": "disaster_record.damages.total_recovery_cost",
         "description": "File: backend.server/models/damages.ts:99",
-        "translation": "Coût total de la récupération"
+        "translation": "Coût total du relèvement"
     },
     {
         "id": "disaster_record.damages.total_repair_or_replacement_cost",
         "description": "File: backend.server/models/damages.ts:62",
-        "translation": "Coût total de la réparation ou du remplacement"
+        "translation": "Coût total {repairOrReplacement}"
     },
     {
         "id": "disaster_record.damages.total_repair_replacement",
         "description": "File: backend.server/models/damages.ts:222",
-        "translation": "Dommage total en termes monétaires (réparation totale + coût de remplacement) ({currency})"
+        "translation": "Cout total des dommages en argent (réparation complète + coût de remplacement) ({currency})"
     },
     {
         "id": "disaster_record.damages.totally_destroyed_asset_name",
@@ -4372,17 +4372,17 @@
     {
         "id": "disaster_record.damages.unit_recovery_cost",
         "description": "File: backend.server/models/damages.ts:78",
-        "translation": "Coût unitaire de recouvrement"
+        "translation": "Coût unitaire de réhabilitation"
     },
     {
         "id": "disaster_record.damages.unit_repair_or_replacement_cost",
         "description": "File: backend.server/models/damages.ts:44",
-        "translation": "Coût unitaire {réparation ou remplacement}"
+        "translation": "Coût unitaire {repairOrReplacement}"
     },
     {
         "id": "disaster_record.damages_sector_effects_path",
         "description": "Plural label for damages, showing the sector path. {path} is replaced with the full sector path. File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/damages+/_index.tsx:133",
-        "translation": "Dommages : Effets sectoriels : {path}"
+        "translation": "Dommages : Impacts sectoriels : {path}"
     },
     {
         "id": "disaster_record.disruption",
@@ -4417,7 +4417,7 @@
     {
         "id": "disaster_record.enter_recovery_cost",
         "description": "File: routes/$lang+/disaster-record+/edit-sec.$disRecId+/_index.tsx:285",
-        "translation": "Saisir le coût de la récupération des dommages"
+        "translation": "Saisir le coût du relèvement des dommages"
     },
     {
         "id": "disaster_record.has_damage",
@@ -4427,7 +4427,7 @@
     {
         "id": "disaster_record.has_disruption",
         "description": "File: routes/$lang+/disaster-record+/edit-sec.$disRecId+/_index.tsx:461",
-        "translation": "A perturbé"
+        "translation": "A des pertubations"
     },
     {
         "id": "disaster_record.has_losses",
@@ -4447,17 +4447,17 @@
     {
         "id": "disaster_record.recovery_cost",
         "description": "File: routes/$lang+/disaster-record+/edit-sec.$disRecId+/_index.tsx:277",
-        "translation": "Coût de la récupération"
+        "translation": "Coût du relèvement"
     },
     {
         "id": "disaster_records.back_to_disaster_record",
         "description": "File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/damages+/_index.tsx:127",
-        "translation": "Retour à l'historique des catastrophes"
+        "translation": "Retour à l'impact des catastrophes"
     },
     {
         "id": "disaster_records.damages",
         "description": "File: frontend/damages.tsx:467",
-        "translation": "Dommages et intérêts"
+        "translation": "Dommages"
     },
     {
         "id": "disaster_records.damages.partially_damaged",
@@ -4472,7 +4472,7 @@
     {
         "id": "disaster_records.disaster_record_id",
         "description": "File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/disruptions+/_index.tsx:131",
-        "translation": "ID de l'enregistrement de la catastrophe"
+        "translation": "ID de l'Impact des catastrophes"
     },
     {
         "id": "disaster_records.disruption",
@@ -4492,7 +4492,7 @@
     {
         "id": "disaster_records.disruption.currency",
         "description": "File: backend.server/models/disruption.ts:94",
-        "translation": "Monnaie"
+        "translation": "Devise"
     },
     {
         "id": "disaster_records.disruption.duration_days",
@@ -4517,12 +4517,12 @@
     {
         "id": "disaster_records.disruption.number_of_people_affected",
         "description": "File: backend.server/models/disruption.ts:60",
-        "translation": "Nombre de personnes touchées"
+        "translation": "Nombre de personnes affectées"
     },
     {
         "id": "disaster_records.disruption.number_of_users_affected",
         "description": "File: backend.server/models/disruption.ts:52",
-        "translation": "Nombre d'utilisateurs concernés"
+        "translation": "Nombre d'utilisateurs affectés"
     },
     {
         "id": "disaster_records.disruption.response_cost",
@@ -4537,7 +4537,7 @@
     {
         "id": "disaster_records.disruption.response_currency",
         "description": "File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/disruptions+/_index.tsx:139",
-        "translation": "Monnaie de réponse"
+        "translation": "Devise utilisée pour la réponse"
     },
     {
         "id": "disaster_records.disruption.response_operation",
@@ -4547,12 +4547,12 @@
     {
         "id": "disaster_records.disruption.users_affected",
         "description": "File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/disruptions+/_index.tsx:135",
-        "translation": "Utilisateurs concernés"
+        "translation": "Utilisateurs affectés"
     },
     {
         "id": "disaster_records.disruption.users_affected_must_be_gte_zero",
         "description": "File: backend.server/models/disruption.ts:153",
-        "translation": "Les utilisateurs concernés doivent être >= 0"
+        "translation": "Les utilisateurs affectés doivent être >= 0"
     },
     {
         "id": "disaster_records.disruptions",
@@ -4572,7 +4572,7 @@
     {
         "id": "disaster_records.disruptions.sector_effects",
         "description": "File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/disruptions+/_index.tsx:125",
-        "translation": "Perturbations : Effets sectoriels : {sectorFullPath}"
+        "translation": "Perturbations : Impacts sectoriels : {sectorFullPath}"
     },
     {
         "id": "disaster_records.disruptions.title",
@@ -4582,7 +4582,7 @@
     {
         "id": "disaster_records.id",
         "description": "File: frontend/damages.tsx:402",
-        "translation": "Identifiant du dossier de catastrophe"
+        "translation": "Identifiant de l'impact de catastrophe"
     },
     {
         "id": "disaster_records.losses",
@@ -4597,7 +4597,7 @@
     {
         "id": "disaster_records.losses.cost_currency",
         "description": "File: backend.server/models/losses.ts:58",
-        "translation": "Devise de coût"
+        "translation": "Devise du coût"
     },
     {
         "id": "disaster_records.losses.cost_per_unit",
@@ -4607,7 +4607,7 @@
     {
         "id": "disaster_records.losses.edit_label",
         "description": "File: frontend/losses.tsx:212",
-        "translation": "Éditer les pertes"
+        "translation": "Modifier les pertes"
     },
     {
         "id": "disaster_records.losses.employment_and_livelihoods_losses",
@@ -4622,7 +4622,7 @@
     {
         "id": "disaster_records.losses.infrastructure_temporary",
         "description": "File: backend.server/models/losses.ts:139",
-        "translation": "Infrastructure - temporaire pour la continuité des services et de la production"
+        "translation": "Infrastructure temporaire pour la continuité des services et de la production"
     },
     {
         "id": "disaster_records.losses.other_losses",
@@ -4652,12 +4652,12 @@
     {
         "id": "disaster_records.losses.sector_effects",
         "description": "File: routes/$lang+/disaster-record+/edit-sub.$disRecId+/losses+/_index.tsx:120",
-        "translation": "Pertes : Effets de secteur : {sectorFullPath}"
+        "translation": "Pertes : Impacts sectoriels : {sectorFullPath}"
     },
     {
         "id": "disaster_records.losses.select_type_first",
         "description": "File: frontend/losses.tsx:148",
-        "translation": "Sélectionner d'abord le type"
+        "translation": "Sélectionner le type d'abord"
     },
     {
         "id": "disaster_records.losses.total_cost",
@@ -4687,7 +4687,7 @@
     {
         "id": "disaster_records.losses.type.decrease_in_revenue_governance",
         "description": "File: frontend/losses_enums.ts:276",
-        "translation": "Diminution des recettes, gouvernance"
+        "translation": "Diminution des recettes, Gouvernance"
     },
     {
         "id": "disaster_records.losses.type.decrease_in_revenues",
@@ -4742,7 +4742,7 @@
     {
         "id": "disaster_records.losses.type.number_of_persons_whose_livelihoods_related_to_sector_lost",
         "description": "File: frontend/losses_enums.ts:171",
-        "translation": "# Nombre de personnes dont les moyens de subsistance liés au secteur ont été perdus"
+        "translation": "# Nombre de personnes dont les moyens de subsistance liés au secteur sont perdus"
     },
     {
         "id": "disaster_records.losses.type.number_of_work_days_lost",
@@ -4797,7 +4797,7 @@
     {
         "id": "geographies.geographic_levels",
         "description": "File: routes/$lang+/settings+/geography+/_index.tsx:258",
-        "translation": "Niveaux géographiques"
+        "translation": "Échelles géographiques"
     },
     {
         "id": "geographies.national_id",
@@ -4977,7 +4977,7 @@
     {
         "id": "assets.is_custom",
         "description": "File: routes/$lang+/settings+/assets+/_index.tsx:39",
-        "translation": "Est-il personnalisé"
+        "translation": "Personnalisé"
     },
     {
         "id": "assets.is_custom_question",
@@ -5872,17 +5872,17 @@
     {
         "id": "assets.add_new",
         "description": "File: routes/$lang+/settings+/assets+/_index.tsx:42",
-        "translation": "Ajouter un nouveau bien"
+        "translation": "Ajouter un nouveau actif"
     },
     {
         "id": "assets.edit",
         "description": "File: frontend/asset.tsx:35",
-        "translation": "Modifier un élément"
+        "translation": "Modifier un actif"
     },
     {
         "id": "disaster_record.add_new",
         "description": "File: routes/$lang+/disaster-record+/_index.tsx:110",
-        "translation": "Ajouter un nouvel enregistrement de catastrophe"
+        "translation": "Ajouter un nouvel impact de catastrophe"
     },
     {
         "id": "disaster_record.damages.add_new",
@@ -5972,12 +5972,12 @@
     {
         "id": "analysis.hazard_impacts_across_country",
         "description": "Header showing hazard name with the generic word \"country\" when no specific geographic name is provided. {hazard} is the hazard name. File: frontend/analytics/hazards/sections/HazardImpactMap.tsx:103",
-        "translation": "Impact de l'aléa {hazard} à travers le pays"
+        "translation": "Impacts de l'aléa {hazard} à travers le pays"
     },
     {
         "id": "analysis.hazard_impacts_across_geographic",
         "description": "Header showing hazard name and a specific geographic area. {hazard} is the hazard name, {geographic} is the area name. File: frontend/analytics/hazards/sections/HazardImpactMap.tsx:94",
-        "translation": "Impact de l'aléa {hazard} à / au {geographic}"
+        "translation": "Impacts de l'aléa {hazard} à / au {geographic}"
     },
     {
         "id": "analysis.impact_in_sector",
@@ -6007,7 +6007,7 @@
     {
         "id": "analysis.impact_in_subsector_with_sector",
         "description": "Subsector name and sector name to be interpolated in the impact analysis title. {subsector} is the specific subsector, {sector} is the parent sector. File: frontend/analytics/sectors/sections/ImpactOnSector.tsx:186",
-        "translation": "Impact dans le secteur {subsector} ({sector})"
+        "translation": "Impact dans {subsector} ({sector})"
     },
     {
         "id": "analysis.losses_in_currency",
@@ -6027,22 +6027,22 @@
     {
         "id": "analysis.most_damaging_events_for_sector",
         "description": "Title showing the most damaging events for a specific sector. {sector} is the name of the sector. File: frontend/analytics/sectors/sections/MostDamagingEvents.tsx:149",
-        "translation": "Les événements les plus dommageables pour le secteur {sector}"
+        "translation": "Les événements les plus dévastateurs pour le secteur {sector}"
     },
     {
         "id": "analysis.most_damaging_events_for_subsector_and_sector",
         "description": "Title showing the most damaging events for a subsector within a main sector. {subsector} is the subsector name, {sector} is the main sector name. File: frontend/analytics/sectors/sections/MostDamagingEvents.tsx:136",
-        "translation": "Événements les plus dommageables pour {subsector} (Secteur {sector})"
+        "translation": "Événements les plus désastreux pour {subsector} (Secteur {sector})"
     },
     {
         "id": "analysis.most_recent_events_across_country",
         "description": "Header for the most recent events of a hazard when no specific geographic area is selected (across the whole country). {hazard}=hazard name. File: frontend/analytics/hazards/sections/DisasterEventsList.tsx:33",
-        "translation": "Les événements les plus récents {hazard} dans le pays"
+        "translation": "Les événements les plus récents pour l'alera {hazard} dans le pays"
     },
     {
         "id": "analysis.most_recent_events_in_geographic",
         "description": "Header for the most recent events of a hazard in a specific geographic area. {hazard}=hazard name, {geographic}=geographic name. File: frontend/analytics/hazards/sections/DisasterEventsList.tsx:24",
-        "translation": "Les événements les plus récents {hazard} dans {geographic}"
+        "translation": "Les événements les plus récents pour l'aléa {hazard} à / au {geographic}"
     },
     {
         "id": "analysis.no_data_for_sector_criteria",
@@ -6052,32 +6052,32 @@
     {
         "id": "analysis.no_metric_unit",
         "description": "Indicates no data is available for a count-type metric. {unit} is the unit of measurement (e.g. impact, event). File: components/CustomMap.tsx:530",
-        "translation": "Non {unit}"
+        "translation": "Nombre {unit}"
     },
     {
         "id": "analysis.no_unit_count",
         "description": "Indicates no items counted. {unit} is the unit of measurement (e.g. people, events). File: components/CustomMap.tsx:230",
-        "translation": "Non {unit}"
+        "translation": "Nombre {unit}"
     },
     {
         "id": "analysis.recovery_in_currency",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:764",
-        "translation": "Récupération dans {currency}"
+        "translation": "Relèvement en {currency}"
     },
     {
         "id": "analysis.recovery_in_sector_and_currency",
         "description": "Title showing recovery cost for a specific sector and currency. Placeholders {sector} and {currency} are replaced with actual values. File: routes/$lang+/analytics+/disaster-events.sector.tsx:290",
-        "translation": "Récupération dans {sector} dans {currency}"
+        "translation": "Relèvement dans {sector} en {currency}"
     },
     {
         "id": "analysis.total_damage_in_currency",
         "description": "File: routes/$lang+/analytics+/disaster-events.tsx:1188",
-        "translation": "Dommages totaux en {currency}"
+        "translation": "Total des dommages en {currency}"
     },
     {
         "id": "analysis.total_damages_in_currency",
         "description": "Label showing total damages in the selected currency; {currency} is the currency code (e.g. USD). File: frontend/analytics/hazards/sections/DamagesAndLoses.tsx:58",
-        "translation": "Dommages-intérêts en {currency}"
+        "translation": "Dommages en {currency}"
     },
     {
         "id": "analysis.total_damages_legend",
@@ -6087,17 +6087,17 @@
     {
         "id": "analysis.total_events_in_geographic",
         "description": "Total events in a specific geographic area File: frontend/analytics/hazards/sections/ImpactByHazard.tsx:100",
-        "translation": "Total des événements dans {geographic}"
+        "translation": "Total des événements à / au {geographic}"
     },
     {
         "id": "analysis.total_hazard_events_in_all_country",
         "description": "Tooltip when no specific geographic name is provided – use the generic phrase \"all country\". File: frontend/analytics/hazards/sections/ImpactByHazard.tsx:73",
-        "translation": "Nombre total d'événements {hazard} survenus dans tous les pays"
+        "translation": "Nombre total d'événements liés à l'aléa {hazard} survenus dans tous les pays"
     },
     {
         "id": "analysis.total_hazard_events_in_geographic",
         "description": "Tooltip showing the total number of {hazard} events that occurred in a specific geographic area. File: frontend/analytics/hazards/sections/ImpactByHazard.tsx:65",
-        "translation": "Nombre total d'événements {hazard} survenus en {geographic}"
+        "translation": "Nombre total d'événements liés à l'aléa {hazard} survenus à / au {geographic}"
     },
     {
         "id": "analysis.total_losses_in_currency",
@@ -6107,7 +6107,7 @@
     {
         "id": "analysis.total_monetary_damage_tooltip",
         "description": "Tooltip explaining that the value shows total monetary damage in a specific currency caused by events in the current sector. {currency} is the currency code (e.g. USD). File: frontend/analytics/sectors/sections/ImpactOnSector.tsx:542",
-        "translation": "Total des dommages monétaires en {currency} causés par des événements dans ce secteur"
+        "translation": "Total des dommages monétaires en {currency} causés par les événements dans ce secteur"
     },
     {
         "id": "api_keys.assigned_to_user_with_id",
@@ -6267,7 +6267,7 @@
     {
         "id": "meta.non_economic_losses_disaster_records",
         "description": "File: routes/$lang+/disaster-record+/non-economic-losses.$id+/_index.tsx:30",
-        "translation": "Pertes non économiques - Registres des catastrophes"
+        "translation": "Pertes non économiques - Impacts des catastrophes"
     },
     {
         "id": "meta.partners",
@@ -6287,7 +6287,7 @@
     {
         "id": "meta.sectors_disaster_records",
         "description": "File: routes/$lang+/disaster-record+/edit-sec.$disRecId+/_index.tsx:36",
-        "translation": "Secteurs - Dossiers de catastrophes"
+        "translation": "Secteurs - Impacts des catastrophes"
     },
     {
         "id": "meta.sectors_page",
@@ -6347,7 +6347,7 @@
     {
         "id": "common.do_you_want_to_continue",
         "description": "File: components/ContentRepeater/controls/mapper/index.tsx:539",
-        "translation": "Voulez-vous continuer ?"
+        "translation": "Voulez-vous continuer ?"
     },
     {
         "id": "common.file",
@@ -6362,7 +6362,7 @@
     {
         "id": "common.missing_required_fields",
         "description": "Error message when required fields are not filled. {fields} is a comma-separated list of field names. File: components/ContentRepeater/index.tsx:1197",
-        "translation": "Veuillez remplir les champs obligatoires suivants : {fields}"
+        "translation": "Veuillez remplir les champs obligatoires suivants : {fields}"
     },
     {
         "id": "common.with_local_currency",
@@ -6392,7 +6392,7 @@
     {
         "id": "disaster_record",
         "description": "File: components/AuditLogHistory.tsx:36",
-        "translation": "Dossier de catastrophe"
+        "translation": "Impacts des catastrophes"
     },
     {
         "id": "geodata.circle",
@@ -6442,7 +6442,7 @@
     {
         "id": "geographies.geographic_level",
         "description": "File: frontend/spatialFootprintFormView.tsx:161",
-        "translation": "Niveau géographique"
+        "translation": "Échelle géographique"
     },
     {
         "id": "geographies.map_coordinates",
@@ -6462,12 +6462,12 @@
     {
         "id": "common.discard_work_and_exit",
         "description": "File: frontend/events/hazardeventform.tsx:464",
-        "translation": "Abandonner le travail et quitter"
+        "translation": "Ignorer le travail et quitter"
     },
     {
         "id": "common.exit_confirmation",
         "description": "File: frontend/events/hazardeventform.tsx:476",
-        "translation": "Êtes-vous sûr de vouloir quitter ?"
+        "translation": "Êtes-vous sûr de vouloir quitter ?"
     },
     {
         "id": "common.fill_out_this_field",
@@ -6622,22 +6622,22 @@
     {
         "id": "disaster_record.back",
         "description": "File: routes/$lang+/disaster-record+/non-economic-losses.$id+/_index.tsx:139",
-        "translation": "Retour à l'historique des catastrophes"
+        "translation": "Retour à l'impact des catastrophes"
     },
     {
         "id": "disaster_record.disaster_records_non_economic_losses",
         "description": "File: routes/$lang+/disaster-record+/non-economic-losses.$id+/_index.tsx:133",
-        "translation": "Registres des catastrophes : pertes non économiques"
+        "translation": "Impacts des catastrophes : pertes non économiques"
     },
     {
         "id": "disaster_record.non_economic_losses.describe_effect_criteria",
         "description": "File: routes/$lang+/disaster-record+/non-economic-losses.$id+/_index.tsx:209",
-        "translation": "Décrivez l'effet des pertes non économiques sur les critères sélectionnés."
+        "translation": "Décrivez l'effet des pertes non-économiques sur les critères sélectionnés."
     },
     {
         "id": "disaster_record.non_economic_losses.effects",
         "description": "File: routes/$lang+/disaster-record+/non-economic-losses.$id+/_index.tsx:146",
-        "translation": "Effets sur les pertes non économiques"
+        "translation": "Impacts des pertes non économiques"
     },
     {
         "id": "geographies.unknown_division",
@@ -6687,7 +6687,7 @@
     {
         "id": "common.damages",
         "description": "File: components/StackedBarChart.tsx:23",
-        "translation": "Dégâts"
+        "translation": "Dommages"
     },
     {
         "id": "common.loading_data_dotdotdot",
@@ -6799,7 +6799,7 @@
     {
         "id": "common.clone",
         "description": "File: app/routes/$lang+/admin+/country-accounts+/clone.$id.tsx:90",
-        "translation": "Cloner"
+        "translation": "Duppliquer"
     },
     {
         "id": "common.close",
@@ -6809,7 +6809,7 @@
     {
         "id": "common.confirm_delete",
         "description": "File: app/routes/$lang+/settings+/assets+/delete.$id.tsx:116",
-        "translation": "Êtes-vous sûr de vouloir supprimer cet élément ? Cette action ne peut pas être annulée."
+        "translation": "Êtes-vous sûr de vouloir supprimer cet actif ? Cette action ne peut pas être annulée."
     },
     {
         "id": "common.country_type",
@@ -6819,7 +6819,7 @@
     {
         "id": "common.disabled",
         "description": "File: app/routes/$lang+/user+/profile+/_layout.tsx:117",
-        "translation": "Handicapés"
+        "translation": "Personnes avec un Handicap"
     },
     {
         "id": "common.enabled",
@@ -7320,12 +7320,12 @@
     {
         "id": "common.cannot_save_record",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:3694",
-        "translation": "Impossible d'enregistrer cet enregistrement"
+        "translation": "Impossible d'enregistrer cet impact"
     },
     {
         "id": "common.choose_file",
         "description": "File: app/components/ContentRepeater/index.tsx:2766",
-        "translation": "Choisissez un fichier"
+        "translation": "Choisir un fichier"
     },
     {
         "id": "common.no_users_available",
@@ -7530,12 +7530,12 @@
     {
         "id": "disaster_event.form.linked_disaster_records_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4599",
-        "translation": "Associez cet événement catastrophique aux fiches de catastrophe correspondantes."
+        "translation": "Associez cet désastre aux impacts correspondants."
     },
     {
         "id": "disaster_event.form.linked_events_description",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4363",
-        "translation": "Définissez les relations entre cet événement et les autres enregistrements du système."
+        "translation": "Définissez les relations entre cet événement et les autres données du système."
     },
     {
         "id": "disaster_event.form.linked_hazardous_events",
@@ -7555,7 +7555,7 @@
     {
         "id": "disaster_event.form.loading_linked_disaster_records_selector",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4623",
-        "translation": "Chargement du sélecteur d'enregistrements liés aux catastrophes"
+        "translation": "Chargement des impacts de catastrophe associés à cet évènement"
     },
     {
         "id": "disaster_event.form.loading_linked_triggered_events_selector",
@@ -7585,7 +7585,7 @@
     {
         "id": "disaster_event.form.manage_linked_disaster_records",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4610",
-        "translation": "Gérer les fiches de sinistre associées"
+        "translation": "Gérer les impacts de catastrophe associées à cet évènement"
     },
     {
         "id": "disaster_event.form.manage_linked_triggered_events",
@@ -7850,7 +7850,7 @@
     {
         "id": "disaster_event.review.linked_disaster_records",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4593",
-        "translation": "Données relatives aux catastrophes associées"
+        "translation": "Impacts de catastrophe associés à cet évènement"
     },
     {
         "id": "disaster_event.review.linked_events",
@@ -7890,12 +7890,12 @@
     {
         "id": "disaster_event.review.no_geographic_levels",
         "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:860",
-        "translation": "Aucun niveau géographique n'a été sélectionné"
+        "translation": "Aucune échelle géographique n'a été sélectionnée"
     },
     {
         "id": "disaster_event.review.no_linked_disaster_records",
         "description": "File: app/frontend/disaster-event/DisasterEventReviewStep.tsx:1109",
-        "translation": "Aucun enregistrement de catastrophe n'a encore été associé à cet événement"
+        "translation": "Aucun impact de catastrophe n'a encore été associé à cet événement"
     },
     {
         "id": "disaster_event.review.no_linked_events",
@@ -7905,7 +7905,7 @@
     {
         "id": "disaster_event.review.no_linked_records",
         "description": "File: app/frontend/disaster-event/DisasterEventForm.tsx:4638",
-        "translation": "Aucun enregistrement associé"
+        "translation": "Aucun impact de catastrophe associé à cet évènement"
     },
     {
         "id": "disaster_event.review.no_links_selected",
@@ -8260,12 +8260,12 @@
     {
         "id": "common_err_msg.event_requires_linked_record",
         "description": "File: app/services/disasterEventService.ts:78",
-        "translation": "Un événement catastrophique validé ou publié doit être associé à au moins un enregistrement de catastrophe publié ou validé."
+        "translation": "Un événement catastrophique validé ou publié doit être associé à au moins un impact publié ou validé."
     },
     {
         "id": "common_err_msg.record_requires_linked_event",
         "description": "File: app/services/disasterRecordService.ts:110",
-        "translation": "Il s'agit de la seule fiche de catastrophe publiée ou validée associée à un événement de catastrophe validé ou publié. Elle ne peut pas être renvoyée pour modification."
+        "translation": "Il s'agit du seul impact publié ou validé associé à une catastrophe validée ou publiée. Il ne peut pas être renvoyé pour modification."
     },
     {
         "id": "common.provide_comments_for_return",
@@ -8370,17 +8370,17 @@
     {
         "id": "disaster_event.form.latest_200_records",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:277",
-        "translation": "Les 200 derniers enregistrements"
+        "translation": "Les 200 dernières données"
     },
     {
         "id": "disaster_event.form.linked_records_search_description",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:249",
-        "translation": "Recherchez et sélectionnez les enregistrements de catastrophes pour les relier à cet événement."
+        "translation": "Recherchez et sélectionnez les impacts à relier à cet événement."
     },
     {
         "id": "disaster_event.form.linked_records_search_placeholder",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:260",
-        "translation": "Recherche par classification des risques, date (aaaa-mm-jj), niveau géographique ou UUID..."
+        "translation": "Recherche par type d'aléa, date (aaaa-mm-jj), échelle géographique ou UUID..."
     },
     {
         "id": "disaster_event.form.locations_selected_multiple",
@@ -8395,12 +8395,12 @@
     {
         "id": "disaster_event.form.no_linked_records",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:328",
-        "translation": "Aucun enregistrement associé"
+        "translation": "Aucune donnée"
     },
     {
         "id": "disaster_event.form.no_records_available",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:296",
-        "translation": "Aucun enregistrement disponible"
+        "translation": "Aucune donnée disponible"
     },
     {
         "id": "disaster_event.form.remove_selected",
@@ -8420,17 +8420,17 @@
     {
         "id": "disaster_event.form.select_geographic_levels",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.affected-areas-modal.tsx:250",
-        "translation": "Sélectionner les niveaux géographiques"
+        "translation": "Sélectionner les échelles géographiques"
     },
     {
         "id": "disaster_event.form.select_geographic_levels_description",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.affected-areas-modal.tsx:267",
-        "translation": "Sélectionnez un ou plusieurs niveaux géographiques dans l'arborescence ci-dessous."
+        "translation": "Sélectionnez un ou plusieurs échelles géographiques dans l'arborescence ci-dessous."
     },
     {
         "id": "disaster_event.form.selected_linked_records",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-disaster-records-modal.tsx:307",
-        "translation": "Enregistrements liés sélectionnés"
+        "translation": "Données associées sélectionnées"
     },
     {
         "id": "disaster_event.form.latest_200_events",
@@ -8450,7 +8450,7 @@
     {
         "id": "disaster_event.form.linked_hazardous_events_search_placeholder",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggering-hazardous-events-modal.tsx:307",
-        "translation": "Recherche par classification des risques, date (aaaa-mm-jj), niveau géographique ou UUID..."
+        "translation": "Recherche par classification des risques, date (aaaa-mm-jj), échelle géographique ou UUID..."
     },
     {
         "id": "disaster_event.form.linked_triggered_disaster_events_search_description",
@@ -8460,7 +8460,7 @@
     {
         "id": "disaster_event.form.linked_triggered_disaster_events_search_placeholder",
         "description": "File: app/routes/$lang+/disaster-event+/edit.$id.linked-triggered-disaster-events-modal.tsx:358",
-        "translation": "Recherche par nom, classification des risques, date (aaaa-mm-jj), niveau géographique ou UUID..."
+        "translation": "Recherche par nom, classification des risques, date (aaaa-mm-jj), échelle géographique ou UUID..."
     },
     {
         "id": "disaster_event.form.manage_linked_triggering_hazardous_events",
@@ -8595,7 +8595,7 @@
     {
         "id": "nav.disaster_records_description",
         "description": "File: app/components/RegularMenuBar.tsx:261",
-        "translation": "Documentation complète relative aux sinistres"
+        "translation": "Dossier complet de catastrophe"
     },
     {
         "id": "nav.hazardous_events_description",
@@ -8621,5 +8621,153 @@
         "id": "analysis.data_based_on_validated_published_records",
         "description": "File: app/routes/$lang+/analytics+/disaster-events.tsx:1574",
         "translation": "Les données présentées ici reposent sur les données validées et publiées."
+    },
+    {
+        "id": "disaster_record.no_noneco_losses",
+        "translation": "Les pertes non-économiques n'ont pas encore été enregistrées"
+    },
+    {
+        "id": "disaster_record.no_sector_effects",
+        "translation": "Les impacts dans les secteurs n'ont pas encore été enregistrés"
+    },
+    {
+        "id": "disaster_records.back_to_list",
+        "translation": "Retour à l'Impact des catastrophes"
+    },
+    {
+        "id": "api_keys.add_api_key",
+        "translation": "Ajouter une clé API"
+    },
+    {
+        "id": "api_keys.api_key_created",
+        "translation": "Clé API créée"
+    },
+    {
+        "id": "api_keys.copy_key",
+        "translation": "Copier la clé"
+    },
+    {
+        "id": "api_keys.copy_key_for",
+        "translation": "Copier la clé pour {name}"
+    },
+    {
+        "id": "api_keys.create_key",
+        "translation": "Créer une clé"
+    },
+    {
+        "id": "api_keys.created",
+        "translation": "Créé"
+    },
+    {
+        "id": "api_keys.delete_api_key",
+        "translation": "Supprimer la clé API"
+    },
+    {
+        "id": "api_keys.delete_key",
+        "translation": "Supprimer la clé"
+    },
+    {
+        "id": "api_keys.delete_key_for",
+        "translation": "Supprimer {name}"
+    },
+    {
+        "id": "api_keys.delete_key_tooltip",
+        "translation": "Supprimer la clé"
+    },
+    {
+        "id": "api_keys.delete_warning",
+        "translation": "Ce sera supprimé. Les applications qui utilisent cette clé arrêtera de fonctionner immédiatement. C'est irréversible."
+    },
+    {
+        "id": "api_keys.duplicate_name",
+        "translation": "Une clé avec ce nom existe déjà"
+    },
+    {
+        "id": "api_keys.empty_state",
+        "translation": "Pas encore de clés API. Ajoute une clé quand une autre application a besoin d'accéder à ce site."
+    },
+    {
+        "id": "api_keys.enter_name",
+        "translation": "Saisir un nom."
+    },
+    {
+        "id": "api_keys.key",
+        "translation": "Clé"
+    },
+    {
+        "id": "api_keys.name_help",
+        "translation": "Nommer la clé avec le nom de l'application qui va l'utiliser."
+    },
+    {
+        "id": "api_keys.noun_keys",
+        "translation": "clés"
+    },
+    {
+        "id": "api_keys.pagination_showing",
+        "translation": "Afficher {from}-{to} de {total} clés"
+    },
+    {
+        "id": "api_keys.pagination_showing_empty",
+        "translation": "Afficher 0 de 0 clé"
+    },
+    {
+        "id": "api_keys.ready_to_use_body",
+        "translation": "Copier la clé et l'ajouter à l'application qui en a besoin."
+    },
+    {
+        "id": "api_keys.ready_to_use_title",
+        "translation": "{name} est prêt à être utilisée"
+    },
+    {
+        "id": "api_keys.rename_api_key",
+        "translation": "Renommer la clé API"
+    },
+    {
+        "id": "api_keys.rename_key_for",
+        "translation": "Renommer {name}"
+    },
+    {
+        "id": "api_keys.rename_key_tooltip",
+        "translation": "Renommer la clé"
+    },
+    {
+        "id": "api_keys.subtitle",
+        "translation": "Les clés qui permettent à d'autres applications de voir et de partager des données avec ce site."
+    },
+    {
+        "id": "api_keys.toast_copied",
+        "translation": "Clé copiée."
+    },
+    {
+        "id": "api_keys.toast_copy_failed",
+        "translation": "Impossible de copier la clé."
+    },
+    {
+        "id": "api_keys.toast_deleted",
+        "translation": "{name} a été supprimé."
+    },
+    {
+        "id": "api_keys.toast_saved",
+        "translation": "Modifications enregistrées."
+    },
+    {
+        "id": "common.dismiss_notification",
+        "translation": "Ignorer la notification"
+    },
+    {
+        "id": "common.done",
+        "translation": "Terminé"
+    },
+    {
+        "id": "common.invalid_action",
+        "translation": "Action non valide"
+    },
+    {
+        "id": "common.level",
+        "translation": "Niveau"
+    },
+    {
+        "id": "common.missing_id",
+        "translation": "Identifiant manquant"
     }
 ]
