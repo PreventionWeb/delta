@@ -30,13 +30,15 @@ describe("EmailAddress", () => {
 		);
 	});
 
-	it("accepts a 254-character email and rejects a 255-character email", () => {
+	it("accepts a 254-character email, 63-character DNS labels, and rejects a 255-character email", () => {
 		const domain = "@example.org";
 		const maxValid = `${"a".repeat(EmailAddress.MAX_LENGTH - domain.length)}${domain}`;
 		const tooLong = `${"a".repeat(EmailAddress.MAX_LENGTH - domain.length + 1)}${domain}`;
+		const maxLabelEmail = `a@b-1.${"c".repeat(63)}.org`;
 
 		expect(maxValid).toHaveLength(254);
 		expect(EmailAddress.create(maxValid).value).toBe(maxValid);
+		expect(EmailAddress.create(maxLabelEmail).value).toBe(maxLabelEmail);
 
 		expect(tooLong).toHaveLength(255);
 		const error = expectDomainError(
@@ -51,10 +53,18 @@ describe("EmailAddress", () => {
 		["missing @", "not-an-email"],
 		["missing local part", "@example.org"],
 		["missing domain", "user@"],
+		["consecutive dots in local part", "a..b@example.org"],
+		["leading dot in local part", ".admin@example.org"],
+		["trailing dot in local part", "admin.@example.org"],
 		["single-label domain", "user@localhost"],
 		["leading dot in domain", "user@.example.org"],
 		["consecutive dots in domain", "user@example..org"],
 		["trailing dot in domain", "user@example.org."],
+		["underscore in domain label", "admin@exa_mple.org"],
+		["punctuation in domain label", "admin@example!.org"],
+		["leading hyphen in domain label", "admin@-example.org"],
+		["trailing hyphen in domain label", "admin@example-.org"],
+		["64-char domain label", `admin@${"a".repeat(64)}.org`],
 		["internal space", "a b@example.org"],
 		["multiple @ signs", "a@@example.org"],
 		["newline control character", "user@example.org\n"],

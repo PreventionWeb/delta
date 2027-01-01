@@ -103,12 +103,13 @@ Defines pure domain policies and value objects governing Super Admin login entry
 
 - **WHEN** `emailTransport` is missing/blank
 - **THEN** `report.issues` SHALL include `{ variable: 'EMAIL_TRANSPORT', code: 'EMAIL_TRANSPORT_MISSING' }`
+- **AND** when trimmed `emailTransport` is neither `'file'` nor `'smtp'` (e.g. `'sendgrid'`), `report.issues` SHALL include `{ variable: 'EMAIL_TRANSPORT', code: 'EMAIL_TRANSPORT_INVALID' }`
 - **AND** when trimmed `emailTransport === 'smtp'`, each missing or blank `smtpHost`, `smtpPort`, `smtpUser`, and `smtpPass` SHALL add its corresponding `SMTP_*_MISSING` issue
 - **AND** when trimmed `emailTransport === 'file'`, absent SMTP settings SHALL NOT add any issue
 
 #### Scenario: EMAIL_FROM validates missing and malformed addresses while preserving display-name format
 
-- **WHEN** `emailFrom` is missing/blank or contains control characters or an invalid email address (such as `'@.'`, `'foo.bar@'`, `'"Dr. Ops" <admin@localhost>'`, or `'a@b.org\r\nBcc:evil@evil.com'`)
+- **WHEN** `emailFrom` is missing/blank or contains control characters or an invalid email address (such as `'@.'`, `'foo.bar@'`, `'a..b@example.org'`, `'admin@exa_mple.org'`, `'"Dr. Ops" <admin@localhost>'`, or `'a@b.org\r\nBcc:evil@evil.com'`)
 - **THEN** `report.issues` SHALL include `EMAIL_FROM_MISSING` or `EMAIL_FROM_INVALID` respectively
 - **AND** both `'noreply@example.org'` and `'"Example (from example.env file)" <no-reply@example.com>'` SHALL be accepted without error
 
@@ -116,15 +117,15 @@ Defines pure domain policies and value objects governing Super Admin login entry
 
 - **WHEN** `authenticationSupported` is missing/blank or contains zero valid auth methods (e.g. `'invalid_provider'`)
 - **THEN** `report.issues` SHALL include `AUTHENTICATION_SUPPORTED_MISSING` or `AUTHENTICATION_SUPPORTED_INVALID` respectively
-- **AND** when `authenticationSupported` enables `'sso_azure_b2c'`, each missing or blank `ssoAzureB2CTenant`, `ssoAzureB2CClientId`, and `ssoAzureB2CClientSecret` SHALL add its corresponding `SSO_AZURE_B2C_*_MISSING` issue
+- **AND** when `authenticationSupported` enables `'sso_azure_b2c'`, each missing or blank `ssoAzureB2CTenant`, `ssoAzureB2CClientId`, `ssoAzureB2CClientSecret`, `ssoAzureB2CUserflowLogin`, and `ssoAzureB2CUserflowLoginRedirectUrl` SHALL add its corresponding `SSO_AZURE_B2C_*_MISSING` issue
 - **AND** when `'sso_azure_b2c'` is not enabled, absent SSO settings SHALL NOT add any issue
 
-#### Scenario: PUBLIC_URL rejects missing, non-HTTP(S) schemes, triple slashes, backslashes, control chars, and malformed URLs
+#### Scenario: PUBLIC_URL rejects missing, non-HTTP(S) schemes, empty hosts, backslashes, control chars, and invalid DNS hostnames
 
 - **WHEN** `publicUrl` is missing/blank
 - **THEN** `report.issues` SHALL include `{ variable: 'PUBLIC_URL', code: 'PUBLIC_URL_MISSING' }`
-- **AND** when `publicUrl` uses a non-HTTP(S) scheme (`'ftp://invalid.example.org'`, `'javascript:alert(1)'`), triple slashes (`'https:///path'`), leading slashes (`'/just/a/path'`, `'//evil.com'`), backslashes (`'https://\\evil.com'`), control chars (`'https://example.org/a\u0000b'`), or fails URL/hostname validation, `report.issues` SHALL include `{ variable: 'PUBLIC_URL', code: 'PUBLIC_URL_INVALID' }`
-- **AND** `'http://localhost:3000'`, `'https://delta.example.org'`, `'http://[::1]:3000'`, `'[::1]:3000'`, and bare hostnames such as `'delta.example.org'` SHALL be accepted without error
+- **AND** when `publicUrl` uses a non-HTTP(S) scheme (`'ftp://invalid.example.org'`, `'javascript:alert(1)'`), empty host (`'https:///path'`), leading slashes (`'/just/a/path'`, `'//evil.com'`), backslashes (`'https://\\evil.com'`), control chars (`'https://example.org/a\u0000b'`), or invalid DNS hostname labels (`'https://-example.org'`, `'https://example_.org'`, dot-only, or labels over 63 chars / hostnames over 253 chars), `report.issues` SHALL include `{ variable: 'PUBLIC_URL', code: 'PUBLIC_URL_INVALID' }`
+- **AND** `'http://localhost:3000'`, `'http://127.0.0.1:3000'`, `'https://delta.example.org'`, `'http://[::1]:3000'`, `'[::1]:3000'`, and bare hostnames such as `'delta.example.org'` SHALL be accepted without error
 
 #### Scenario: Readiness issues never leak secret or raw environment values
 

@@ -42,6 +42,9 @@ describe("SystemReadinessReport", () => {
 				ssoAzureB2CTenant: "tenant-name",
 				ssoAzureB2CClientId: "client-id",
 				ssoAzureB2CClientSecret: "secret-sso-value",
+				ssoAzureB2CUserflowLogin: "B2C_1_LOGIN",
+				ssoAzureB2CUserflowLoginRedirectUrl:
+					"https://delta.example.org/sso/azure-b2c/callback",
 				publicUrl: "delta.example.org",
 			}),
 		);
@@ -195,6 +198,23 @@ describe("SystemReadinessReport", () => {
 			);
 			expect(report.isReady).toBe(true);
 		});
+
+		it.each(["sendgrid", "  sendgrid  ", "SMTP", "FILE"])(
+			"reports EMAIL_TRANSPORT_INVALID for unsupported transport %j",
+			(emailTransport) => {
+				const report = SystemReadinessReport.evaluate(
+					validSnapshot({ emailTransport }),
+				);
+				expect(report.isReady).toBe(false);
+				expect(report.issues).toEqual([
+					{
+						variable: "EMAIL_TRANSPORT",
+						code: "EMAIL_TRANSPORT_INVALID",
+						message: "Email transport must be 'file' or 'smtp'",
+					},
+				]);
+			},
+		);
 	});
 
 	describe("EMAIL_FROM checks", () => {
@@ -219,6 +239,8 @@ describe("SystemReadinessReport", () => {
 			"no-dot@localhost",
 			"@.",
 			"foo.bar@",
+			"a..b@example.org",
+			"admin@exa_mple.org",
 			'"Dr. Ops" <admin@localhost>',
 			"a@b.org\r\nBcc:evil@evil.com",
 			'"Evil\nHeader" <ops@example.org>',
@@ -293,7 +315,7 @@ describe("SystemReadinessReport", () => {
 		});
 
 		it.each(["sso_azure_b2c", "form, sso_azure_b2c"])(
-			"requires SSO_AZURE_B2C_TENANT, CLIENT_ID, and CLIENT_SECRET when authenticationSupported is %j",
+			"requires all 5 live Azure B2C SSO settings when authenticationSupported is %j",
 			(authenticationSupported) => {
 				const report = SystemReadinessReport.evaluate(
 					validSnapshot({
@@ -301,6 +323,8 @@ describe("SystemReadinessReport", () => {
 						ssoAzureB2CTenant: "",
 						ssoAzureB2CClientId: "   ",
 						ssoAzureB2CClientSecret: undefined,
+						ssoAzureB2CUserflowLogin: "",
+						ssoAzureB2CUserflowLoginRedirectUrl: "   ",
 					}),
 				);
 				expect(report.issues).toEqual([
@@ -319,9 +343,48 @@ describe("SystemReadinessReport", () => {
 						code: "SSO_AZURE_B2C_CLIENT_SECRET_MISSING",
 						message: "Azure B2C client secret is required when SSO is enabled",
 					},
+					{
+						variable: "SSO_AZURE_B2C_USERFLOW_LOGIN",
+						code: "SSO_AZURE_B2C_USERFLOW_LOGIN_MISSING",
+						message:
+							"Azure B2C login user flow is required when SSO is enabled",
+					},
+					{
+						variable: "SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL",
+						code: "SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL_MISSING",
+						message:
+							"Azure B2C login redirect URL is required when SSO is enabled",
+					},
 				]);
 			},
 		);
+
+		it("rejects false-ready SSO config when tenant/client credentials are present but userflow and login redirect URL are missing", () => {
+			const report = SystemReadinessReport.evaluate(
+				validSnapshot({
+					authenticationSupported: "sso_azure_b2c",
+					ssoAzureB2CTenant: "tenant-name",
+					ssoAzureB2CClientId: "client-id",
+					ssoAzureB2CClientSecret: "secret-sso-value",
+					ssoAzureB2CUserflowLogin: undefined,
+					ssoAzureB2CUserflowLoginRedirectUrl: undefined,
+				}),
+			);
+			expect(report.isReady).toBe(false);
+			expect(report.issues).toEqual([
+				{
+					variable: "SSO_AZURE_B2C_USERFLOW_LOGIN",
+					code: "SSO_AZURE_B2C_USERFLOW_LOGIN_MISSING",
+					message: "Azure B2C login user flow is required when SSO is enabled",
+				},
+				{
+					variable: "SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL",
+					code: "SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL_MISSING",
+					message:
+						"Azure B2C login redirect URL is required when SSO is enabled",
+				},
+			]);
+		});
 	});
 
 	describe("PUBLIC_URL checks", () => {
@@ -367,6 +430,12 @@ describe("SystemReadinessReport", () => {
 			"https://.example.org",
 			"https://example..org",
 			"https://example.org.",
+			"https://-example.org",
+			"https://example-.org",
+			"https://example_.org",
+			"https://a_b.example.org",
+			`https://${"a".repeat(64)}.example.org`,
+			`https://${Array(5).fill("a".repeat(51)).join(".")}`,
 		])("reports PUBLIC_URL_INVALID for %j", (publicUrl) => {
 			const report = SystemReadinessReport.evaluate(
 				validSnapshot({ publicUrl }),
@@ -382,6 +451,7 @@ describe("SystemReadinessReport", () => {
 
 		it.each([
 			"http://localhost:3000",
+			"http://127.0.0.1:3000",
 			"https://delta.example.org",
 			"  https://delta.example.org  ",
 			"HTTPS://delta.example.org/app",
@@ -390,6 +460,8 @@ describe("SystemReadinessReport", () => {
 			"delta.example.org",
 			"localhost:3000",
 			"localhost:3000/app",
+			`https://${"a".repeat(63)}.example.org`,
+			`https://${["a".repeat(50), "b".repeat(50), "c".repeat(50), "d".repeat(50), "e".repeat(49)].join(".")}`,
 		])("accepts valid PUBLIC_URL %s", (publicUrl) => {
 			const report = SystemReadinessReport.evaluate(
 				validSnapshot({ publicUrl }),
@@ -446,6 +518,9 @@ describe("SystemReadinessReport", () => {
 			ssoAzureB2CTenant: "",
 			ssoAzureB2CClientId: "client-id",
 			ssoAzureB2CClientSecret: secrets[3],
+			ssoAzureB2CUserflowLogin: "B2C_1_LOGIN",
+			ssoAzureB2CUserflowLoginRedirectUrl:
+				"https://delta.example.org/sso/azure-b2c/callback",
 			publicUrl: secrets[5],
 		});
 

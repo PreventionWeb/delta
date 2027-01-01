@@ -14,6 +14,8 @@ export type ReadinessConfigVariable =
 	| "SSO_AZURE_B2C_TENANT"
 	| "SSO_AZURE_B2C_CLIENT_ID"
 	| "SSO_AZURE_B2C_CLIENT_SECRET"
+	| "SSO_AZURE_B2C_USERFLOW_LOGIN"
+	| "SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL"
 	| "PUBLIC_URL";
 
 export type ReadinessIssueCode =
@@ -22,6 +24,7 @@ export type ReadinessIssueCode =
 	| "SESSION_SECRET_MISSING"
 	| "SESSION_SECRET_DEFAULT_IN_PRODUCTION"
 	| "EMAIL_TRANSPORT_MISSING"
+	| "EMAIL_TRANSPORT_INVALID"
 	| "SMTP_HOST_MISSING"
 	| "SMTP_PORT_MISSING"
 	| "SMTP_USER_MISSING"
@@ -33,6 +36,8 @@ export type ReadinessIssueCode =
 	| "SSO_AZURE_B2C_TENANT_MISSING"
 	| "SSO_AZURE_B2C_CLIENT_ID_MISSING"
 	| "SSO_AZURE_B2C_CLIENT_SECRET_MISSING"
+	| "SSO_AZURE_B2C_USERFLOW_LOGIN_MISSING"
+	| "SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL_MISSING"
 	| "PUBLIC_URL_MISSING"
 	| "PUBLIC_URL_INVALID";
 
@@ -56,6 +61,8 @@ export interface SystemConfigSnapshot {
 	readonly ssoAzureB2CTenant?: string;
 	readonly ssoAzureB2CClientId?: string;
 	readonly ssoAzureB2CClientSecret?: string;
+	readonly ssoAzureB2CUserflowLogin?: string;
+	readonly ssoAzureB2CUserflowLoginRedirectUrl?: string;
 	readonly publicUrl?: string;
 }
 
@@ -70,6 +77,8 @@ const DEFAULT_DEV_SESSION_SECRET = "not-random-dev-secret";
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 const ANGLE_ADDR_PATTERN = /^[^<>]*<([^<>]+)>$/;
+const DNS_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const MAX_HOSTNAME_LENGTH = 253;
 const HTTP_SCHEME_PREFIX = /^https?:\/\//i;
 const HTTP_EMPTY_HOST_PREFIX = /^https?:\/\/[/?#]/i;
 const EXPLICIT_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
@@ -147,7 +156,16 @@ function checkEmailTransport(
 		});
 		return;
 	}
-	if (snapshot.emailTransport.trim() !== "smtp") {
+	const transport = snapshot.emailTransport.trim();
+	if (transport === "file") {
+		return;
+	}
+	if (transport !== "smtp") {
+		issues.push({
+			variable: "EMAIL_TRANSPORT",
+			code: "EMAIL_TRANSPORT_INVALID",
+			message: "Email transport must be 'file' or 'smtp'",
+		});
 		return;
 	}
 
@@ -270,9 +288,35 @@ function checkAuthAndSso(
 				"SSO_AZURE_B2C_CLIENT_SECRET_MISSING",
 				"Azure B2C client secret is required when SSO is enabled",
 			],
+			[
+				snapshot.ssoAzureB2CUserflowLogin,
+				"SSO_AZURE_B2C_USERFLOW_LOGIN",
+				"SSO_AZURE_B2C_USERFLOW_LOGIN_MISSING",
+				"Azure B2C login user flow is required when SSO is enabled",
+			],
+			[
+				snapshot.ssoAzureB2CUserflowLoginRedirectUrl,
+				"SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL",
+				"SSO_AZURE_B2C_USERFLOW_LOGIN_REDIRECT_URL_MISSING",
+				"Azure B2C login redirect URL is required when SSO is enabled",
+			],
 		],
 		issues,
 	);
+}
+
+// WHATWG URL accepts invalid DNS labels (leading/trailing hyphens, underscores, >63-char labels); enforce RFC 1123 on non-IPv6 hosts.
+function isValidHostname(hostname: string): boolean {
+	if (hostname.length === 0) {
+		return false;
+	}
+	if (hostname.startsWith("[") && hostname.endsWith("]")) {
+		return true;
+	}
+	if (hostname.length > MAX_HOSTNAME_LENGTH) {
+		return false;
+	}
+	return hostname.split(".").every((label) => DNS_LABEL_PATTERN.test(label));
 }
 
 function isValidPublicUrl(raw: string): boolean {
@@ -304,10 +348,7 @@ function isValidPublicUrl(raw: string): boolean {
 		const parsed = new URL(fullUrl);
 		return (
 			(parsed.protocol === "http:" || parsed.protocol === "https:") &&
-			parsed.hostname.length > 0 &&
-			!parsed.hostname.startsWith(".") &&
-			!parsed.hostname.endsWith(".") &&
-			!parsed.hostname.includes("..")
+			isValidHostname(parsed.hostname)
 		);
 	} catch {
 		return false;

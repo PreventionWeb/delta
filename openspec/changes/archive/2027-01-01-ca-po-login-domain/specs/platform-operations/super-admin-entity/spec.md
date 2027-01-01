@@ -31,7 +31,7 @@ Models the global platform `SuperAdmin` aggregate entity and its `EmailAddress` 
 
 #### Scenario: Malformed email or control characters are rejected
 
-- **WHEN** `EmailAddress.create(input)` is called with `'not-an-email'`, `'@example.org'`, `'user@'`, `'user@localhost'`, `'user@.example.org'`, `'user@example..org'`, `'user@example.org.'`, `'a b@example.org'`, `'a@@example.org'`, or `'user@example.org\n'`
+- **WHEN** `EmailAddress.create(input)` is called with `'not-an-email'`, `'@example.org'`, `'user@'`, `'a..b@example.org'`, `'.admin@example.org'`, `'admin.@example.org'`, `'user@localhost'`, `'user@.example.org'`, `'user@example..org'`, `'user@example.org.'`, `'admin@exa_mple.org'`, `'admin@example!.org'`, `'admin@-example.org'`, `'a b@example.org'`, `'a@@example.org'`, or `'user@example.org\n'`
 - **THEN** it SHALL throw `ValidationError` with `context.field === 'email'`
 
 ### Requirement: SuperAdmin is constructed only via create or rehydrate with non-tenant invariants
