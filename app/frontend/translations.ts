@@ -107,6 +107,9 @@ export async function ensureClientTranslationsLoaded(
 					return;
 				}
 				const payload = (await res.json()) as Record<string, Translation>;
+				if (store.DTS_LANG !== lang) {
+					return;
+				}
 				Object.assign(store.DTS_TRANSLATIONS!, payload);
 				store.DTS_LOADED_SCOPES![`${lang}:${scope}`] = version;
 			} catch (err) {

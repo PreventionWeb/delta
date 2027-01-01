@@ -24,7 +24,7 @@ Verify a standalone release bundle in `./dts_shared_binary` **as-is** in isolate
    1. Explicit `BACKUP_SQL_PATH` provided by the user.
    2. `./tmp/db-backup/upgrade-source.sql` (git-ignored and Docker-ignored).
    - If neither exists, check if `./tmp/db-backup/` contains a single `*.sql` file; otherwise ask the user for the backup path.
-   - *Tip for operators*: Keep large backup archives outside the repo and symlink into `./tmp/db-backup/upgrade-source.sql` (`ln -s /path/to/backup.sql tmp/db-backup/upgrade-source.sql`) to avoid duplicating files across clones.
+   - _Tip for operators_: Keep large backup archives outside the repo and symlink into `./tmp/db-backup/upgrade-source.sql` (`ln -s /path/to/backup.sql tmp/db-backup/upgrade-source.sql`) to avoid duplicating files across clones.
 3. **Docker runtime**:
    - On Linux/macOS, use `docker` directly.
    - On Windows with WSL Docker (or if Docker Desktop is stopped), run Docker commands through WSL (`wsl --cd /tmp -e bash -lc '...'`), mapping Windows workspace paths to their WSL/Linux paths (check `Get-PSDrive` or `wslpath` if needed).
@@ -33,6 +33,7 @@ Verify a standalone release bundle in `./dts_shared_binary` **as-is** in isolate
 
 > [!CAUTION]
 > **Security & Repo Hygiene**
+>
 > - **As-is testing**: Do not modify any files in `./dts_shared_binary` or the repository while testing unless the user explicitly asks you to fix defects afterward.
 > - **No leaked secrets**: Never write `<FORMER_DEFAULT_PASSWORD>`, test passwords, or raw bcrypt hashes into repository files, Dockerfiles, `.env` files on disk, or test reports.
 > - **Full cleanup**: Always remove all test containers (`-v`), networks, temporary images, and `/tmp` helper files when finished.
@@ -45,7 +46,7 @@ Verify a standalone release bundle in `./dts_shared_binary` **as-is** in isolate
    ```bash
    docker run --rm postgis/postgis:17-3.5 psql --version
    ```
-   - *PG 17.6+ dump note*: If the backup dump was created with `pg_dump >= 17.6` (contains `\restrict` / `\unrestrict` lines) while `postgis/postgis:17-3.5` ships `psql 17.5`, stream-strip only `^\\(un)?restrict ` during restore (`sed -E '/^\\(un)?restrict /d'`) without altering the source dump file on disk.
+   - _PG 17.6+ dump note_: If the backup dump was created with `pg_dump >= 17.6` (contains `\restrict` / `\unrestrict` lines) while `postgis/postgis:17-3.5` ships `psql 17.5`, stream-strip only `^\\(un)?restrict ` during restore (`sed -E '/^\\(un)?restrict /d'`) without altering the source dump file on disk.
 2. Write `/tmp/Dockerfile.delta-binary-test` outside the repo:
    ```dockerfile
    FROM node:24-bookworm-slim
@@ -55,7 +56,7 @@ Verify a standalone release bundle in `./dts_shared_binary` **as-is** in isolate
        && rm -rf /var/lib/apt/lists/*
    COPY . /delta/
    RUN chmod +x /delta/*.sh
-   EXPOSE 3000 3001
+   EXPOSE 3000
    ```
 3. Build strictly from `./dts_shared_binary`:
    ```bash
@@ -78,8 +79,8 @@ Verify a standalone release bundle in `./dts_shared_binary` **as-is** in isolate
 3. **Install production dependencies (`init_website.sh`)**:
    - Run `bash /delta/init_website.sh` inside `delta-fresh-app` and verify exit code `0`, `yarn`, `/delta/node_modules`, and `dotenv` on `PATH`. Note whether `yarn.lock` was used (`--frozen-lockfile`) or regenerated.
 4. **Configure `.env` inside the container only & start app (`start.sh`)**:
-   - Write `/delta/.env` inside `delta-fresh-app` (`DATABASE_URL` pointing to `delta-fresh-db:5432/dts_fresh`, `NODE_ENV=production`, `PUBLIC_URL=http://localhost:3000`, `SESSION_SECRET`, `EMAIL_TRANSPORT=file`, `EMAIL_FROM`, `AUTHENTICATION_SUPPORTED=form`, `API_PORT=3001`).
-   - Start `bash /delta/start.sh` and verify React Router SSR (`:3000`) and NestJS HTTP server (`:3001`) start cleanly.
+   - Write `/delta/.env` inside `delta-fresh-app` (`DATABASE_URL` pointing to `delta-fresh-db:5432/dts_fresh`, `NODE_ENV=production`, `PORT=3000`, `PUBLIC_URL=http://localhost:3000`, `SESSION_SECRET`, `EMAIL_TRANSPORT=file`, `EMAIL_FROM`, `AUTHENTICATION_SUPPORTED=form`).
+   - Start `bash /delta/start.sh` and verify the unified DELTA server (`:3000`, serving React Router SSR, `/healthz`, `/readyz`, and the NestJS API under `/api`) starts cleanly.
 5. **Verify HTTP & super-admin login**:
    - Confirm HTTP `200` on `/`, `/en/admin/login` (no `"System configuration errors"` banner, `csrfToken` present), `/en/user/login`, and `/assets/themes/lara-light-blue/theme.css`.
    - Provision a temporary super-admin account via `bcryptjs` + SQL `INSERT`, then `POST /en/admin/login` with CSRF token + cookie jar → confirm `302` to `/en/admin/country-accounts` → `GET /en/admin/country-accounts` returns `200`.
@@ -101,11 +102,11 @@ Verify a standalone release bundle in `./dts_shared_binary` **as-is** in isolate
    - Start `delta-upgrade-app` (`delta-binary-test:local`, `sleep infinity`) on `delta-upgrade-net`.
    - Run `bash /delta/init_website.sh` and verify exit code `0`.
 4. **Test `upgrade_database.sh` (Fail-Closed, Rollback, Positive, Idempotency)**:
-   - *If `super_admin_users` contains non-empty password hashes and `delta_migrations.applied` does not yet record `disable_legacy_super_admin_password`*:
+   - _If `super_admin_users` contains non-empty password hashes and `delta_migrations.applied` does not yet record `disable_legacy_super_admin_password`_:
      - **Check A (no `PGOPTIONS`)**: On a separate restore, run `upgrade_database.sh`; verify exit `0`, that `delta_migrations.applied` contains `disable_published_super_admin_seeds` but not `disable_legacy_super_admin_password`, that untouched published seeds have `password = ''`, and that all other passwords are unchanged. Restore the backup again before Check B.
      - **Check B (wrong `PGOPTIONS`)**: Run `upgrade_database.sh` with a bogus password; verify exit `1` (`Incorrect former default super-admin password`) and full rollback.
      - **Check C (valid `<FORMER_DEFAULT_PASSWORD>` via ephemeral `PGOPTIONS`)**: Verify exit `0`.
-   - *Otherwise*: Run `upgrade_database.sh` once and verify exit `0`.
+   - _Otherwise_: Run `upgrade_database.sh` once and verify exit `0`.
    - **Post-Upgrade DB Checks**:
      - Record **Final DB Version** (`dts_system_info.version_no` — must match `package.json` `"version"`).
      - Verify `delta_migrations.applied` contains `disable_published_super_admin_seeds`, and also `disable_legacy_super_admin_password` after Check C.

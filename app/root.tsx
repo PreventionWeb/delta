@@ -250,8 +250,7 @@ export default function Screen() {
 	});
 	const useDesignSystemCanvas = matches.some((match) => {
 		const routeHandle = match.handle as
-			| { useDesignSystemCanvas?: boolean }
-			| undefined;
+			{ useDesignSystemCanvas?: boolean } | undefined;
 		return routeHandle?.useDesignSystemCanvas === true;
 	});
 
@@ -269,6 +268,9 @@ export default function Screen() {
 		isCountryAccountSelected,
 		activeInstanceCount,
 	} = loaderData;
+	// Keep <head> boot scripts frozen to the initial SSR document scopes;
+	// SPA navigations load newly required scopes via clientLoader (.json).
+	const [initialI18n] = useState(() => i18n);
 	const firstName = loaderData.common?.user?.firstName || "";
 	const lastName = loaderData.common?.user?.lastName || "";
 	const toast = useRef<Toast>(null);
@@ -321,10 +323,10 @@ export default function Screen() {
 				<link rel="icon" type="image/x-icon" href="/favicon.ico" />
 				<Meta />
 				<Links />
-				{i18n?.scopes?.map((scope: string) => (
+				{initialI18n?.scopes?.map((scope: string) => (
 					<script
-						key={`${i18n.lang}:${scope}:${i18n.versions?.[scope] ?? ""}`}
-						src={`/i18n/${i18n.lang}/${scope}.js?v=${i18n.versions?.[scope] ?? ""}`}
+						key={`${initialI18n.lang}:${scope}:${initialI18n.versions?.[scope] ?? ""}`}
+						src={`/i18n/${initialI18n.lang}/${scope}.js?v=${initialI18n.versions?.[scope] ?? ""}`}
 					/>
 				))}
 				<script

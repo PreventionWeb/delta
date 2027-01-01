@@ -1,8 +1,7 @@
 {
-  "entries": [
-    {
-      "path": ".github/skills",
-      "include_only": ["test-binary-release"]
-    }
-  ]
+	"entries": [
+		{
+			"path": ".github/skills"
+		}
+	]
 }

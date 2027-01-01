@@ -279,6 +279,14 @@ describe("super-admin credential migration", () => {
 		for (const script of ["build_binary.sh", "build_binary.bat"]) {
 			expect(readSql(`scripts/${script}`)).toContain(seedMigrationFile);
 		}
+		for (const entrypoint of [
+			"Dockerfile.prod",
+			"scripts/azure/entrypoint.sh",
+		]) {
+			expect(readSql(entrypoint)).toMatch(
+				/--set ON_ERROR_STOP=on\s+-f\s+\.\/dts_database\/database_init_docker_prod\.sql/,
+			);
+		}
 	});
 
 	it("keeps the binary step and the sign-in check in step with the migrations", () => {
