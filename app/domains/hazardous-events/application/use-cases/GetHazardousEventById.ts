@@ -12,7 +12,7 @@ import type {
 } from "../ports/ISpecificHazardTaxonomyRepository";
 import type { IAuditLogPort } from "~/domains/shared/audit-log/application/ports/IAuditLogPort";
 import type { ILogger } from "~/shared/logging/ILogger";
-import { assertNonEmptyString } from "../assertNonEmptyString";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
 import { humanizeAuditAction } from "../humanizeAuditAction";
 import { NotFoundError } from "~/shared/errors";
 

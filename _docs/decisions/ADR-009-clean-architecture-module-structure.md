@@ -89,6 +89,9 @@ zero context subfolders exist there today. This is deliberately preserved, not c
 per-context structure: a file's location already signals "used by every domain" vs. "owned by one
 domain," and that signal is worth keeping distinct.
 
+`app/shared/presentation/` holds web helpers used by several contexts (first instance:
+`resolveTenantId.server.ts`, 2026-12-21); only routes and `presentation/` code may import it.
+
 **A second, distinct category of cross-cutting code also exists: DDD's "Shared Kernel"** —
 domain/business logic deliberately shared across multiple bounded contexts, as opposed to generic
 technical infrastructure. This differs from `app/shared/`'s existing character (`DomainError`,

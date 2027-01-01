@@ -5,7 +5,7 @@ import {
 	statusToLegacyApprovalStatus,
 } from "./approvalStatusMapping";
 
-describe("legacyApprovalStatusToStatus (D12, import direction)", () => {
+describe("legacyApprovalStatusToStatus (import direction)", () => {
 	it.each([
 		["", "DRAFT"],
 		["draft", "DRAFT"],
@@ -45,7 +45,7 @@ describe("legacyApprovalStatusToStatus (D12, import direction)", () => {
 	});
 });
 
-describe("statusToLegacyApprovalStatus (D12, export direction)", () => {
+describe("statusToLegacyApprovalStatus (export direction)", () => {
 	it.each([
 		["DRAFT", "draft"],
 		["SUBMITTED", "waiting-for-validation"],

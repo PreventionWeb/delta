@@ -1,4 +1,8 @@
 import { ConflictError, ValidationError } from "~/shared/errors";
+import {
+	cloneRequiredDate,
+	isInvalidDate,
+} from "~/domains/shared/domain/dateGuards";
 
 /** Field set mirrors the three real Phase 2 tables (parent + geom + division child tables); `IHazardousEventRepository.ts`'s `SpatialObservationRecord` is a type alias of this (closes DEF-027). */
 export interface SpatialObservationProps {
@@ -15,16 +19,6 @@ export interface SpatialObservationProps {
 	readonly updatedAt: Date;
 }
 
-/** True when `value` isn't a valid Date instant (non-Date, or NaN-time). Redefined locally to keep each entity file independently auditable. */
-function isInvalidDate(value: unknown): boolean {
-	return !(value instanceof Date) || Number.isNaN(value.getTime());
-}
-
-/** Defends the immutability guarantee against a caller mutating a returned/passed-in Date in place (matches HazardousEvent.ts's own precedent). */
-function cloneDate(date: Date): Date {
-	return new Date(date.getTime());
-}
-
 /** Models one dated geom/division reading for a `HazardousEvent` (`hazardous_event_spatial_observation` +
  * its `_geom`/`_division` children) — a genuine child entity with identity, not a stateless domain service like `CausalChain.ts` (design.md Context). */
 export class SpatialObservation {
@@ -33,11 +27,11 @@ export class SpatialObservation {
 	private constructor(props: SpatialObservationProps) {
 		this.props = {
 			...props,
-			observationTime: cloneDate(props.observationTime),
+			observationTime: cloneRequiredDate(props.observationTime),
 			geometries: [...props.geometries],
 			divisionIds: [...props.divisionIds],
-			createdAt: cloneDate(props.createdAt),
-			updatedAt: cloneDate(props.updatedAt),
+			createdAt: cloneRequiredDate(props.createdAt),
+			updatedAt: cloneRequiredDate(props.updatedAt),
 		};
 	}
 
@@ -107,7 +101,7 @@ export class SpatialObservation {
 	}
 
 	get observationTime(): Date {
-		return cloneDate(this.props.observationTime);
+		return cloneRequiredDate(this.props.observationTime);
 	}
 
 	get note(): string | null {
@@ -123,11 +117,11 @@ export class SpatialObservation {
 	}
 
 	get createdAt(): Date {
-		return cloneDate(this.props.createdAt);
+		return cloneRequiredDate(this.props.createdAt);
 	}
 
 	get updatedAt(): Date {
-		return cloneDate(this.props.updatedAt);
+		return cloneRequiredDate(this.props.updatedAt);
 	}
 
 	/** Latest-by-`observationTime` selection, independent of array order; keeps the first-seen entry on an exact tie
@@ -167,7 +161,7 @@ export class SpatialObservation {
 			return;
 		}
 
-		// Read once: the observationTime getter clones on every call (cloneDate).
+		// Read once: the observationTime getter clones on every call (cloneRequiredDate).
 		const { hazardousEventId, observationTime } = existingAtSameTime;
 		throw new ConflictError(
 			`An observation already exists for hazardousEventId ${hazardousEventId} ` +

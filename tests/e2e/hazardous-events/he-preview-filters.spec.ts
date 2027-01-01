@@ -245,9 +245,15 @@ test.describe("Hazardous event list filter bar (6h)", () => {
 		// re-derives cluster/type from chainAlpha, consistent with the Select above (no conflict).
 		const comboboxInput = form.getByLabel("Specific hazard");
 		await comboboxInput.fill("ZAlphaHazard");
-		await page
-			.getByRole("option", { name: chainAlpha.specificHazardName, exact: true })
-			.click();
+		const hazardOption = page.getByRole("option", {
+			name: chainAlpha.specificHazardName,
+			exact: true,
+		});
+		// On touch-screen machines the list stays hidden for 0.6 s; clicking sooner scrolls and closes it.
+		await expect(
+			page.locator(".dts-select-popover").filter({ has: hazardOption }),
+		).toHaveCSS("opacity", "1");
+		await hazardOption.click();
 
 		// Date: fromDate.
 		await form.getByLabel("From").fill("2026-01-01");

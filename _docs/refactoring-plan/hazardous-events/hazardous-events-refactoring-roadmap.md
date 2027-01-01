@@ -3541,6 +3541,12 @@ table). Luxon dependency evaluation (ADR-002 Consequences) belongs here too, not
 assumed available already.
 ```
 
+**Also closes `DEF-086` (added 2026-12-22):** agree one shared date format rule with DE/DR in
+`app/domains/shared/domain/flexibleDateFormat.ts`. Today it refuses historical bare years outside
+1900-2100 and accepts impossible days, unlike HE's own legacy form and DE/DR. Check stored HE rows
+for bare years outside that range first. If 7f is dropped or postponed, schedule DEF-086 right after
+the HE clean-up phase instead.
+
 **Files touched:**
 
 - `app/drizzle/migrations/<timestamp>_add_hazardous_event_date_precision.sql` (new)
