@@ -4,7 +4,7 @@
 
 This roadmap migrates `/en/admin/login` (`app/routes/$lang+/admin+/login.tsx`) from a monolithic legacy route into DELTA's four-layer **Clean Architecture + DDD + NestJS DI** architecture using the **Strangler Fig** methodology proven by the [Notices pilot](../notices/notices-pilot-roadmap.md), [Hazardous Events](../hazardous-events/hazardous-events-refactoring-roadmap.md), and [Disaster Events + Disaster Records](../disaster-events/disaster-events-records-refactoring-roadmap.md) roadmaps.
 
-Unlike regular tenant-user authentication (`/en/user/login` for `admin`, `data-validator`, `data-collector`, and `data-viewer` roles scoped to a `country_accounts` tenant), `/en/admin/login` is dedicated **exclusively to global platform Super Admins** (`super_admin_users`, `__super_admin_session` cookie, zero tenant scope). Following **Option A**, this migration establishes a dedicated bounded context at **`app/domains/super-admin/`** so platform-operator concerns stay strictly isolated from tenant-user Identity & Tenancy.
+Unlike regular tenant-user authentication (`/en/user/login` for `admin`, `data-validator`, `data-collector`, and `data-viewer` roles scoped to a `country_accounts` tenant), `/en/admin/login` is dedicated **exclusively to global platform Super Admins** (`super_admin_users`, `__super_admin_session` cookie, zero tenant scope). Following **ADR-010** (capability-based naming), this migration establishes a dedicated bounded context at **`app/domains/platform-operations/`** so platform-operator concerns stay strictly isolated from tenant-user Identity & Tenancy and future cohesive capabilities (Super Admin session management, country account lifecycle, fictitious country management, and cross-context orchestrated tenant compromise recovery) share one boundary.
 
 Shared Clean Architecture infrastructure is already merged on `dev` and reused as-is: `CoreModule.server.ts`, `DrizzleProvider.server.ts`, `DomainError` hierarchy, `ILogger` + `PinoLogger`, `RequestContextMiddleware`, and `i18nextMiddleware`. **Zero database schema changes** are required — `superAdminUsersTable` remains in `app/drizzle/schema/` expand-only because `azure-b2c.callback.tsx` and `setup/admin-account*.tsx` still consume it.
 
@@ -29,18 +29,18 @@ Each OpenSpec Intent (and non-OpenSpec task) lives on its own small branch and P
 
 Because `design-system-check.yml` and `i18n-key-check.yml` only auto-trigger on PRs targeting `dev` or `main`, run `yarn test:design`, `yarn i18n:check-missing-keys`, and `yarn check:design-system --base feature/926-super-admin-login-refactoring` locally on sub-PRs, and periodically sync `origin/dev` into `feature/926-super-admin-login-refactoring` to avoid drift on shared files (`CoreModule.server.ts`, `DomainError.ts`, `app/design-system/components/index.ts`).
 
-- OpenSpec branch naming: `feature/ca-sa-<intent-slug>`
-- Non-OpenSpec branch naming: `feature/ca-sa-phase0-baseline` (combines `0a` + `0b`), `docs/adr-010-super-admin-bounded-context`, `test/ca-sa-admin-login-characterization`, `refactor/ca-sa-login-cleanup`
+- OpenSpec branch naming: `feature/ca-po-<intent-slug>`
+- Non-OpenSpec branch naming: `feature/ca-sa-phase0-baseline` and `test/ca-sa-phase0-review-fixes` (historical completed Phase 0a/0b branches), `refactor/ca-po-login-cleanup`
 
 ---
 
 ## Decisions Shaping This Plan & Invariants
 
-### 1. Dedicated Bounded Context (`app/domains/super-admin/`) — Option A
+### 1. Dedicated Bounded Context (`app/domains/platform-operations/`) — Capability-Based Naming
 
-- Global platform Super Admin operations (`super_admin_users`, `country_accounts` management, `fictitious-country-mgmt`) have a different table, cookie, lifecycle, and zero tenant scope compared to tenant-user roles (`admin`, `data-validator`, `data-collector`, `data-viewer` on `userTable`, `userCountryAccountsTable`, `sessionTable`, `__session`).
-- Per **ubiquitous language**, every new domain entity, use case, DTO, component, and i18n key uses **`SuperAdmin` / `super-admin`** — never ambiguous `Admin`, which collides with the tenant `admin` role.
-- Per [ADR-009](../../decisions/ADR-009-clean-architecture-module-structure.md), layers nest inside the bounded context (`app/domains/super-admin/{domain,application/{use-cases,ports,dto},infrastructure,presentation/web}/`), DI tokens omit `.server.ts`, `.server.ts` is reserved for files transitively importing DB/crypto/`process.env`, and integration tests live under `tests/integration/domains/super-admin/`.
+- Global platform operations (`super_admin_users`, session management, `country_accounts` lifecycle, `fictitious-country-mgmt`, and future cross-context orchestrated tenant compromise recovery per ADR-010) have a different table, cookie, lifecycle, and zero tenant scope compared to tenant-user roles (`admin`, `data-validator`, `data-collector`, `data-viewer` on `userTable`, `userCountryAccountsTable`, `sessionTable`, `__session`). Naming the context `platform-operations` rather than `super-admin` names the business capability rather than one actor/role.
+- Per **ubiquitous language**, every new domain entity, use case, DTO, component, and i18n key uses **`PlatformOperations` / `platform-operations`** for the context/module/boundary/i18n namespace and **`SuperAdmin` / `super_admin_login.*`** for the platform-operator actor, entities, use cases, and login UI — never ambiguous `Admin`, which collides with the tenant `admin` role.
+- Per [ADR-009](../../decisions/ADR-009-clean-architecture-module-structure.md), layers nest inside the bounded context (`app/domains/platform-operations/{domain,application/{use-cases,ports,dto},infrastructure,presentation/web}/`), DI tokens omit `.server.ts`, `.server.ts` is reserved for files transitively importing DB/crypto/`process.env`, and integration tests live under `tests/integration/domains/platform-operations/`.
 
 ### 2. Characterization-First
 
@@ -64,8 +64,8 @@ Because `design-system-check.yml` and `i18n-key-check.yml` only auto-trigger on 
 ### 5. Security & Observability Hardening
 
 - **Timing-oracle mitigation**: Execute `IPasswordHasher.compareAgainstDummy(password)` when a Super Admin email is not found so response timing does not enumerate valid accounts.
-- **ADR-003 error handling**: Add `AuthenticationError` (`code = "UNAUTHENTICATED"`, `statusHint = 401`) to `app/shared/errors/DomainError.ts`; return consistent ADR-003 error envelopes; add `SuperAdminErrorBoundary` with localized status-keyed copy and a copyable `traceId`.
-- **ADR-004 structured logging**: Zero `console.*` calls in `app/domains/super-admin/` or `admin/login.tsx`. Use injected `ILogger` (`getPinoLogger()`): one structured `info` outcome line per authentication attempt (never logging emails, passwords, tokens, or secrets) and structured `warn` with missing variable names only (never values, never sent to the client) for configuration errors.
+- **ADR-003 error handling**: Add `AuthenticationError` (`code = "UNAUTHENTICATED"`, `statusHint = 401`) to `app/shared/errors/DomainError.ts`; return consistent ADR-003 error envelopes; add `PlatformOperationsErrorBoundary` with localized status-keyed copy and a copyable `traceId`.
+- **ADR-004 structured logging**: Zero `console.*` calls in `app/domains/platform-operations/` or `admin/login.tsx`. Use injected `ILogger` (`getPinoLogger()`): one structured `info` outcome line per authentication attempt (never logging emails, passwords, tokens, or secrets) and structured `warn` with missing variable names only (never values, never sent to the client) for configuration errors.
 
 ### 6. Decoupled Strangler Fig Cutover
 
@@ -95,34 +95,34 @@ feature-prototype:
 - **Explicit Super Admin identity**: Clearly distinguish this screen from regular tenant login (`/en/user/login`) using a dedicated Super Admin overline/badge, `<h1>` `"Sign in - Super Admin"` (sentence case, `.t-page-title`), and left-panel copy stating that this portal is restricted to platform Super Administrators managing country accounts.
 - **Planned Gate 9c material deviations** (to document and approve in Phase 5b `design.md` and `evidence/gate-9-report.md`):
   1. Omit tenant-only screens from `features/login`: Forgot Password, Check Your Email, Enter Your Code (TOTP), Select an Instance, Loading Instance, Reset Password, and Password Changed.
-  2. Add Super Admin–specific states not drawn in `features/login`: `SuperAdminConfigErrorView` (`hasConfigErrors`), Form + SSO / Form-only / SSO-only modes, and `SuperAdminErrorBoundary`.
+  2. Add Super Admin–specific states not drawn in `features/login`: `SuperAdminConfigErrorView` (`hasConfigErrors`), Form + SSO / Form-only / SSO-only modes, and `PlatformOperationsErrorBoundary`.
   3. Apply DELTA Design System **v0.7.5** semantic tokens and writing rules (prototype was authored on v0.7.2).
 
 ### 8. Known Cross-Cutting Dependency (`DEF-051`)
 
 - CA i18next namespaces currently exist only under `locales/en/` and `locales/fr/`. The other 7 `VALID_LANGUAGES` render raw i18next keys until `DEF-051` is resolved ([`deferred-items-register.md`](../deferred-items-register.md)).
-- Before Phase 6a cutover, either resolve `DEF-051` globally or provide English fallback `locales/<lang>/super-admin.json` files for all 9 `VALID_LANGUAGES`.
+- Before Phase 6a cutover, either resolve `DEF-051` globally or provide English fallback `locales/<lang>/platform-operations.json` files for all 9 `VALID_LANGUAGES`.
 
 ### 9. Out of Scope / Non-Goals
 
 - No database schema changes or migrations (`super_admin_users` stays unchanged).
 - `__super_admin_session` remains cookie-only for this roadmap; DB-backed Super Admin session revocation / idle timeout is a separate future ADR/roadmap item.
 - [ADR-006](../../decisions/ADR-006-session-revocation-and-idp-trust.md) applies to **regular tenant users** (`userTable`, `countryAccountsTable.ssoProviderType`, `sessionTable`), **not** `super_admin_users`.
-- Regular user login (`/en/user/login`), `/en/admin/logout`, `/en/sso/azure-b2c/*`, `/en/admin/country-accounts`, and `/en/admin/fictitious-country-mgmt` remain untouched in this roadmap (future Strangler Fig waves can extend `app/domains/super-admin/`).
+- Regular user login (`/en/user/login`), `/en/admin/logout`, `/en/sso/azure-b2c/*`, `/en/admin/country-accounts`, and `/en/admin/fictitious-country-mgmt` remain untouched in this roadmap (future Strangler Fig waves can extend `app/domains/platform-operations/`).
 
 ---
 
 ## Phase 0 — Governance & Characterization Baseline
 
-### ⬜ 0a — ADR-010: Super Admin Bounded Context
+### ⬜ 0a — ADR-010: Platform Operations Bounded Context
 
-**Branch:** `docs/adr-010-super-admin-bounded-context`
+**Branch:** `feature/ca-sa-phase0-baseline` (completed in PR #934; renamed to `platform-operations` in Step 1a)
 
-**Scope:** Write `_docs/decisions/ADR-010-super-admin-bounded-context.md` in MADR format and add it to the index in `_docs/decisions/README.md`.
+**Scope:** Write `_docs/decisions/ADR-010-platform-operations-bounded-context.md` in MADR format and add it to the index in `_docs/decisions/README.md`.
 
 **Key content:**
 
-- Bounded context path (`app/domains/super-admin/`), ubiquitous language (`SuperAdmin`, `SuperAdminSession`, `AuthCapabilities`, `SystemReadinessReport`, `SafeRedirectPath`).
+- Bounded context path (`app/domains/platform-operations/`), ubiquitous language (`PlatformOperations` context/module/boundary/i18n namespace; `SuperAdmin`, `EmailAddress`, `AuthCapabilities`, `SystemReadinessReport`, `SafeRedirectPath`).
 - Explicit separation from tenant-user Identity & Tenancy (different table, cookie, zero tenant scope, ADR-006 non-applicability).
 - Cookie isolation decision (`__super_admin_session` for CSRF) and redirect boundary (`/:lang/admin/...`).
 - Explicit non-goals for this migration wave.
@@ -133,7 +133,7 @@ feature-prototype:
 
 ### ⬜ 0b — Current-Behavior Characterization Tests
 
-**Branch:** `test/ca-sa-admin-login-characterization`
+**Branch:** `feature/ca-sa-phase0-baseline` and `test/ca-sa-phase0-review-fixes` (completed in PRs #934 and #935)
 
 **Scope:** Pin all current `/en/admin/login` behaviors against PGlite and a real browser before touching any production file.
 
@@ -160,9 +160,9 @@ feature-prototype:
 
 ## Phase 1 — Scaffolding & Pure Domain Layer
 
-### 🔷 1a — Scaffold `app/domains/super-admin/` + `AuthenticationError`
+### 🔷 1a — Scaffold `app/domains/platform-operations/` + `AuthenticationError`
 
-**Branch:** `feature/ca-sa-scaffold-auth-error`
+**Branch:** `feature/ca-po-scaffold-auth-error`
 **Depends on:** 0a
 
 **Intent for `/openspec-propose`:**
@@ -170,7 +170,7 @@ feature-prototype:
 ```
 Add AuthenticationError (code = "UNAUTHENTICATED", statusHint = 401) to
 app/shared/errors/DomainError.ts (exported from app/shared/errors/index.ts,
-covered by DomainError.test.ts) and scaffold the app/domains/super-admin/
+covered by DomainError.test.ts) and scaffold the app/domains/platform-operations/
 Clean Architecture directory tree per ADR-009: domain/,
 application/{use-cases,ports,dto}/, infrastructure/, and presentation/web/.
 ```
@@ -179,30 +179,35 @@ application/{use-cases,ports,dto}/, infrastructure/, and presentation/web/.
 
 - `app/shared/errors/DomainError.ts` (update)
 - `app/shared/errors/index.ts` (update)
-- `app/shared/errors/DomainError.test.ts` (update)
-- `app/domains/super-admin/domain/.gitkeep` (new)
-- `app/domains/super-admin/application/use-cases/.gitkeep` (new)
-- `app/domains/super-admin/application/ports/.gitkeep` (new)
-- `app/domains/super-admin/application/dto/.gitkeep` (new)
-- `app/domains/super-admin/infrastructure/.gitkeep` (new)
-- `app/domains/super-admin/presentation/web/.gitkeep` (new)
+- `tests/unit/shared/errors/DomainError.test.ts` (update)
+- `tests/unit/shared/errors/toErrorResponseDetails.test.ts` (update)
+- `tests/integration/nestjs/DomainErrorFilter.test.ts` (update)
+- `app/domains/platform-operations/domain/.gitkeep` (new)
+- `app/domains/platform-operations/application/use-cases/.gitkeep` (new)
+- `app/domains/platform-operations/application/ports/.gitkeep` (new)
+- `app/domains/platform-operations/application/dto/.gitkeep` (new)
+- `app/domains/platform-operations/infrastructure/.gitkeep` (new)
+- `app/domains/platform-operations/presentation/web/.gitkeep` (new)
+- `_docs/decisions/ADR-010-platform-operations-bounded-context.md` (renamed from `_docs/decisions/ADR-010-super-admin-bounded-context.md`)
+- `_docs/decisions/README.md` (update)
+- `_docs/refactoring-plan/platform-operations/super-admin-login-refactoring-roadmap.md` (renamed from `_docs/refactoring-plan/super-admin/super-admin-login-refactoring-roadmap.md`)
 
-**Test tier:** Unit — verify `AuthenticationError` has `code === "UNAUTHENTICATED"`, `statusHint === 401`, proper `name`, `message`, `context`, and `i18nKey`; verify `DomainErrorFilter.server.ts` maps it cleanly.
+**Test tier:** Unit + NestJS filter integration — verify `AuthenticationError` has `code === "UNAUTHENTICATED"`, `statusHint === 401`, proper `name`, `message`, `context`, and `i18nKey`; verify `toErrorResponseDetails` strips context (including `field`) and `DomainErrorFilter.server.ts` maps it cleanly without 5xx logging.
 
-**Why now:** Credential failures are HTTP 401, distinct from 403 `AuthorizationError` and 422 `ValidationError`. Every downstream layer builds inside `app/domains/super-admin/`.
+**Why now:** Credential failures are HTTP 401, distinct from 403 `AuthorizationError` and 422 `ValidationError`. Every downstream layer builds inside `app/domains/platform-operations/`.
 
 ---
 
 ### 🔷 1b — Pure Domain Models (`SuperAdmin`, VOs, `SystemReadinessReport`)
 
-**Branch:** `feature/ca-sa-login-domain`
+**Branch:** `feature/ca-po-login-domain`
 **Depends on:** 1a
 
 **Intent for `/openspec-propose`:**
 
 ```
 Implement pure domain models for Super Admin login in
-app/domains/super-admin/domain/: SuperAdmin entity, EmailAddress value object,
+app/domains/platform-operations/domain/: SuperAdmin entity, EmailAddress value object,
 SafeRedirectPath value object (restricted strictly to /:lang/admin/... paths,
 rejecting //, /\, absolute schemes, control characters, and /admin/login or
 /admin/logout loops), AuthCapabilities value object (form/sso_azure_b2c modes
@@ -213,13 +218,13 @@ or process.env imports.
 
 **Files touched:**
 
-- `app/domains/super-admin/domain/SuperAdmin.ts` + `SuperAdmin.test.ts` (new)
-- `app/domains/super-admin/domain/EmailAddress.ts` + `EmailAddress.test.ts` (new)
-- `app/domains/super-admin/domain/SafeRedirectPath.ts` + `SafeRedirectPath.test.ts` (new)
-- `app/domains/super-admin/domain/AuthCapabilities.ts` + `AuthCapabilities.test.ts` (new)
-- `app/domains/super-admin/domain/SystemReadinessReport.ts` + `SystemReadinessReport.test.ts` (new)
+- `app/domains/platform-operations/domain/SuperAdmin.ts` + `SuperAdmin.test.ts` (new)
+- `app/domains/platform-operations/domain/EmailAddress.ts` + `EmailAddress.test.ts` (new)
+- `app/domains/platform-operations/domain/SafeRedirectPath.ts` + `SafeRedirectPath.test.ts` (new)
+- `app/domains/platform-operations/domain/AuthCapabilities.ts` + `AuthCapabilities.test.ts` (new)
+- `app/domains/platform-operations/domain/SystemReadinessReport.ts` + `SystemReadinessReport.test.ts` (new)
 
-**Test tier:** Unit (zero DB/env) + **Stryker mutation testing** scoped to `app/domains/super-admin/domain/*.ts`.
+**Test tier:** Unit (zero DB/env) + **Stryker mutation testing** scoped to `app/domains/platform-operations/domain/*.ts`.
 
 **Why now:** Encapsulates every business invariant (including the `/:lang/admin/...` open-redirect hardening and all readiness rules currently inline in `login.tsx:126-250`) before ports or use cases depend on them.
 
@@ -227,7 +232,7 @@ or process.env imports.
 
 ### 🏁 Phase 1 Gate
 
-- [ ] Zero framework, Drizzle, NestJS, logger, or `process.env` imports under `app/domains/super-admin/domain/`
+- [ ] Zero framework, Drizzle, NestJS, logger, or `process.env` imports under `app/domains/platform-operations/domain/`
 - [ ] Unit tests green, `yarn tsc` clean, Stryker mutation audit reviewed
 - [ ] `AuthenticationError` available from `~/shared/errors`
 
@@ -237,7 +242,7 @@ or process.env imports.
 
 ### 🔷 2a — Application Ports & DTOs
 
-**Branch:** `feature/ca-sa-login-ports`
+**Branch:** `feature/ca-po-login-ports`
 **Depends on:** 1b
 
 **Intent for `/openspec-propose`:**
@@ -247,16 +252,16 @@ Define Super Admin application ports (ISuperAdminRepository, IPasswordHasher
 with compare and compareAgainstDummy, ISystemConfigPort) and DTOs
 (GetSuperAdminLoginStateQuery, SuperAdminLoginStateDto,
 AuthenticateSuperAdminCommand, AuthenticateSuperAdminResult) under
-app/domains/super-admin/application/. SuperAdminLoginStateDto must never
+app/domains/platform-operations/application/. SuperAdminLoginStateDto must never
 expose environment variable names or secret values.
 ```
 
 **Files touched:**
 
-- `app/domains/super-admin/application/ports/ISuperAdminRepository.ts` (new)
-- `app/domains/super-admin/application/ports/IPasswordHasher.ts` (new)
-- `app/domains/super-admin/application/ports/ISystemConfigPort.ts` (new)
-- `app/domains/super-admin/application/dto/SuperAdminLoginDto.ts` (new)
+- `app/domains/platform-operations/application/ports/ISuperAdminRepository.ts` (new)
+- `app/domains/platform-operations/application/ports/IPasswordHasher.ts` (new)
+- `app/domains/platform-operations/application/ports/ISystemConfigPort.ts` (new)
+- `app/domains/platform-operations/application/dto/SuperAdminLoginDto.ts` (new)
 
 **Test tier:** `yarn tsc` only — interface and DTO contracts.
 
@@ -266,14 +271,14 @@ expose environment variable names or secret values.
 
 ### 🔷 2b — Application Use Cases
 
-**Branch:** `feature/ca-sa-login-use-cases`
+**Branch:** `feature/ca-po-login-use-cases`
 **Depends on:** 2a
 
 **Intent for `/openspec-propose`:**
 
 ```
 Implement GetSuperAdminLoginStateUseCase and AuthenticateSuperAdminUseCase in
-app/domains/super-admin/application/use-cases/ using ILogger boundary audit
+app/domains/platform-operations/application/use-cases/ using ILogger boundary audit
 logging (ADR-004: one outcome line, zero emails/passwords/secrets logged) and
 typed DomainError throws (ADR-003: AuthenticationError on bad credentials,
 AuthorizationError when form auth disabled, ValidationError when no auth
@@ -283,10 +288,10 @@ IPasswordHasher.compareAgainstDummy on unknown email.
 
 **Files touched:**
 
-- `app/domains/super-admin/application/use-cases/GetSuperAdminLoginState.ts` + `GetSuperAdminLoginState.test.ts` (new)
-- `app/domains/super-admin/application/use-cases/AuthenticateSuperAdmin.ts` + `AuthenticateSuperAdmin.test.ts` (new)
+- `app/domains/platform-operations/application/use-cases/GetSuperAdminLoginState.ts` + `GetSuperAdminLoginState.test.ts` (new)
+- `app/domains/platform-operations/application/use-cases/AuthenticateSuperAdmin.ts` + `AuthenticateSuperAdmin.test.ts` (new)
 
-**Test tier:** Unit (<100ms in-memory fakes + `NoOpLogger`) + **Stryker mutation testing** scoped to `app/domains/super-admin/application/use-cases/*.ts`.
+**Test tier:** Unit (<100ms in-memory fakes + `NoOpLogger`) + **Stryker mutation testing** scoped to `app/domains/platform-operations/application/use-cases/*.ts`.
 
 **Why now:** Proves the complete Super Admin login logic independently of React Router, NestJS, Drizzle, or `process.env`.
 
@@ -295,16 +300,16 @@ IPasswordHasher.compareAgainstDummy on unknown email.
 ### 🏁 Phase 2 Gate
 
 - [ ] Both use cases unit-tested in <100ms with fakes and `NoOpLogger`
-- [ ] Zero framework/DB/`process.env` imports in `app/domains/super-admin/application/`
+- [ ] Zero framework/DB/`process.env` imports in `app/domains/platform-operations/application/`
 - [ ] Stryker mutation audit reviewed; `yarn tsc` clean
 
 ---
 
 ## Phase 3 — Infrastructure Adapters & NestJS Module Wiring
 
-### 🔷 3a — Concrete Adapters + `SuperAdminModule`
+### 🔷 3a — Concrete Adapters + `PlatformOperationsModule`
 
-**Branch:** `feature/ca-sa-login-infra`
+**Branch:** `feature/ca-po-login-infra`
 **Depends on:** 2b
 
 **Intent for `/openspec-propose`:**
@@ -315,23 +320,23 @@ SystemConfigPortToken — no .server.ts suffix per ADR-009), concrete .server.ts
 adapters (DrizzleSuperAdminRepository querying existing superAdminUsersTable,
 BcryptPasswordHasher wrapping bcryptjs with a dummy hash for timing-oracle
 mitigation, EnvSystemConfigAdapter reading process.env with zero console.log),
-and SuperAdminModule.server.ts (exporting only the two use cases). Register
-SuperAdminModule in app/infrastructure/CoreModule.server.ts and add PGlite
-integration tests under tests/integration/domains/super-admin/.
+and PlatformOperationsModule.server.ts (exporting only the two use cases). Register
+PlatformOperationsModule in app/infrastructure/CoreModule.server.ts and add PGlite
+integration tests under tests/integration/domains/platform-operations/.
 ```
 
 **Files touched:**
 
-- `app/domains/super-admin/infrastructure/SuperAdminRepositoryToken.ts` (new)
-- `app/domains/super-admin/infrastructure/PasswordHasherToken.ts` (new)
-- `app/domains/super-admin/infrastructure/SystemConfigPortToken.ts` (new)
-- `app/domains/super-admin/infrastructure/DrizzleSuperAdminRepository.server.ts` (new)
-- `app/domains/super-admin/infrastructure/BcryptPasswordHasher.server.ts` (new)
-- `app/domains/super-admin/infrastructure/EnvSystemConfigAdapter.server.ts` (new)
-- `app/domains/super-admin/infrastructure/SuperAdminModule.server.ts` (new)
-- `app/infrastructure/CoreModule.server.ts` (update — import `SuperAdminModule`, not re-exported)
-- `tests/integration/domains/super-admin/DrizzleSuperAdminRepository.test.ts` (new)
-- `tests/integration/domains/super-admin/SuperAdminModule.test.ts` (new)
+- `app/domains/platform-operations/infrastructure/SuperAdminRepositoryToken.ts` (new)
+- `app/domains/platform-operations/infrastructure/PasswordHasherToken.ts` (new)
+- `app/domains/platform-operations/infrastructure/SystemConfigPortToken.ts` (new)
+- `app/domains/platform-operations/infrastructure/DrizzleSuperAdminRepository.server.ts` (new)
+- `app/domains/platform-operations/infrastructure/BcryptPasswordHasher.server.ts` (new)
+- `app/domains/platform-operations/infrastructure/EnvSystemConfigAdapter.server.ts` (new)
+- `app/domains/platform-operations/infrastructure/PlatformOperationsModule.server.ts` (new)
+- `app/infrastructure/CoreModule.server.ts` (update — import `PlatformOperationsModule`, not re-exported)
+- `tests/integration/domains/platform-operations/DrizzleSuperAdminRepository.test.ts` (new)
+- `tests/integration/domains/platform-operations/PlatformOperationsModule.test.ts` (new)
 
 **Test tier:** PGlite integration + NestJS `Test.createTestingModule` DI wiring test (verifying both use cases resolve and repository/hasher/config tokens remain encapsulated).
 
@@ -341,7 +346,7 @@ integration tests under tests/integration/domains/super-admin/.
 
 ### 🏁 Phase 3 Gate
 
-- [ ] `yarn test:run2` (including `tests/integration/domains/super-admin/`) green
+- [ ] `yarn test:run2` (including `tests/integration/domains/platform-operations/`) green
 - [ ] `yarn tsc` clean; `npx prettier --check` clean on touched files
 - [ ] Zero live route changes yet
 
@@ -351,18 +356,18 @@ integration tests under tests/integration/domains/super-admin/.
 
 ### 🔷 4a — Repoint `/en/admin/login` `loader` & `action` to Use Cases
 
-**Branch:** `feature/ca-sa-login-route-server`
+**Branch:** `feature/ca-po-login-route-server`
 **Depends on:** 0b, 3a
 **UI classification:** `legacy-exempt`, `feature-prototype.status: not-required` (server-side Clean Architecture Strangler Fig swap only; existing PrimeReact JSX untouched until Phase 5/6)
 
 **Intent for `/openspec-propose`:**
 
 ```
-Extract HTTP/cookie/CSRF helpers into app/domains/super-admin/presentation/web/
+Extract HTTP/cookie/CSRF helpers into app/domains/platform-operations/presentation/web/
 (superAdminSessionCookieAdapter.server.ts storing form CSRF on
 superAdminSessionCookie() __super_admin_session and reading existing Cookie
 header if writing transitional loginOrigin="admin" on __session when SSO is
-enabled; throwSuperAdminLoaderError.server.ts using ADR-003 envelope and
+enabled; throwPlatformOperationsLoaderError.server.ts using ADR-003 envelope and
 traceId; parseSuperAdminLoginFormData.ts honoring redirectTo from both form
 body and query string; superAdminLoginRouteHandlers.server.ts). Repoint
 app/routes/$lang+/admin+/login.tsx loader and action to
@@ -374,10 +379,10 @@ unchanged.
 
 **Files touched:**
 
-- `app/domains/super-admin/presentation/web/superAdminSessionCookieAdapter.server.ts` + unit test (new)
-- `app/domains/super-admin/presentation/web/throwSuperAdminLoaderError.server.ts` + unit test (new)
-- `app/domains/super-admin/presentation/web/parseSuperAdminLoginFormData.ts` + unit test (new)
-- `app/domains/super-admin/presentation/web/superAdminLoginRouteHandlers.server.ts` (new)
+- `app/domains/platform-operations/presentation/web/superAdminSessionCookieAdapter.server.ts` + unit test (new)
+- `app/domains/platform-operations/presentation/web/throwPlatformOperationsLoaderError.server.ts` + unit test (new)
+- `app/domains/platform-operations/presentation/web/parseSuperAdminLoginFormData.ts` + unit test (new)
+- `app/domains/platform-operations/presentation/web/superAdminLoginRouteHandlers.server.ts` (new)
 - `app/routes/$lang+/admin+/login.tsx` (update — thin `loader`/`action` delegation; existing JSX unchanged; keep thin `getSafeRedirectTo` re-export only if external callers/tests still import it until 6b)
 - `tests/integration/routes/admin-login.characterization.test.ts` (update tagged quirk assertions for intentional cookie-isolation, `redirectTo` form-field, and `/:lang/admin/...` boundary fixes)
 
@@ -390,24 +395,24 @@ unchanged.
 ### 🏁 Phase 4 Gate
 
 - [ ] Characterization, `api-access-control`, `select-instance`, and Playwright `admin-login.spec.ts` tests green
-- [ ] Zero `console.*` calls in `app/routes/$lang+/admin+/login.tsx` or `app/domains/super-admin/`
+- [ ] Zero `console.*` calls in `app/routes/$lang+/admin+/login.tsx` or `app/domains/platform-operations/`
 - [ ] Regular tenant user `__session` survives visiting `/en/admin/login` (verified in test)
 
 ---
 
 ## Phase 5 — Strangler Cutover Step 2: DELTA Design System UI (Hidden Preview Route)
 
-### 🔷 5a — `super-admin` i18next Namespace & `PasswordField` Primitive
+### 🔷 5a — `platform-operations` i18next Namespace & `PasswordField` Primitive
 
-**Branch:** `feature/ca-sa-ui-primitives-i18n`
+**Branch:** `feature/ca-po-ui-primitives-i18n`
 **Depends on:** 4a
 **UI classification:** `react-aria`, pinned `unisdr/delta-design` `v0.7.5` (`6a4628c`)
 
 **Intent for `/openspec-propose`:**
 
 ```
-Add the super-admin i18next namespace (locales/en/super-admin.json,
-locales/fr/super-admin.json, plus DEF-051 fallback handling for the remaining
+Add the platform-operations i18next namespace (locales/en/platform-operations.json,
+locales/fr/platform-operations.json, plus DEF-051 fallback handling for the remaining
 7 VALID_LANGUAGES) covering all Super Admin login copy, errors, config-error
 copy, SSO copy, and ErrorBoundary strings in sentence case, UK English with
 "organization", hyphens only (no em-dashes). Add a reusable accessible
@@ -419,21 +424,21 @@ from app/design-system/components/index.ts.
 
 **Files touched:**
 
-- `locales/en/super-admin.json` (new)
-- `locales/fr/super-admin.json` (new; plus fallback files for remaining `VALID_LANGUAGES` if `DEF-051` is not yet resolved globally)
+- `locales/en/platform-operations.json` (new)
+- `locales/fr/platform-operations.json` (new; plus fallback files for remaining `VALID_LANGUAGES` if `DEF-051` is not yet resolved globally)
 - `app/design-system/components/PasswordField.tsx` (new)
 - `app/design-system/components/PasswordField.dom.test.tsx` (new)
 - `app/design-system/components/index.ts` (update — export `PasswordField`)
 
 **Test tier:** jsdom (`PasswordField.dom.test.tsx`) + `yarn i18n:extract:new` + `yarn i18n:check-missing-keys` + Gate 9a (`yarn check:design-system`).
 
-**Why now:** `app/design-system/components/TextField.tsx` currently supports only `text | email | search`, and `locales/` has no `super-admin` namespace yet. Both are prerequisites for 5b.
+**Why now:** `app/design-system/components/TextField.tsx` currently supports only `text | email | search`, and `locales/` has no `platform-operations` namespace yet. Both are prerequisites for 5b.
 
 ---
 
 ### 🔷 5b — Super Admin React Aria UI on Hidden Preview Route (`/$lang/admin/login-preview`)
 
-**Branch:** `feature/ca-sa-login-preview-ui`
+**Branch:** `feature/ca-po-login-preview-ui`
 **Depends on:** 5a
 **UI classification:** `react-aria`, pinned `unisdr/delta-design` `v0.7.5` (`6a4628c`), pinned `unisdr/delta-feature-prototypes` `features/login` (`239cd12e413fd096aa69a0a715333c09cfc8341a`)
 
@@ -441,10 +446,10 @@ from app/design-system/components/index.ts.
 
 ```
 Build props-down React Aria presentation components in
-app/domains/super-admin/presentation/web/ (SuperAdminLoginPage implementing
+app/domains/platform-operations/presentation/web/ (SuperAdminLoginPage implementing
 PageProps<T>, SuperAdminConfigErrorView using Callout, and
-SuperAdminErrorBoundary with copyable traceId and aria-live announcement)
-using react-i18next ("super-admin" namespace) and ~/design-system/components.
+PlatformOperationsErrorBoundary with copyable traceId and aria-live announcement)
+using react-i18next ("platform-operations" namespace) and ~/design-system/components.
 Adopt the split-screen look and feel from
 unisdr/delta-feature-prototypes/features/login (commit
 239cd12e413fd096aa69a0a715333c09cfc8341a) with prominent Super Admin identity
@@ -459,9 +464,9 @@ design.md and evidence/gate-9-report.md.
 
 **Files touched:**
 
-- `app/domains/super-admin/presentation/web/SuperAdminLoginPage.tsx` + `SuperAdminLoginPage.dom.test.tsx` (new)
-- `app/domains/super-admin/presentation/web/SuperAdminConfigErrorView.tsx` (new)
-- `app/domains/super-admin/presentation/web/SuperAdminErrorBoundary.tsx` + `SuperAdminErrorBoundary.dom.test.tsx` (new)
+- `app/domains/platform-operations/presentation/web/SuperAdminLoginPage.tsx` + `SuperAdminLoginPage.dom.test.tsx` (new)
+- `app/domains/platform-operations/presentation/web/SuperAdminConfigErrorView.tsx` (new)
+- `app/domains/platform-operations/presentation/web/PlatformOperationsErrorBoundary.tsx` + `PlatformOperationsErrorBoundary.dom.test.tsx` (new)
 - `app/routes/$lang+/admin+/login-preview.tsx` (new)
 - `tests/e2e/login/admin-login-preview.spec.ts` (new — a11y, keyboard, responsive screenshots)
 - `openspec/changes/<change>/evidence/gate-9-report.md` (new — Gate 9a/9b/9c evidence)
@@ -477,7 +482,7 @@ design.md and evidence/gate-9-report.md.
 - [ ] `yarn check:design-system --verify-spec --change <name>` and `--change <name>` pass (Gate 9a)
 - [ ] Playwright + axe-core WCAG 2.2 AA + keyboard tests pass across all states (Gate 9b)
 - [ ] Responsive & state screenshots + `evidence/gate-9-report.md` approved by human maintainer, including the documented `features/login` deviations (Gate 9c)
-- [ ] `DEF-051` resolved or fallback `super-admin.json` files confirmed for all 9 `VALID_LANGUAGES`
+- [ ] `DEF-051` resolved or fallback `platform-operations.json` files confirmed for all 9 `VALID_LANGUAGES`
 
 ---
 
@@ -485,7 +490,7 @@ design.md and evidence/gate-9-report.md.
 
 ### 🔷 6a — Cut Over `/$lang/admin/login` UI & Remove Preview Route
 
-**Branch:** `feature/ca-sa-login-cutover`
+**Branch:** `feature/ca-po-login-cutover`
 **Depends on:** 5b
 **UI classification:** `react-aria`, pinned `unisdr/delta-design` `v0.7.5` (`6a4628c`), pinned `unisdr/delta-feature-prototypes` `features/login` (`239cd12e413fd096aa69a0a715333c09cfc8341a`)
 
@@ -493,9 +498,9 @@ design.md and evidence/gate-9-report.md.
 
 ```
 Switch app/routes/$lang+/admin+/login.tsx to a thin ~55-line route adapter
-exporting handle = { useDesignSystemCanvas: true }, loading ["super-admin",
+exporting handle = { useDesignSystemCanvas: true }, loading ["platform-operations",
 "common"] namespaces, delegating loader/action to
-superAdminLoginRouteHandlers.server.ts, exporting SuperAdminErrorBoundary as
+superAdminLoginRouteHandlers.server.ts, exporting PlatformOperationsErrorBoundary as
 ErrorBoundary, updating meta off deprecated new ViewContext(), and rendering
 SuperAdminLoginPage. Delete the temporary
 app/routes/$lang+/admin+/login-preview.tsx route and update Playwright E2E
@@ -517,7 +522,7 @@ tests to target /en/admin/login.
 
 ### ⬜ 6b — Dead-Code Cleanup
 
-**Branch:** `refactor/ca-sa-login-cleanup`
+**Branch:** `refactor/ca-po-login-cleanup`
 **Depends on:** 6a (merged and verified in staging/production)
 
 **Scope:**
@@ -532,9 +537,9 @@ tests to target /en/admin/login.
 
 ### 🏁 Phase 6 Gate — Refactor Complete
 
-- [ ] `/en/admin/login` is served end-to-end by `app/domains/super-admin/` (thin ~55-line route)
+- [ ] `/en/admin/login` is served end-to-end by `app/domains/platform-operations/` (thin ~55-line route)
 - [ ] `login-preview.tsx` and dead `superAdminLogin()` removed
-- [ ] Zero PrimeReact, `react-icons`, `dts-*`, hardcoded hex, deprecated `ViewContext`, or `console.*` in `/en/admin/login` or `app/domains/super-admin/`
+- [ ] Zero PrimeReact, `react-icons`, `dts-*`, hardcoded hex, deprecated `ViewContext`, or `console.*` in `/en/admin/login` or `app/domains/platform-operations/`
 - [ ] `yarn test:run2`, `yarn test:e2e tests/e2e/login/admin-login.spec.ts`, `yarn tsc`, `yarn i18n:check-missing-keys`, `yarn check:design-system`, and scoped `npx prettier --check` all green
 - [ ] Regular tenant user `__session` and `/en/user/login` unaffected
 
@@ -550,7 +555,7 @@ Phase 1:  0a ──► 1a (scaffold + AuthenticationError) ──► 1b (domain 
                                                                │
 Phase 2:                                            1b ──► 2a (ports & DTOs) ──► 2b (use cases)
                                                                                      │
-Phase 3:                                                                        2b ──► 3a (infra + SuperAdminModule)
+Phase 3:                                                                        2b ──► 3a (infra + PlatformOperationsModule)
                                                                                           │
 Phase 4:                                                                        0b + 3a ──► 4a (server cutover; legacy UI)
                                                                                                │
@@ -563,37 +568,37 @@ Phase 6:                                                                        
 
 ## All OpenSpec Intents at a Glance
 
-| #   | Intent                                         | Branch                              | UI Classification | Test Tier                             |
-| --- | ---------------------------------------------- | ----------------------------------- | ----------------- | ------------------------------------- |
-| 1a  | Scaffold `super-admin` + `AuthenticationError` | `feature/ca-sa-scaffold-auth-error` | `non-visual`      | Unit                                  |
-| 1b  | Pure domain models (`SuperAdmin`, VOs, checks) | `feature/ca-sa-login-domain`        | `non-visual`      | Unit + Stryker                        |
-| 2a  | Application ports & DTOs                       | `feature/ca-sa-login-ports`         | `non-visual`      | `yarn tsc`                            |
-| 2b  | `GetSuperAdminLoginState` & `Authenticate` UCs | `feature/ca-sa-login-use-cases`     | `non-visual`      | Unit + Stryker                        |
-| 3a  | Infra adapters & `SuperAdminModule`            | `feature/ca-sa-login-infra`         | `non-visual`      | PGlite + NestJS DI                    |
-| 4a  | Server cutover (`loader`/`action` → use cases) | `feature/ca-sa-login-route-server`  | `legacy-exempt`   | PGlite + Playwright                   |
-| 5a  | `super-admin` i18n namespace + `PasswordField` | `feature/ca-sa-ui-primitives-i18n`  | `react-aria`      | jsdom + i18n check + Gate 9a          |
-| 5b  | React Aria split-screen UI on `/login-preview` | `feature/ca-sa-login-preview-ui`    | `react-aria`      | jsdom + Playwright + Gate 9a/9b/9c    |
-| 6a  | Final UI cutover `/admin/login` & drop preview | `feature/ca-sa-login-cutover`       | `react-aria`      | Full regression + Playwright + Gate 9 |
+| #   | Intent                                                 | Branch                              | UI Classification | Test Tier                             |
+| --- | ------------------------------------------------------ | ----------------------------------- | ----------------- | ------------------------------------- |
+| 1a  | Scaffold `platform-operations` + `AuthenticationError` | `feature/ca-po-scaffold-auth-error` | `non-visual`      | Unit + NestJS filter integration      |
+| 1b  | Pure domain models (`SuperAdmin`, VOs, checks)         | `feature/ca-po-login-domain`        | `non-visual`      | Unit + Stryker                        |
+| 2a  | Application ports & DTOs                               | `feature/ca-po-login-ports`         | `non-visual`      | `yarn tsc`                            |
+| 2b  | `GetSuperAdminLoginState` & `Authenticate` UCs         | `feature/ca-po-login-use-cases`     | `non-visual`      | Unit + Stryker                        |
+| 3a  | Infra adapters & `PlatformOperationsModule`            | `feature/ca-po-login-infra`         | `non-visual`      | PGlite + NestJS DI                    |
+| 4a  | Server cutover (`loader`/`action` → use cases)         | `feature/ca-po-login-route-server`  | `legacy-exempt`   | PGlite + Playwright                   |
+| 5a  | `platform-operations` i18n namespace + `PasswordField` | `feature/ca-po-ui-primitives-i18n`  | `react-aria`      | jsdom + i18n check + Gate 9a          |
+| 5b  | React Aria split-screen UI on `/login-preview`         | `feature/ca-po-login-preview-ui`    | `react-aria`      | jsdom + Playwright + Gate 9a/9b/9c    |
+| 6a  | Final UI cutover `/admin/login` & drop preview         | `feature/ca-po-login-cutover`       | `react-aria`      | Full regression + Playwright + Gate 9 |
 
 ---
 
 ## Non-OpenSpec Tasks
 
-| Task                             | Branch                                     | Action                                                                                                 |
-| -------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| 0a — ADR-010 bounded context     | `docs/adr-010-super-admin-bounded-context` | Author `_docs/decisions/ADR-010-super-admin-bounded-context.md` and update `_docs/decisions/README.md` |
-| 0b — Characterization test suite | `test/ca-sa-admin-login-characterization`  | Add `admin-login.characterization.test.ts` (PGlite) and `admin-login.spec.ts` (Playwright)             |
-| 6b — Dead-code cleanup           | `refactor/ca-sa-login-cleanup`             | Remove dead `superAdminLogin()` from `auth.ts` after verifying zero callers remain                     |
+| Task                             | Branch                                                            | Action                                                                                                         |
+| -------------------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 0a — ADR-010 bounded context     | `feature/ca-sa-phase0-baseline` (PR #934)                         | Author `_docs/decisions/ADR-010-platform-operations-bounded-context.md` and update `_docs/decisions/README.md` |
+| 0b — Characterization test suite | `feature/ca-sa-phase0-baseline`, `test/ca-sa-phase0-review-fixes` | Add `admin-login.characterization.test.ts` (PGlite) and `admin-login.spec.ts` (Playwright)                     |
+| 6b — Dead-code cleanup           | `refactor/ca-po-login-cleanup`                                    | Remove dead `superAdminLogin()` from `auth.ts` after verifying zero callers remain                             |
 
 ---
 
 ## Architectural Decisions Informing This Plan
 
-| ADR                                                                       | Decision most relevant here                                                                                                                              |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [ADR-001](../../decisions/ADR-001-multilingual-strategy.md)               | `react-i18next` + `remix-i18next` namespace `locales/<lang>/super-admin.json`; `i18next-cli` extraction                                                  |
-| [ADR-003](../../decisions/ADR-003-error-handling-architecture.md)         | Typed `DomainError` (`401 AuthenticationError`); standard error envelope; per-domain `SuperAdminErrorBoundary` with `traceId`                            |
-| [ADR-004](../../decisions/ADR-004-logging-and-traceability.md)            | Injected `ILogger` (`PinoLogger`); zero `console.*`; single outcome `info` line; zero emails/passwords/secrets logged                                    |
-| [ADR-006](../../decisions/ADR-006-session-revocation-and-idp-trust.md)    | **Not applicable** — governs regular tenant users (`userTable`, `countryAccountsTable.ssoProviderType`, `sessionTable`), not `super_admin_users`         |
-| [ADR-009](../../decisions/ADR-009-clean-architecture-module-structure.md) | Context-first module layout `app/domains/super-admin/`; token `.server.ts` suffix rule; integration tests under `tests/integration/domains/super-admin/` |
-| ADR-010 _(planned in 0a)_                                                 | Establishes `app/domains/super-admin/` bounded context, ubiquitous language, cookie isolation, and redirect boundary                                     |
+| ADR                                                                       | Decision most relevant here                                                                                                                                              |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [ADR-001](../../decisions/ADR-001-multilingual-strategy.md)               | `react-i18next` + `remix-i18next` namespace `locales/<lang>/platform-operations.json`; `i18next-cli` extraction                                                          |
+| [ADR-003](../../decisions/ADR-003-error-handling-architecture.md)         | Typed `DomainError` (`401 AuthenticationError`); standard error envelope; per-domain `PlatformOperationsErrorBoundary` with `traceId`                                    |
+| [ADR-004](../../decisions/ADR-004-logging-and-traceability.md)            | Injected `ILogger` (`PinoLogger`); zero `console.*`; single outcome `info` line; zero emails/passwords/secrets logged                                                    |
+| [ADR-006](../../decisions/ADR-006-session-revocation-and-idp-trust.md)    | **Not applicable** — governs regular tenant users (`userTable`, `countryAccountsTable.ssoProviderType`, `sessionTable`), not `super_admin_users`                         |
+| [ADR-009](../../decisions/ADR-009-clean-architecture-module-structure.md) | Context-first module layout `app/domains/platform-operations/`; token `.server.ts` suffix rule; integration tests under `tests/integration/domains/platform-operations/` |
+| [ADR-010](../../decisions/ADR-010-platform-operations-bounded-context.md) | Establishes `app/domains/platform-operations/` bounded context, ubiquitous language, cookie isolation, and redirect boundary                                             |

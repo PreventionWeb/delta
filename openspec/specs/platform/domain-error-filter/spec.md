@@ -15,6 +15,15 @@ exceptions and unknown errors to HTTP responses in the shared error envelope.
 response with the status code equal to `err.statusHint` and the `ErrorResponse` body shape
 defined in ADR-003. The filter MUST NOT re-throw the exception after writing the response.
 
+#### Scenario: AuthenticationError maps to 401
+
+- **GIVEN** a controller action throws `new AuthenticationError('Invalid credentials', { field: 'email', reason: 'bad_password' }, undefined, { cause: secretErr })`
+- **WHEN** the HTTP request is processed by the NestJS HTTP app
+- **THEN** the response status SHALL be 401
+- **AND** the response body SHALL match `{ success: false, error: { code: "UNAUTHENTICATED", message: "Invalid credentials", traceId: <string>, timestamp: <iso8601> } }`
+- **AND** the response body SHALL NOT contain an `error.details` field
+- **AND** the response body SHALL NOT contain `email`, `bad_password`, or `secretErr`
+
 #### Scenario: NotFoundError maps to 404
 
 - **GIVEN** a controller action throws `new NotFoundError('Notice', 'abc-123')`
@@ -228,7 +237,7 @@ exception is unchanged.
 
 #### Scenario: A 4xx DomainError is not logged
 
-- **WHEN** a controller throws a `DomainError` with status hint 403, 404, 409 or 422
+- **WHEN** a controller throws a `DomainError` with status hint 401, 403, 404, 409 or 422
 - **THEN** the filter logs nothing
 
 #### Scenario: Concurrent 500 errors keep their own trace ids

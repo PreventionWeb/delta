@@ -37,11 +37,12 @@ import {
 import { I18nService } from "nestjs-i18n";
 
 import {
+	AuthenticationError,
 	NotFoundError,
 	ValidationError,
 	AuthorizationError,
 	ConflictError,
-} from "~/shared/errors/DomainError";
+} from "~/shared/errors";
 import { WorkflowInstanceCorruptedError } from "~/domains/validation-workflow/application/errors/WorkflowInstanceErrors";
 import {
 	contextMixin,
@@ -57,11 +58,22 @@ import { getRequestContext } from "~/utils/requestContext.server";
 // Stub controller — one GET route per error type tested
 // ---------------------------------------------------------------------------
 
+const AUTH_CAUSE_MESSAGE = "bcrypt compare failed";
 const CORRUPT_ENTITY_ID = "11111111-2222-4333-8444-555555555555";
 const CORRUPT_CAUSE_MESSAGE = "SUBMITTED requires submittedAt";
 
 @Controller("/test")
 class StubController {
+	@Get("/authentication")
+	throwAuthentication() {
+		throw new AuthenticationError(
+			"Invalid credentials",
+			{ field: "email", reason: "bad_password" },
+			undefined,
+			{ cause: new Error(AUTH_CAUSE_MESSAGE) },
+		);
+	}
+
 	@Get("/not-found")
 	throwNotFound() {
 		throw new NotFoundError("Notice", "abc-123");
@@ -268,6 +280,11 @@ describe("DomainErrorFilter", () => {
 	// Status code mapping
 	// -------------------------------------------------------------------------
 
+	it("AuthenticationError maps to HTTP 401", async () => {
+		const res = await request.get("/test/authentication");
+		expect(res.status).toBe(401);
+	});
+
 	it("NotFoundError maps to HTTP 404", async () => {
 		const res = await request.get("/test/not-found");
 		expect(res.status).toBe(404);
@@ -291,6 +308,14 @@ describe("DomainErrorFilter", () => {
 	// -------------------------------------------------------------------------
 	// ErrorResponse body shape
 	// -------------------------------------------------------------------------
+
+	it("AuthenticationError body has correct code", async () => {
+		const res = await request.get("/test/authentication");
+		expect(res.body).toMatchObject({
+			success: false,
+			error: { code: "UNAUTHENTICATED", message: "Invalid credentials" },
+		});
+	});
 
 	it("NotFoundError body has correct code and success=false", async () => {
 		const res = await request.get("/test/not-found");
@@ -330,6 +355,15 @@ describe("DomainErrorFilter", () => {
 	// -------------------------------------------------------------------------
 	// Context / details field
 	// -------------------------------------------------------------------------
+
+	it("AuthenticationError omits error.details and never leaks internal context or cause", async () => {
+		const res = await request.get("/test/authentication");
+		expect(res.status).toBe(401);
+		expect(res.body.error).not.toHaveProperty("details");
+		expect(res.text).not.toContain("email");
+		expect(res.text).not.toContain("bad_password");
+		expect(res.text).not.toContain(AUTH_CAUSE_MESSAGE);
+	});
 
 	it("NotFoundError omits error.details and never sends its id (ADR-003, 6b D8)", async () => {
 		// NotFoundError's context is { entity, id }; none of it may reach the client.
@@ -558,6 +592,7 @@ describe("DomainErrorFilter", () => {
 		});
 
 		it.each([
+			[401, "authentication"],
 			[403, "authorization"],
 			[404, "not-found"],
 			[409, "conflict"],
