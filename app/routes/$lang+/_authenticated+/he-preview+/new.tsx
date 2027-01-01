@@ -9,7 +9,7 @@ import { GetHazardousEventByIdUseCase } from "~/domains/hazardous-events/applica
 import { GetHazardTaxonomyOptionsUseCase } from "~/domains/hazardous-events/application/use-cases/GetHazardTaxonomyOptionsUseCase";
 import { FindValidatorCandidatesUseCase } from "~/domains/validation-workflow/application/use-cases/FindValidatorCandidates";
 import { ProcessWorkflowActionUseCase } from "~/domains/validation-workflow/application/use-cases/ProcessWorkflowAction";
-import { resolveTenantId } from "~/domains/hazardous-events/presentation/web/resolveTenantId.server";
+import { resolveTenantId } from "~/shared/presentation/resolveTenantId.server";
 import {
 	requireEditDataPermission,
 	requireWorkflowActionAuthorized,

@@ -8,7 +8,7 @@ import { GetHazardTaxonomyOptionsUseCase } from "~/domains/hazardous-events/appl
 import { HazardousEventPickerPage } from "~/domains/hazardous-events/presentation/web/HazardousEventPickerPage";
 import { parsePagination } from "~/domains/hazardous-events/presentation/web/parsePagination";
 import { parseHazardousEventListFilters } from "~/domains/hazardous-events/presentation/web/parseHazardousEventListFilters";
-import { resolveTenantId } from "~/domains/hazardous-events/presentation/web/resolveTenantId.server";
+import { resolveTenantId } from "~/shared/presentation/resolveTenantId.server";
 import { requireEditDataPermission } from "~/domains/hazardous-events/presentation/web/requestAuthorizationGuards.server";
 import { throwHazardousEventLoaderError } from "~/domains/hazardous-events/presentation/web/throwHazardousEventLoaderError.server";
 import { HazardousEventErrorBoundary } from "~/domains/hazardous-events/presentation/web/HazardousEventErrorBoundary";

@@ -1,5 +1,5 @@
+import { statusToLegacyApprovalStatus } from "~/domains/validation-workflow/application/approvalStatusMapping";
 import type { HazardousEventExportRow } from "../dto/HazardousEventExportRow";
-import { statusToLegacyApprovalStatus } from "./approvalStatusMapping";
 import { EXPORT_HEADER } from "./hazardousEventCsvColumns";
 import { formatSpatialFootprintCell } from "./spatialFootprintCsv";
 import {

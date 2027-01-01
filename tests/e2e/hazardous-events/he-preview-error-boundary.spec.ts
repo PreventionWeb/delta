@@ -198,6 +198,8 @@ test.describe("Hazardous events error boundary (6b)", () => {
 	}) => {
 		await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 		await page.goto(`/en/he-preview/${MISSING_ID}`);
+		// The copy button does nothing until the page has hydrated.
+		await page.waitForLoadState("networkidle");
 		await expect(
 			page.getByText("Error reference", { exact: true }),
 		).toBeVisible();

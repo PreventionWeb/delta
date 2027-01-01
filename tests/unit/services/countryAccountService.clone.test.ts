@@ -288,6 +288,7 @@ vi.mock("~/db/queries/entityValidationRejectionRepository", () => ({
 	},
 }));
 
+// 60 s: the clone setup timed out at 20 s twice under full-suite load (3c, 3d).
 describe("CountryAccountService.clone", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -391,7 +392,7 @@ describe("CountryAccountService.clone", () => {
 		const clonedRows = disasterEventRepositoryCreateManyMock.mock.calls[0][0];
 		expect(clonedRows[0].recordingOrganizationId).not.toBe("old-org-1");
 		expect(clonedRows[0].recordingOrganizationId).toEqual(expect.any(String));
-	}, 20000);
+	}, 60000);
 
 	it("remaps division IDs on cloned disaster record spatial links", async () => {
 		const { CountryAccountService } =
@@ -426,5 +427,5 @@ describe("CountryAccountService.clone", () => {
 		expect(clonedDivisionRows[0].disasterRecordId).not.toBe("old-record-1");
 		expect(clonedDivisionRows[0].divisionId).not.toBe("old-division-1");
 		expect(clonedDivisionRows[0].divisionId).toEqual(expect.any(String));
-	}, 20000);
+	}, 60000);
 });

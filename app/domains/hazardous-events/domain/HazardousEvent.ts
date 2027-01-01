@@ -1,4 +1,10 @@
 import { ValidationError } from "~/shared/errors";
+import { assertNonEmptyString } from "~/domains/shared/domain/assertNonEmptyString";
+import {
+	cloneDate,
+	cloneRequiredDate,
+	isInvalidDate,
+} from "~/domains/shared/domain/dateGuards";
 import {
 	isValidFlexibleDateFormat,
 	normalizeFlexibleDateCeiling,
@@ -80,32 +86,10 @@ function normalizeAttribution(value: string | null): string | null {
 	return value == null || value === "" ? null : value;
 }
 
-/** Mirrors WorkflowInstance.ts's predicate, redefined locally to avoid a cross-bounded-context import. */
-function isInvalidDate(value: unknown): boolean {
-	return !(value instanceof Date) || Number.isNaN(value.getTime());
-}
-
-/** Defends the immutability guarantee against a caller mutating a returned Date in place (matches WorkflowInstance's own precedent). */
-function cloneDate(date: Date | null): Date | null {
-	return date === null ? null : new Date(date.getTime());
-}
-
-/** Same as cloneDate, for `createdAt` — the one Date field that is never null. */
-function cloneRequiredDate(date: Date): Date {
-	return new Date(date.getTime());
-}
-
 /** A non-array must never reach a per-item loop or duplicate check — it could iterate as characters or throw a raw TypeError (design.md Decision 6). */
 function assertIsArray(value: unknown, fieldName: string): void {
 	if (!Array.isArray(value)) {
 		throw new ValidationError(`${fieldName} must be an array`);
-	}
-}
-
-/** Same required-string-field rule as the top-level tenantId/specificHazardId/startDate check (Decision 10), reused per collection item. */
-function assertNonEmptyString(value: unknown, fieldName: string): void {
-	if (typeof value !== "string" || value.trim().length === 0) {
-		throw new ValidationError(`${fieldName} must not be empty`);
 	}
 }
 

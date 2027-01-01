@@ -9,7 +9,7 @@ import { getLanguageAllowDefault } from "~/utils/lang.backend";
 import { MainContainer } from "~/frontend/container";
 import { ImportHazardousEventsCsvUseCase } from "~/domains/hazardous-events/application/use-cases/ImportHazardousEventsCsv";
 import type { HazardousEventCsvImportResult } from "~/domains/hazardous-events/application/dto/HazardousEventCsvImportResult";
-import { resolveTenantId } from "~/domains/hazardous-events/presentation/web/resolveTenantId.server";
+import { resolveTenantId } from "~/shared/presentation/resolveTenantId.server";
 import { requireEditDataPermission } from "~/domains/hazardous-events/presentation/web/requestAuthorizationGuards.server";
 import { throwHazardousEventLoaderError } from "~/domains/hazardous-events/presentation/web/throwHazardousEventLoaderError.server";
 import { HazardousEventErrorBoundary } from "~/domains/hazardous-events/presentation/web/HazardousEventErrorBoundary";

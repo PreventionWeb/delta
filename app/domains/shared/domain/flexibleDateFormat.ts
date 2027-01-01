@@ -10,14 +10,14 @@ export function isValidFlexibleDateFormat(value: string): boolean {
 	return false;
 }
 
-/** Assumes isValidFlexibleDateFormat(value) is already true. */
+/** Assumes a valid YYYY, YYYY-MM or YYYY-MM-DD value: HE's or DE's format rule (DEF-086). */
 export function normalizeFlexibleDateFloor(value: string): string {
 	if (/^\d{4}$/.test(value)) return `${value}-01-01`;
 	if (/^\d{4}-\d{2}$/.test(value)) return `${value}-01`;
 	return value;
 }
 
-/** Assumes isValidFlexibleDateFormat(value) is already true. */
+/** Assumes a valid YYYY, YYYY-MM or YYYY-MM-DD value: HE's or DE's format rule (DEF-086). */
 export function normalizeFlexibleDateCeiling(value: string): string {
 	if (/^\d{4}$/.test(value)) return `${value}-12-31`;
 	if (/^\d{4}-\d{2}$/.test(value)) {
