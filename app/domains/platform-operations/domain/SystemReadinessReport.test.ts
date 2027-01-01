@@ -437,6 +437,17 @@ describe("SystemReadinessReport", () => {
 			"https://example-.org",
 			"https://example_.org",
 			"https://a_b.example.org",
+			"https://user:password@example.org",
+			"https://user@example.org",
+			"https://:password@example.org",
+			"https://@example.org",
+			"user@example.org",
+			"user:password@example.org",
+			"@example.org",
+			"https://example.org?foo=bar",
+			"https://example.org?",
+			"https://example.org#section",
+			"https://example.org#",
 			`https://${"a".repeat(64)}.example.org`,
 			`https://${Array(5).fill("a".repeat(51)).join(".")}`,
 		])("reports PUBLIC_URL_INVALID for %j", (publicUrl) => {
@@ -457,6 +468,7 @@ describe("SystemReadinessReport", () => {
 			"http://127.0.0.1:3000",
 			"127.0.0.1:3000",
 			"https://delta.example.org",
+			"https://delta.example.org/@org",
 			"  https://delta.example.org  ",
 			"HTTPS://delta.example.org/app",
 			"http://[::1]:3000",
@@ -506,7 +518,7 @@ describe("SystemReadinessReport", () => {
 			"SUPER_SECRET_SMTP_PASS",
 			"SUPER_SECRET_SSO_CLIENT_SECRET",
 			"bad-secret-sender",
-			"ftp://secret-host.example.org",
+			"https://admin:SUPER_SECRET_PUBLIC_URL_PASS@secret-host.example.org",
 		];
 
 		const report = SystemReadinessReport.evaluate({

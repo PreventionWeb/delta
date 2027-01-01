@@ -325,7 +325,12 @@ function isValidPublicUrl(raw: string): boolean {
 		return false;
 	}
 	const trimmed = raw.trim();
-	if (/\s/.test(trimmed) || trimmed.includes("\\")) {
+	if (
+		/\s/.test(trimmed) ||
+		trimmed.includes("\\") ||
+		trimmed.includes("?") ||
+		trimmed.includes("#")
+	) {
 		return false;
 	}
 
@@ -344,10 +349,18 @@ function isValidPublicUrl(raw: string): boolean {
 		fullUrl = `https://${trimmed}`;
 	}
 
+	// Reject embedded userinfo (`user:pass@`, `@`) so credentials never leak into generated links or settings.
+	const authority = fullUrl.slice(fullUrl.indexOf("://") + 3).split("/", 1)[0];
+	if (authority.includes("@")) {
+		return false;
+	}
+
 	try {
 		const parsed = new URL(fullUrl);
 		return (
 			(parsed.protocol === "http:" || parsed.protocol === "https:") &&
+			parsed.username === "" &&
+			parsed.password === "" &&
 			isValidHostname(parsed.hostname)
 		);
 	} catch {
