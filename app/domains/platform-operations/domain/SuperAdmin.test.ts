@@ -149,6 +149,27 @@ describe("SuperAdmin", () => {
 				);
 			},
 		);
+
+		it.each(["firstName", "lastName"] as const)(
+			"counts Unicode code points rather than UTF-16 code units for %s",
+			(field) => {
+				// Supplementary-plane CJK ideograph (2 UTF-16 units per code point).
+				const maxUnicodeName = "\u{20000}".repeat(SuperAdmin.NAME_MAX_LENGTH);
+				const overUnicodeName = "\u{20000}".repeat(
+					SuperAdmin.NAME_MAX_LENGTH + 1,
+				);
+
+				expect(maxUnicodeName.length).toBe(300);
+				const ok = SuperAdmin.create(validProps({ [field]: maxUnicodeName }));
+				expect(ok[field]).toBe(maxUnicodeName);
+
+				expectDomainError(
+					() => SuperAdmin.create(validProps({ [field]: overUnicodeName })),
+					ValidationError,
+					`${field} must not exceed 150 characters`,
+				);
+			},
+		);
 	});
 
 	describe("rehydrate() legacy-row tolerance", () => {

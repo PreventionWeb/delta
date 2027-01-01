@@ -124,8 +124,8 @@ Defines pure domain policies and value objects governing Super Admin login entry
 
 - **WHEN** `publicUrl` is missing/blank
 - **THEN** `report.issues` SHALL include `{ variable: 'PUBLIC_URL', code: 'PUBLIC_URL_MISSING' }`
-- **AND** when `publicUrl` uses a non-HTTP(S) scheme (`'ftp://invalid.example.org'`, `'javascript:alert(1)'`), empty host (`'https:///path'`), leading slashes (`'/just/a/path'`, `'//evil.com'`), backslashes (`'https://\\evil.com'`), control chars (`'https://example.org/a\u0000b'`), or invalid DNS hostname labels (`'https://-example.org'`, `'https://example_.org'`, dot-only, or labels over 63 chars / hostnames over 253 chars), `report.issues` SHALL include `{ variable: 'PUBLIC_URL', code: 'PUBLIC_URL_INVALID' }`
-- **AND** `'http://localhost:3000'`, `'http://127.0.0.1:3000'`, `'https://delta.example.org'`, `'http://[::1]:3000'`, `'[::1]:3000'`, and bare hostnames such as `'delta.example.org'` SHALL be accepted without error
+- **AND** when `publicUrl` uses a non-HTTP(S) scheme (`'ftp://invalid.example.org'`, `'ftp:21'`, `'javascript:alert(1)'`, `'javascript:3000'`), empty host (`'https:///path'`), leading slashes (`'/just/a/path'`, `'//evil.com'`), backslashes (`'https://\\evil.com'`), control chars (`'https://example.org/a\u0000b'`), or invalid DNS hostname labels (`'https://-example.org'`, `'https://example_.org'`, dot-only, or labels over 63 chars / hostnames over 253 chars), `report.issues` SHALL include `{ variable: 'PUBLIC_URL', code: 'PUBLIC_URL_INVALID' }`
+- **AND** `'http://localhost:3000'`, `'http://127.0.0.1:3000'`, `'127.0.0.1:3000'`, `'https://delta.example.org'`, `'http://[::1]:3000'`, `'[::1]:3000'`, `'delta.example.org:8443/app'`, and bare hostnames such as `'delta.example.org'` SHALL be accepted without error
 
 #### Scenario: Readiness issues never leak secret or raw environment values
 

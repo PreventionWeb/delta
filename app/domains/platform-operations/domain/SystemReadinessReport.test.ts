@@ -406,8 +406,11 @@ describe("SystemReadinessReport", () => {
 
 		it.each([
 			"ftp://invalid.example.org",
+			"ftp:21",
 			"javascript://evil",
 			"javascript:alert(1)",
+			"javascript:3000",
+			"http:3000",
 			"mailto:ops@un.org",
 			"https://",
 			"https:///path",
@@ -452,12 +455,14 @@ describe("SystemReadinessReport", () => {
 		it.each([
 			"http://localhost:3000",
 			"http://127.0.0.1:3000",
+			"127.0.0.1:3000",
 			"https://delta.example.org",
 			"  https://delta.example.org  ",
 			"HTTPS://delta.example.org/app",
 			"http://[::1]:3000",
 			"[::1]:3000",
 			"delta.example.org",
+			"delta.example.org:8443/app",
 			"localhost:3000",
 			"localhost:3000/app",
 			`https://${"a".repeat(63)}.example.org`,

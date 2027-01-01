@@ -81,8 +81,9 @@ const DNS_LABEL_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 const MAX_HOSTNAME_LENGTH = 253;
 const HTTP_SCHEME_PREFIX = /^https?:\/\//i;
 const HTTP_EMPTY_HOST_PREFIX = /^https?:\/\/[/?#]/i;
-const EXPLICIT_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i;
-const NON_PORT_SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:(?!\d+(?:\/|$))/i;
+const SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:/i;
+const BARE_HOST_PORT_PREFIX =
+	/^(?:localhost|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?):\d+(?:[/?#]|$)/i;
 
 function isNonBlank(value: string | undefined): value is string {
 	return typeof value === "string" && value.trim().length > 0;
@@ -336,8 +337,7 @@ function isValidPublicUrl(raw: string): boolean {
 		fullUrl = trimmed;
 	} else if (
 		trimmed.startsWith("/") ||
-		EXPLICIT_SCHEME_PREFIX.test(trimmed) ||
-		NON_PORT_SCHEME_PREFIX.test(trimmed)
+		(SCHEME_PREFIX.test(trimmed) && !BARE_HOST_PORT_PREFIX.test(trimmed))
 	) {
 		return false;
 	} else {

@@ -41,6 +41,11 @@ function validateStructure(props: SuperAdminProps): SuperAdminProps {
 	};
 }
 
+// PostgreSQL varchar(N) counts Unicode code points, not UTF-16 code units.
+function codePointLength(value: string): number {
+	return Array.from(value).length;
+}
+
 /** Global platform Super Admin entity (`super_admin_users`); intentionally has zero tenant scope (ADR-010). */
 export class SuperAdmin {
 	static readonly NAME_MAX_LENGTH = 150;
@@ -56,14 +61,17 @@ export class SuperAdmin {
 	static create(props: SuperAdminProps): SuperAdmin {
 		const normalized = validateStructure(props);
 
-		if (normalized.passwordHash.length > SuperAdmin.PASSWORD_HASH_MAX_LENGTH) {
+		if (
+			codePointLength(normalized.passwordHash) >
+			SuperAdmin.PASSWORD_HASH_MAX_LENGTH
+		) {
 			throw new ValidationError(
 				`passwordHash must not exceed ${SuperAdmin.PASSWORD_HASH_MAX_LENGTH} characters`,
 			);
 		}
 		if (
 			normalized.firstName !== null &&
-			normalized.firstName.length > SuperAdmin.NAME_MAX_LENGTH
+			codePointLength(normalized.firstName) > SuperAdmin.NAME_MAX_LENGTH
 		) {
 			throw new ValidationError(
 				`firstName must not exceed ${SuperAdmin.NAME_MAX_LENGTH} characters`,
@@ -71,7 +79,7 @@ export class SuperAdmin {
 		}
 		if (
 			normalized.lastName !== null &&
-			normalized.lastName.length > SuperAdmin.NAME_MAX_LENGTH
+			codePointLength(normalized.lastName) > SuperAdmin.NAME_MAX_LENGTH
 		) {
 			throw new ValidationError(
 				`lastName must not exceed ${SuperAdmin.NAME_MAX_LENGTH} characters`,
