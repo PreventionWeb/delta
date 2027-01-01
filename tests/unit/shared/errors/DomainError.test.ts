@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+	AuthenticationError,
 	AuthorizationError,
+	ConcurrentModificationError,
 	ConflictError,
 	DomainError,
 	NotFoundError,
@@ -240,7 +242,67 @@ describe("ConflictError", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Barrel export — verify all five names importable from ~/shared/errors
+// AuthenticationError
+// ---------------------------------------------------------------------------
+describe("AuthenticationError", () => {
+	it("has code UNAUTHENTICATED", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err.code).toBe("UNAUTHENTICATED");
+	});
+
+	it("has statusHint 401", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err.statusHint).toBe(401);
+	});
+
+	it("passes message through", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err.message).toBe("Invalid credentials");
+	});
+
+	it("sets name to AuthenticationError", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err.name).toBe("AuthenticationError");
+	});
+
+	it("instanceof DomainError is true", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err instanceof DomainError).toBe(true);
+	});
+
+	it("instanceof Error is true", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err instanceof Error).toBe(true);
+	});
+
+	it("instanceof AuthenticationError is true", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err instanceof AuthenticationError).toBe(true);
+	});
+
+	it("preserves optional context, i18nKey, and cause when provided", () => {
+		const original = new Error("bcrypt mismatch");
+		const err = new AuthenticationError(
+			"Invalid credentials",
+			{ reason: "mismatch" },
+			"super_admin_login.invalid_credentials",
+			{ cause: original },
+		);
+		expect(err.context).toEqual({ reason: "mismatch" });
+		expect(err.i18nKey).toBe("super_admin_login.invalid_credentials");
+		expect(err.cause).toBe(original);
+	});
+
+	it("leaves optional context, i18nKey, and own cause absent by default", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err.context).toBeUndefined();
+		expect(err.i18nKey).toBeUndefined();
+		expect(Object.hasOwn(err, "cause")).toBe(false);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Barrel export — verify all error classes importable from ~/shared/errors
 // ---------------------------------------------------------------------------
 describe("Barrel export", () => {
 	it("exports DomainError", () => {
@@ -263,8 +325,28 @@ describe("Barrel export", () => {
 		expect(ConflictError).toBeDefined();
 	});
 
+	it("exports AuthenticationError", () => {
+		expect(typeof AuthenticationError).toBe("function");
+		expect(new AuthenticationError("Invalid credentials").code).toBe(
+			"UNAUTHENTICATED",
+		);
+	});
+
+	it("exports ConcurrentModificationError", () => {
+		expect(typeof ConcurrentModificationError).toBe("function");
+		expect(new ConcurrentModificationError("Stale version")).toBeInstanceOf(
+			ConflictError,
+		);
+	});
+
 	it("instanceof check holds when both sides imported from barrel", () => {
 		const err = new NotFoundError("Item", "42");
 		expect(err instanceof DomainError).toBe(true);
+	});
+
+	it("instanceof check holds when AuthenticationError and DomainError are imported from barrel", () => {
+		const err = new AuthenticationError("Invalid credentials");
+		expect(err instanceof DomainError).toBe(true);
+		expect(err instanceof AuthenticationError).toBe(true);
 	});
 });

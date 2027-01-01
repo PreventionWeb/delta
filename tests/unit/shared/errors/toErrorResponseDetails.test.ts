@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+	AuthenticationError,
 	AuthorizationError,
 	ConcurrentModificationError,
 	ConflictError,
@@ -54,6 +55,13 @@ describe("toErrorResponseDetails", () => {
 	});
 
 	it.each([
+		[
+			"AuthenticationError",
+			new AuthenticationError("Invalid credentials", {
+				field: "email",
+				reason: "bad_password",
+			}),
+		],
 		["NotFoundError", new NotFoundError("HazardousEvent", "he-1")],
 		["AuthorizationError", new AuthorizationError("no", { field: "page" })],
 		["ConflictError", new ConflictError("x", { field: "page", id: "he-1" })],

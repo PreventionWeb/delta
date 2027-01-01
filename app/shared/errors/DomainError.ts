@@ -4,7 +4,8 @@
  * ADR-003 distinguishes two error categories:
  *  - Operational errors (subclasses of this class): anticipated runtime
  *    conditions that the system knows how to handle — entity not found,
- *    validation failure, insufficient permission, resource conflict.
+ *    validation failure, authentication failure, insufficient permission,
+ *    resource conflict.
  *  - Programmer errors (standard `Error`): unexpected bugs that should
  *    never be caught by application code.
  *
@@ -52,6 +53,11 @@ export class ValidationError extends DomainError {
 export class AuthorizationError extends DomainError {
 	readonly code = "FORBIDDEN";
 	readonly statusHint = 403;
+}
+
+export class AuthenticationError extends DomainError {
+	readonly code = "UNAUTHENTICATED";
+	readonly statusHint = 401;
 }
 
 export class ConflictError extends DomainError {
