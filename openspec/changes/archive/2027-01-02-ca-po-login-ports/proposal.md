@@ -18,7 +18,7 @@ Not in this change:
 - Application use cases (`GetSuperAdminLoginStateUseCase`, `AuthenticateSuperAdminUseCase`) and their unit/Stryker tests (Phase 2b).
 - Concrete infrastructure adapters, DI tokens, and `PlatformOperationsModule` wiring (Phase 3a).
 - Route, UI, session cookie, and CSRF cookie adapter changes (Phase 4a).
-- Any edits to legacy routes/utils, `openspec/specs/`, or roadmap markdown docs.
+- Any legacy-route/utils changes, roadmap markdown edits, or schema/migration changes. The two main OpenSpec specs are synced during archiving.
 
 ### Files Expected to Change
 
