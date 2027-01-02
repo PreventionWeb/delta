@@ -10,6 +10,13 @@ export interface SuperAdminProps {
 	readonly lastName: string | null;
 }
 
+export interface SuperAdminJson {
+	readonly id: string;
+	readonly email: string;
+	readonly firstName: string | null;
+	readonly lastName: string | null;
+}
+
 function normalizeOptionalName(
 	value: unknown,
 	fieldName: string,
@@ -112,5 +119,15 @@ export class SuperAdmin {
 
 	get lastName(): string | null {
 		return this.props.lastName;
+	}
+
+	/** Omits `passwordHash` so JSON serialization (logs, responses) cannot leak credential hashes. */
+	toJSON(): SuperAdminJson {
+		return {
+			id: this.props.id,
+			email: this.props.email.value,
+			firstName: this.props.firstName,
+			lastName: this.props.lastName,
+		};
 	}
 }

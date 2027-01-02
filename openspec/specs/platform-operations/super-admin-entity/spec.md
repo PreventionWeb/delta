@@ -76,6 +76,12 @@ Models the global platform `SuperAdmin` aggregate entity and its `EmailAddress` 
 - **THEN** extra properties SHALL NOT exist on the constructed `SuperAdmin` or its serialized representation
 - **AND** subsequent getter reads on the `SuperAdmin` SHALL remain unchanged
 
+#### Scenario: SuperAdmin JSON serialization omits passwordHash
+
+- **WHEN** `admin.toJSON()` or `JSON.stringify(admin)` is called on a `SuperAdmin`
+- **THEN** the serialized object SHALL contain only `{ id, email, firstName, lastName }` with `email` as its string value
+- **AND** `JSON.stringify(admin)` SHALL NOT contain `'passwordHash'` or the password hash value
+
 ### Requirement: Super Admin entity modules have zero framework or infrastructure dependencies
 
 `EmailAddress.ts` and `SuperAdmin.ts` SHALL NOT import any module from `drizzle-orm`, `@nestjs`, `react-router`, `express`, `~/backend.server`, `~/utils`, or read `process.env`.

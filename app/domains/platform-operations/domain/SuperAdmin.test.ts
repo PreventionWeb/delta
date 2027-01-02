@@ -111,10 +111,41 @@ describe("SuperAdmin", () => {
 
 			expect(admin.id).toBe("sa-1");
 			expect(admin.firstName).toBe("Ada");
+			// Inspect runtime own property values directly so stripping is proven even with custom toJSON().
+			const internalSnapshot = JSON.stringify(Object.values(admin));
+			expect(internalSnapshot).toContain("sa-1");
+			expect(internalSnapshot).not.toContain("tenant-should-not-leak");
+			expect(internalSnapshot).not.toContain("legacyCol");
+		});
+
+		it("serializes only non-secret fields via toJSON() and JSON.stringify(), excluding passwordHash", () => {
+			const admin = build(validProps());
 			const serialized = JSON.stringify(admin);
-			expect(serialized).toContain("sa-1");
-			expect(serialized).not.toContain("tenant-should-not-leak");
-			expect(serialized).not.toContain("legacyCol");
+
+			expect(admin.toJSON()).toEqual({
+				id: "sa-1",
+				email: "ops@un.org",
+				firstName: "Ada",
+				lastName: "Lovelace",
+			});
+			expect(JSON.parse(serialized)).toEqual({
+				id: "sa-1",
+				email: "ops@un.org",
+				firstName: "Ada",
+				lastName: "Lovelace",
+			});
+			expect(serialized).not.toContain("passwordHash");
+			expect(serialized).not.toContain(admin.passwordHash);
+
+			const nullableNames = build(
+				validProps({ firstName: null, lastName: "  " }),
+			);
+			expect(JSON.parse(JSON.stringify(nullableNames))).toEqual({
+				id: "sa-1",
+				email: "ops@un.org",
+				firstName: null,
+				lastName: null,
+			});
 		});
 	});
 

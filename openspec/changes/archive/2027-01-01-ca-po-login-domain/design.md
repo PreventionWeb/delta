@@ -100,7 +100,8 @@ All new exports under `app/domains/platform-operations/domain/`:
   - `export class EmailAddress` (`static readonly MAX_LENGTH = 254`, `static create(raw: string): EmailAddress`, `get value(): string`, `equals(other: EmailAddress): boolean`, `toString(): string`)
 - `SuperAdmin.ts`:
   - `export interface SuperAdminProps` (`readonly id: string; readonly email: EmailAddress; readonly passwordHash: string; readonly firstName: string | null; readonly lastName: string | null`)
-  - `export class SuperAdmin` (`static readonly NAME_MAX_LENGTH = 150`, `static readonly PASSWORD_HASH_MAX_LENGTH = 100`, `static create(props: SuperAdminProps): SuperAdmin`, `static rehydrate(props: SuperAdminProps): SuperAdmin`, readonly getters `id`, `email`, `passwordHash`, `firstName`, `lastName`)
+  - `export interface SuperAdminJson` (`readonly id: string; readonly email: string; readonly firstName: string | null; readonly lastName: string | null`)
+  - `export class SuperAdmin` (`static readonly NAME_MAX_LENGTH = 150`, `static readonly PASSWORD_HASH_MAX_LENGTH = 100`, `static create(props: SuperAdminProps): SuperAdmin`, `static rehydrate(props: SuperAdminProps): SuperAdmin`, readonly getters `id`, `email`, `passwordHash`, `firstName`, `lastName`, `toJSON(): SuperAdminJson`)
 - `SafeRedirectPath.ts`:
   - `export class SafeRedirectPath` (`static readonly DEFAULT_ADMIN_SUBPATH = "/admin/country-accounts"`, `static resolve(lang: string, rawRedirectTo?: string | null): SafeRedirectPath`, `get value(): string`, `get isFallback(): boolean`, `equals(other: SafeRedirectPath): boolean`, `toString(): string`)
 - `AuthCapabilities.ts`:
